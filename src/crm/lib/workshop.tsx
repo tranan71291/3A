@@ -1,75 +1,13 @@
 'use client';
 
-import { CASH_ACCOUNT, compact, fmtDT, iso, JOB_LOST, jobCustName, lineAmount, lineCost, signedQty, vnd, WO_STAGE } from './core';
-import type { Activity, CashDraft, CashEntry, CashLine, CashSource, Customer, InstallJob, InvMove, Job, JobLine, JobStage, PayTrigger, PriceItem, Receipt, User, WorkOrder } from './types';
+import { CASH_ACCOUNT, iso, jobCustName, vnd } from './core';
+import type { Activity, CashDraft, CashEntry, CashLine, CashSource, Customer, InvMove, Job, Receipt, User, WorkOrder } from './types';
 
-/** Khối lượng tính tiền của 1 dòng: m² = rộng × cao (mm) / 1e6 × SL (áp tối thiểu / tấm), md = dài × SL, bộ / cái = SL */
-export function lineMeasure(l: JobLine, minMeasure = 0) {
-  if (l.unit === 'M2') return Math.round(Math.max((l.width * l.height) / 1e6, minMeasure) * l.qty * 100) / 100;
-  if (l.unit === 'MD') return Math.round(Math.max(l.length, minMeasure) * l.qty * 100) / 100;
-  return l.qty;
-}
-
-export function quoteTotalsOf(lines: JobLine[], vatPct: number, items: PriceItem[]) {
-  const min = (l: JobLine) => items.find((p) => p.id === l.priceItemId)?.minMeasure ?? 0;
-  const subtotal = lines.reduce((s, l) => s + lineAmount(l, min(l)), 0);
-  const cost = lines.reduce((s, l) => s + lineCost(l, min(l)), 0);
-  return { subtotal, vat: Math.round((subtotal * vatPct) / 100), total: subtotal + Math.round((subtotal * vatPct) / 100), cost };
-}
-
-export function jobMoney(job: Job, receipts: Receipt[]) {
-  const mine = receipts.filter((r) => r.jobId === job.id && r.status !== 'REJECTED');
-  const confirmed = mine.filter((r) => r.status === 'CONFIRMED').reduce((s, r) => s + r.amount, 0);
-  const pending = mine.filter((r) => r.status !== 'CONFIRMED').reduce((s, r) => s + r.amount, 0);
-  const value = job.contractValue ?? 0;
-  return { value, confirmed, pending, collected: confirmed + pending, remaining: Math.max(0, value - confirmed - pending), receivable: Math.max(0, value - confirmed) };
-}
-
-export function jobStageOf(job: Job, wos: WorkOrder[], installs: InstallJob[], receipts: Receipt[]): JobStage {
-  if (job.lostAt) return 'LOST';
-  if (!job.wonAt) return job.quotes.length ? 'QUOTED' : 'SURVEY';
-  if (installs.some((i) => i.jobId === job.id && i.status === 'ACCEPTED')) {
-    const m = jobMoney(job, receipts);
-    return m.confirmed >= m.value ? 'DONE' : 'WAIT_PAYMENT';
-  }
-  const wo = wos.find((w) => w.jobId === job.id);
-  return wo?.stage === 'DONE' ? 'INSTALL' : 'PRODUCTION';
-}
-
-/** Trạng thái chi tiết hiển thị trong bảng (vd. "Đang sản xuất", "Đã hẹn lắp 12/10 08:00") */
-export function jobDetailOf(job: Job, stage: JobStage, wos: WorkOrder[], installs: InstallJob[], receipts: Receipt[]) {
-  const wo = wos.find((w) => w.jobId === job.id);
-  const ins = installs.filter((i) => i.jobId === job.id).sort((a, b) => b.from.localeCompare(a.from))[0];
-  const m = jobMoney(job, receipts);
-  switch (stage) {
-    case 'SURVEY': return job.appointmentAt ? `Hẹn khảo sát ${fmtDT(job.appointmentAt)}` : 'Chưa hẹn lịch khảo sát';
-    case 'QUOTED': { const q = job.quotes[job.quotes.length - 1]; return `Báo giá v${q.version}: ${compact(q.total)}`; }
-    case 'PRODUCTION': return wo ? WO_STAGE[wo.stage].label : 'Chờ sản xuất';
-    case 'INSTALL': return ins ? (ins.status === 'IN_PROGRESS' ? 'Đang lắp đặt' : `Đã hẹn lắp ${fmtDT(ins.from)}`) : 'Sản xuất xong, chờ hẹn lắp';
-    case 'WAIT_PAYMENT': return m.pending > 0 && m.remaining <= 0 ? `Chờ kế toán xác nhận ${compact(m.pending)}` : `Còn phải thu ${compact(m.remaining)}`;
-    case 'DONE': return job.warrantyMonths ? `Bảo hành ${job.warrantyMonths} tháng` : 'Hoàn tất';
-    default: return job.lostReason ? JOB_LOST[job.lostReason] : '';
-  }
-}
-
-/** Số tiền phải thu tới mốc hiện tại theo lịch thanh toán */
-export function dueByStage(job: Job, stage: JobStage) {
-  const reached: PayTrigger[] = ['SIGN', ...(['INSTALL', 'WAIT_PAYMENT', 'DONE'].includes(stage) ? ['DELIVERY' as PayTrigger] : []), ...(['WAIT_PAYMENT', 'DONE'].includes(stage) ? ['ACCEPT' as PayTrigger] : [])];
-  const pct = job.schedule.filter((s) => reached.includes(s.trigger)).reduce((s, x) => s + x.pct, 0);
-  return Math.round(((job.contractValue ?? 0) * pct) / 100);
-}
-
-/** Tồn và giá bình quân của 1 vật tư đến hết ngày `until` (ISO, bỏ trống = tới nay) */
-export function stockOf(itemId: string, moves: InvMove[], until?: string) {
-  let qty = 0, value = 0;
-  for (const m of [...moves].filter((x) => x.itemId === itemId && (!until || x.date <= until)).sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at)) {
-    const avg = qty > 0 ? value / qty : m.unitCost;
-    if (m.type === 'IN') { qty += m.qty; value += m.qty * m.unitCost; }
-    else { const d = signedQty(m); qty += d; value += d * (m.type === 'ADJUST' && d > 0 ? m.unitCost || avg : avg); }
-    if (qty <= 0) { value = 0; }
-  }
-  return { qty: Math.round(qty * 1000) / 1000, value: Math.max(0, Math.round(value)), avg: qty > 0 ? value / qty : 0 };
-}
+/**
+ * v63: lineMeasure, quoteTotalsOf, jobMoney, jobStageOf, jobDetailOf, dueByStage, stockOf chuyển nguyên văn sang
+ * ./domain/workshop (tệp không 'use client', máy chủ / Trợ lý AI dùng chung). Xuất lại ở đây: chỗ gọi cũ giữ nguyên.
+ */
+export { dueByStage, jobDetailOf, jobMoney, jobStageOf, lineMeasure, quoteTotalsOf, stockOf } from './domain/workshop';
 
 /** Phiếu thu quỹ tự sinh khi kế toán xác nhận tiền khách hàng */
 export function receiptCash(r: Receipt, job: Job | undefined, customers: Customer[]): CashDraft {

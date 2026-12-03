@@ -1,3 +1,4 @@
+import { KEYED_COLLS, LEGACY_WHOLE, WHOLE } from '../../../crm/lib/domain/colls';
 import type { UserDb } from './supabase-user';
 import type { AiContext, Role } from './types';
 
@@ -78,11 +79,46 @@ export async function getRecord<T = Record<string, unknown>>(db: UserDb, tenant:
   return r ? { ...r.data, id: r.id } : null;
 }
 
-/** Dữ liệu nguyên khối (coll '$'): data chính là giá trị (mảng / đối tượng), VD id 'departments', 'budgets' */
+/**
+ * Dữ liệu nguyên khối (coll '$'): data chính là giá trị (mảng / đối tượng), VD id 'departments', 'budgets'.
+ * v63: bỏ qua dòng đã đánh dấu xóa (trước đây vẫn đọc, khác với app).
+ */
 export async function getWhole<T>(db: UserDb, tenant: string, id: string, signal: AbortSignal): Promise<T | null> {
-  const { data, error } = await db.from('records').select('data').eq('tenant_id', tenant).eq('coll', '$').eq('id', id).abortSignal(signal).maybeSingle();
+  const { data, error } = await db.from('records').select('data').eq('tenant_id', tenant).eq('coll', WHOLE).eq('id', id).eq('deleted', false).abortSignal(signal).maybeSingle();
   if (error) throw new Error(`$/${id}: ${error.message}`);
   return ((data as { data?: T } | null)?.data ?? null);
+}
+
+/**
+ * v63: đọc một nhóm dữ liệu ĐÚNG NHƯ APP THẤY, kể cả doanh nghiệp còn dữ liệu kiểu cũ.
+ * Nhóm trong LEGACY_WHOLE (hiện có 'salesOrders') từng lưu cả mảng trong 1 dòng coll '$', id = tên nhóm; doanh nghiệp chưa
+ * lưu lại từ v55.1 vẫn còn dòng đó. Gộp giống core.tsx (CloudSync.load): dòng từng bản ghi thắng, bản ghi chỉ có trong dòng cũ
+ * thì thêm vào; dòng cũ đã đánh dấu xóa thì bỏ qua. Nhóm khác: giống listRecords.
+ *  - `filter` (lọc ở cơ sở dữ liệu) chỉ áp được cho dòng từng bản ghi => với nhóm kiểu cũ phải dùng `match` (lọc trong mã,
+ *    áp cho cả hai nguồn); truyền `filter` cho nhóm kiểu cũ sẽ báo lỗi để không trả thiếu / thừa bản ghi.
+ *  - Mọi bản ghi trả về có `id` = giá trị khóa của nhóm (KEYED_COLLS), như listRecords.
+ */
+export async function listRecordsMerged<T extends Record<string, unknown> = Record<string, unknown>>(
+  db: UserDb, tenant: string, coll: string,
+  opts: { signal: AbortSignal; filter?: Filter; match?: (row: T & { id: string }) => boolean; max?: number },
+): Promise<(T & { id: string })[]> {
+  const legacyColl = LEGACY_WHOLE.includes(coll);
+  if (legacyColl && opts.filter) throw new Error(`legacy_coll_needs_match:${coll}`);
+  const keyed = await listRecords<T & { id: string }>(db, tenant, coll, { signal: opts.signal, filter: opts.filter, max: opts.max });
+  let rows = keyed;
+  if (legacyColl) {
+    const keyField = KEYED_COLLS[coll] ?? 'id';
+    const legacy = await getWhole<unknown>(db, tenant, coll, opts.signal);
+    if (Array.isArray(legacy)) {
+      const seen = new Set(keyed.map((r) => String(r.id)));
+      const extra = legacy
+        .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x))
+        .filter((x) => x[keyField] !== undefined && x[keyField] !== null && x[keyField] !== '' && !seen.has(String(x[keyField])))
+        .map((x) => ({ ...x, id: String(x[keyField]) }) as T & { id: string });
+      rows = [...extra, ...keyed];
+    }
+  }
+  return opts.match ? rows.filter(opts.match) : rows;
 }
 
 /**

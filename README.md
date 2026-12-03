@@ -1,4 +1,42 @@
-# 3A CRM v61 (Liên hệ trên đơn, Cài đặt › Bán hàng, rà soát toàn bộ Cài đặt — gồm cả v60, v59, v58, v57, nhánh v61)
+# 3A CRM v63 (AI Copilot Bước 0: định tuyến Skill, đọc đơn cũ + mới, tách lõi nghiệp vụ, Gemini toàn hệ thống, xác thực tên miền Zalo — nhánh v63)
+
+## Cập nhật v63 — AI Copilot Bước 0 (03/12)
+
+Nền móng cho các bước gắn công cụ thật (Bước 1–3). Không đổi định khoản, luồng duyệt, quy tắc không tự duyệt; không thêm công cụ ghi dữ liệu. Mọi truy vấn của Copilot vẫn chạy bằng JWT người dùng (RLS lọc), không dùng service_role.
+
+### 1. Định tuyến Skill (router)
+- Từ khóa có trọng số; cụm nhiều từ được cộng điểm cao hơn từ đơn; mẫu câu (regex) cộng điểm mạnh; câu hỏi cũ trong hội thoại chỉ tính 40%.
+- Sửa các ca chọn nhầm đã kiểm chứng trên `main` (27/31 → 31/31): "lịch sử mua hàng" không còn kéo Skill Điều hành (chữ "lịch"), "ROI" không còn khớp nhầm chữ "rồi" ("khách nhận hàng rồi" không vào Marketing Hub), "việc đang chờ tôi duyệt" vào Điều hành.
+- Bỏ khỏi định tuyến các Skill **chưa có công cụ chạy được** với vai trò người hỏi (chỉ có công cụ khung), để không chiếm chỗ.
+- Câu trả lời `/api/chat` có thêm `route: { confident, scores }` để soi vì sao Copilot chọn Skill đó.
+
+### 2. Đọc đơn bán cũ + mới
+- `listRecordsMerged()` (src/lib/ai/core/records.ts): gộp `salesOrders` lưu kiểu cũ (cả mảng trong 1 dòng) với kiểu mới (mỗi đơn 1 dòng), bản mới thắng khi trùng mã. Sửa lỗi đọc nhầm bản ghi đã xóa mềm ở dạng cũ.
+
+### 3. Tách lõi nghiệp vụ dùng chung (không đổi kết quả)
+- Hàm tính toán thuần chuyển sang `src/crm/lib/domain/` (colls, format, marketing, workshop) — không có `'use client'`, máy chủ (Copilot) dùng chung được. 24 hàm chép nguyên văn; `core.tsx`, `workshop.tsx`, `marketing-hub.tsx` xuất lại như cũ nên mã giao diện không phải sửa. Thêm `fmtDTVN` (giờ Việt Nam cho máy chủ chạy UTC).
+
+### 4. Gemini cho toàn hệ thống (chỉ cần `GEMINI_API_KEY`)
+- **Copilot (/api/chat):** adapter Gemini giữ và gửi lại `thoughtSignature` (Gemini 3 bắt buộc khi gọi công cụ nhiều bước), dùng `id` lời gọi nếu Gemini trả, bỏ phần "suy nghĩ", báo rõ khi bị chặn an toàn / gọi công cụ sai định dạng. Mô hình mặc định `gemini-3.8-flash`, mức suy nghĩ `low` (đổi bằng `GEMINI_THINKING_LEVEL`).
+- **/api/ai, /api/ai/extract, /api/ai/complete:** thêm nhà cung cấp `GEMINI` (chữ, ảnh, **PDF**). Gợi ý viết tiếp dùng `gemini-3.5-flash-lite`.
+- **Cài đặt › AI & trợ lý:** thẻ Gemini (Google), lựa chọn Gemini, ô Mô hình Gemini; "Tự động" hiện tên nhà cung cấp máy chủ chọn.
+- **Thứ tự mặc định giữ nguyên** khi có nhiều khóa (Claude → OpenAI → Gemini). Muốn ưu tiên Gemini: `AI_PROVIDER=gemini`.
+- Sửa lỗi cũ: `/api/ai` bỏ mất tệp PDF nên "đọc giấy phép kinh doanh từ PDF" ở Cài đặt › Doanh nghiệp không gửi được tài liệu.
+- **Embedding (kho kiến thức):** `EMBEDDING_PROVIDER=openai|gemini` (trống: có `OPENAI_API_KEY` thì OpenAI như cũ, chỉ có Gemini thì `gemini-embedding-2`). Luôn 1536 chiều cho khớp cột. Mỗi đoạn ghi kèm mô hình đã nhúng; tìm kiếm chỉ so cùng mô hình.
+
+### 5. SQL — chạy 1 lần trên Supabase (sau `ai-copilot.sql`)
+`supabase-v63-kb-embed-model.sql`: thêm cột `kb_chunks.embed_model` (đoạn cũ nhận nhãn `openai:text-embedding-3-small`), chỉ mục, hàm `match_kb_chunks_v2(..., p_model)` và `kb_embed_stats(tenant)` (SECURITY INVOKER — RLS vẫn lọc). Hàm cũ `match_kb_chunks` giữ chữ ký, chỉ so đoạn OpenAI để bản v62 đang chạy không so lẫn mô hình. Chạy lại nhiều lần không sao; không xóa / sửa nội dung dữ liệu. Có đoạn hoàn tác ở cuối tệp.
+- Đổi nhà cung cấp embedding: chạy SQL trên → đặt `EMBEDDING_PROVIDER` → `node --env-file=.env.local scripts/copilot-test.mjs reembed --tenant <mã>` (đăng nhập Giám đốc / quản trị; `--dry` để chỉ đếm).
+
+### 6. Biến môi trường mới (đều tùy chọn)
+`GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_PROVIDER`, `AI_MODEL`, `GEMINI_THINKING_LEVEL`, `EMBEDDING_PROVIDER`, `AI_COMPLETE_MODEL_GEMINI` — xem `env.local.example`. Tạo ảnh minh họa vẫn cần `OPENAI_API_KEY`.
+
+### 7. Xác thực tên miền Zalo OA
+- Thẻ `<meta property="zalo-platform-site-verification" …>` trong `src/app/layout.tsx` (React 19 tự đưa lên `<head>`; đã thử kết xuất máy chủ).
+- Tệp `public/zalo_verifierHTIm5yB_6Ieh_SehyzPfDmQYt0hgr0TTEJWv.html` (cách tải tệp HTML). Sau khi Vercel triển khai, bấm Xác thực trong Zalo for Developers.
+
+### 8. Thử Copilot theo vai trò
+`node --env-file=.env.local scripts/copilot-test.mjs whoami --tenant vassh` in ra vai trò, nhà cung cấp Copilot, mô hình embedding, số đoạn theo mô hình. Lệnh `ask` cần app đang chạy (`npm run dev`, hoặc `APP_URL` = địa chỉ Vercel Preview); đổi tài khoản thử bằng `TEST_EMAIL` / `TEST_PASSWORD` (biến đặt trong terminal được ưu tiên hơn `.env.local`).
 
 ## Cập nhật v61 — Tạo đơn / chi tiết đơn theo ảnh đã duyệt, Cài đặt › Bán hàng, rà soát Cài đặt (28/11)
 

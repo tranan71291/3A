@@ -33,9 +33,9 @@ export async function runCopilot(deps: EngineDeps, ctx: AiContext, history: read
   const { registry, provider } = deps;
   const db = deps.db(ctx.jwt);
 
-  // 1) Lọc theo vai trò / doanh nghiệp, 2) định tuyến theo ý định
-  const allowed = registry.available(ctx);
-  const { picked, confident } = routeIntents(history, allowed);
+  // 1) Lọc theo vai trò / doanh nghiệp + bỏ Skill chưa có tool chạy được (v63), 2) định tuyến theo ý định
+  const allowed = registry.usable(ctx);
+  const { picked, confident, scores } = routeIntents(history, allowed);
   const active: SkillManifest[] = confident ? picked : allowed;
   const tools = registry.toolsFor(active, ctx.role);
 
@@ -53,7 +53,9 @@ export async function runCopilot(deps: EngineDeps, ctx: AiContext, history: read
     const res = await provider.chat({ system, messages, tools: toolDefs, maxTokens: deps.maxTokens ?? 1500, signal }).catch((e: Error) => { throw new AiError('upstream', e.message, 502); });
     usage.input += res.usage?.input ?? 0; usage.output += res.usage?.output ?? 0;
     messages.push({ role: 'assistant', content: res.parts });
-    finalText = res.parts.filter((p): p is Extract<LlmPart, { type: 'text' }> => p.type === 'text').map((p) => p.text).join('\n').trim();
+    finalText = res.parts.filter((p): p is Extract<LlmPart, { type: 'text' }> => p.type === 'text' && !!p.text.trim()).map((p) => p.text).join('\n').trim();
+    // v63: nhà cung cấp dừng bất thường (bị chặn an toàn, gọi công cụ sai định dạng…) mà không có chữ: báo lý do thay vì trả lời rỗng
+    if (!finalText && res.note) finalText = res.note;
     const calls = res.parts.filter((p): p is Extract<LlmPart, { type: 'tool_call' }> => p.type === 'tool_call');
     if (res.stop !== 'tool_use' || !calls.length) break;
 
@@ -64,7 +66,7 @@ export async function runCopilot(deps: EngineDeps, ctx: AiContext, history: read
     if (step === (deps.maxSteps ?? 5) - 1) finalText ||= 'Câu hỏi cần quá nhiều bước tra cứu. Hãy hỏi cụ thể hơn (một chỉ số, một kỳ, một phòng ban).';
   }
 
-  return { text: finalText, skills: active.map((s) => s.id), tools: trace, provider: provider.id, model: provider.model, usage, ...(confirm.length ? { confirm } : {}) };
+  return { text: finalText, skills: active.map((s) => s.id), route: { confident, scores }, tools: trace, provider: provider.id, model: provider.model, usage, ...(confirm.length ? { confirm } : {}) };
 }
 
 async function execTool(deps: EngineDeps, ctx: AiContext, db: UserDb, call: { id: string; name: string; input: Record<string, unknown> }, trace: ToolCallTrace[], signal?: AbortSignal): Promise<LlmPart> {

@@ -60,7 +60,9 @@ export async function POST(req: Request) {
   // Mô hình nhỏ, nhanh cho gợi ý: AI_COMPLETE_MODEL_ANTHROPIC / AI_COMPLETE_MODEL_OPENAI ghi đè
   const provider = pickProvider('AUTO', tenant);
   if (!provider) return json({ ok: false, error: 'ai_not_configured' }, 503);
-  const model = provider === 'ANTHROPIC' ? envFor('AI_COMPLETE_MODEL_ANTHROPIC', tenant) || 'claude-haiku-5-5' : envFor('AI_COMPLETE_MODEL_OPENAI', tenant) || 'gpt-4o-mini';
+  // v63: Gemini dùng bản Flash-Lite (nhanh, rẻ; ổn định GA), AI_COMPLETE_MODEL_GEMINI ghi đè
+  const model = provider === 'GEMINI' ? envFor('AI_COMPLETE_MODEL_GEMINI', tenant) || 'gemini-3.5-flash-lite'
+    : provider === 'ANTHROPIC' ? envFor('AI_COMPLETE_MODEL_ANTHROPIC', tenant) || 'claude-haiku-5-5' : envFor('AI_COMPLETE_MODEL_OPENAI', tenant) || 'gpt-4o-mini';
   // Đếm lượt trước khi gọi AI (máy chủ quyết định, trình duyệt không tự cộng / trừ được)
   const q = who.local ? local(true, who.userId) : await rpc(req, 'ai_ghost_take', tenant);
   if (!q.ok) return json(q, q.error === 'quota_exceeded' ? 429 : q.error === 'not_allowed' || q.error === 'ghost_disabled' ? 403 : 503);

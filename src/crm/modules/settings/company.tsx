@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, ImagePlus, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Field, FilePicker, Panel, SideCard } from '../../components/ui';
-import { bizMode, btnGhost, btnPrimary, btnSm, compact, COMPANY_AI_FIELDS, EMAIL_RE, fileB64, initials, inputCls, MST_MSG, MST_RE, saleDefaultsOf, saleOriginsOf, shrinkImage, useApp } from '../../lib/core';
+import { AI_NAME, bizMode, btnGhost, btnPrimary, btnSm, compact, COMPANY_AI_FIELDS, EMAIL_RE, fileB64, initials, inputCls, MST_MSG, MST_RE, saleDefaultsOf, saleOriginsOf, shrinkImage, useApp } from '../../lib/core';
 import type { CompanyBranch, CompanyInfo, SettingsTab } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { parseAiJson, useAi, useServerStatus } from '../ai/ai-core';
@@ -190,11 +190,11 @@ export function CompanyAiFill({ current, onApply, title = 'Điền từ giấy p
   const read = async (files: File[]) => {
     const file = files[0];
     if (!file) return;
-    if (!ai.available) return notify('Chưa bật AI đọc tài liệu: cần khóa Claude hoặc OpenAI trên máy chủ, bật ở Cài đặt › AI & trợ lý', 'orange');
+    if (!ai.available) return notify('Chưa bật AI đọc tài liệu: cần khóa Claude, Gemini hoặc OpenAI trên máy chủ, bật ở Cài đặt › AI & trợ lý', 'orange');
     let mediaType = file.type; let data = '';
     try {
       if (file.type === 'application/pdf') {
-        if (ai.provider !== 'ANTHROPIC') return notify('Đọc PDF cần Claude. Với OpenAI, chụp ảnh trang giấy phép để tải lên', 'orange');
+        if (ai.provider === 'OPENAI') return notify('Đọc PDF cần Claude hoặc Gemini. Với OpenAI, chụp ảnh trang giấy phép để tải lên', 'orange');
         if (file.size > 3 * 1024 * 1024) return notify('PDF tối đa 3 MB', 'red');
         data = await fileB64(file);
       } else if (file.type.startsWith('image/')) { const url = await shrinkImage(file, 2000); mediaType = 'image/jpeg'; data = url.split(',')[1] ?? ''; }
@@ -256,7 +256,8 @@ export function SettingsOverview({ go }: { go: (t: SettingsTab) => void }) {
     { g: 'Nghiệp vụ', t: 'Bán hàng', d: (() => { const sd = saleDefaultsOf(mfgConfig, warehouses); return `${saleOriginsOf(mfgConfig).filter((s) => s.active).length} nguồn đơn hàng · mặc định ${sd.origin}, ${sd.delivery === 'PICKUP' ? 'tại kho' : sd.delivery === 'DELIVER' ? 'giao tận nơi' : 'chành xe'}`; })(), ok: saleOriginsOf(mfgConfig).some((s) => s.active), to: 'sales' },
     { g: 'Nghiệp vụ', t: 'Kế toán & công nợ', d: `công nợ ${mfgConfig.creditDays} ngày · số dư đầu ${compact(mfgConfig.openingCash + mfgConfig.openingBank)}`, ok: mfgConfig.openingCash + mfgConfig.openingBank > 0, to: 'accounting' },
     ...(mode !== 'MFG' ? [{ g: 'Nghiệp vụ', t: 'Kho hàng', d: `${warehouses.filter((w) => w.active).length} kho đang hoạt động`, ok: warehouses.some((w) => w.active), to: 'warehouses' as SettingsTab }] : []),
-    { g: 'Tích hợp', t: 'Trợ lý AI', d: !(srv.ai.anthropic || srv.ai.openai) ? 'máy chủ chưa có khóa Claude / OpenAI' : hubCfg.ai.enabled ? `đã bật · ${srv.ai.anthropic ? 'Claude' : 'OpenAI'}` : 'đã có khóa, đang tắt', ok: hubCfg.ai.enabled && (srv.ai.anthropic || srv.ai.openai), to: 'ai' },
+    // v63: tính cả Gemini; tên nhà cung cấp theo lựa chọn "Tự động" của máy chủ
+    { g: 'Tích hợp', t: 'Trợ lý AI', d: !(srv.ai.anthropic || srv.ai.openai || srv.ai.gemini) ? 'máy chủ chưa có khóa Claude / Gemini / OpenAI' : hubCfg.ai.enabled ? `đã bật · ${AI_NAME[srv.ai.auto ?? (srv.ai.anthropic ? 'ANTHROPIC' : srv.ai.openai ? 'OPENAI' : 'GEMINI')]}` : 'đã có khóa, đang tắt', ok: hubCfg.ai.enabled && !!(srv.ai.anthropic || srv.ai.openai || srv.ai.gemini), to: 'ai' },
     { g: 'Tích hợp', t: 'Zalo OA & ZNS', d: srv.zalo.oa ? `OA đã kết nối · ${hubCfg.zalo.znsTemplates.length} mẫu ZNS` : 'chưa có khóa Zalo OA trên máy chủ', ok: srv.zalo.oa, to: 'zalo', opt: true },
     ...(feat?.smtp !== false ? [{ g: 'Tích hợp', t: 'Email gửi báo giá, báo cáo', d: emailCfg.enabled ? `${emailCfg.host} · ${emailCfg.fromEmail}` : 'kênh email chưa bật', ok: emailCfg.enabled, to: 'email' as SettingsTab, opt: true }] : []),
     ...(mode !== 'MFG' && feat?.getfly !== false ? [{ g: 'Tích hợp', t: 'Getfly', d: getfly.isActive ? (getfly.demoMode ? 'đang chạy chế độ mô phỏng' : 'đã kết nối') : 'chưa kết nối · không bắt buộc', ok: getfly.isActive, to: 'getfly' as SettingsTab, opt: true }] : []),

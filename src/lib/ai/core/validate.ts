@@ -49,14 +49,20 @@ function walk(s: JsonSchema, v: unknown, p: string, errs: string[]): unknown {
   }
 }
 
-/** Chuyển schema nội bộ sang dạng Gemini chấp nhận (OpenAPI subset, không có format lạ) */
+/**
+ * Chuyển schema nội bộ sang dạng Gemini chấp nhận (tập con OpenAPI 3.0).
+ * v63: chuyển thêm minimum / maximum / maxItems (Gemini hỗ trợ) để mô hình gọi đúng tham số hơn.
+ * Gemini Developer API chỉ nhận format 'enum' hoặc 'date-time' với chuỗi (format khác => yêu cầu bị từ chối),
+ * nên 'date' không gửi đi (đã ghi trong mô tả tham số và vẫn được validateInput kiểm tra).
+ */
 export function toGeminiSchema(s: JsonSchema): Record<string, unknown> {
+  const desc = s.description ? { description: s.description } : {};
   switch (s.type) {
-    case 'object': return { type: 'OBJECT', properties: Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toGeminiSchema(v)])), ...(s.required?.length ? { required: s.required } : {}), ...(s.description ? { description: s.description } : {}) };
-    case 'array': return { type: 'ARRAY', items: toGeminiSchema(s.items), ...(s.description ? { description: s.description } : {}) };
-    case 'string': return { type: 'STRING', ...(s.enum ? { enum: [...s.enum] } : {}), ...(s.description ? { description: s.description } : {}) };
-    case 'integer': return { type: 'INTEGER', ...(s.description ? { description: s.description } : {}) };
-    case 'number': return { type: 'NUMBER', ...(s.description ? { description: s.description } : {}) };
-    case 'boolean': return { type: 'BOOLEAN', ...(s.description ? { description: s.description } : {}) };
+    case 'object': return { type: 'OBJECT', properties: Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toGeminiSchema(v)])), ...(s.required?.length ? { required: s.required } : {}), ...desc };
+    case 'array': return { type: 'ARRAY', items: toGeminiSchema(s.items), ...(s.maxItems !== undefined ? { maxItems: s.maxItems } : {}), ...desc };
+    case 'string': return { type: 'STRING', ...(s.enum ? { enum: [...s.enum] } : {}), ...(s.format === 'date-time' ? { format: 'date-time' } : {}), ...desc };
+    case 'integer':
+    case 'number': return { type: s.type === 'integer' ? 'INTEGER' : 'NUMBER', ...(s.minimum !== undefined ? { minimum: s.minimum } : {}), ...(s.maximum !== undefined ? { maximum: s.maximum } : {}), ...desc };
+    case 'boolean': return { type: 'BOOLEAN', ...desc };
   }
 }

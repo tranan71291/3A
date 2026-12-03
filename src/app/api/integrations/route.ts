@@ -1,4 +1,4 @@
-import { aiStatus } from '../_lib/ai';
+import { aiStatus, defaultModel } from '../_lib/ai';
 import { envFor, json, supabaseEnv, TENANT_RE } from '../_lib/server';
 import { zaloStatus } from '../_lib/zalo';
 import { imageModel } from '../_lib/image';
@@ -16,7 +16,8 @@ export async function GET(req: Request) {
     ok: true,
     ai: aiStatus(tenant),
     // v56.0.1: mô hình ảnh hiện hành (tên đã ngừng trong biến môi trường tự đổi); images = có khóa (Cài đặt kiểm tra mô hình riêng)
-    models: { anthropic: envFor('ANTHROPIC_MODEL', tenant) || 'claude-sonnet-5-5', openai: envFor('OPENAI_MODEL', tenant) || 'gpt-4o-mini', image: imageModel('fast', tenant).model, imageDetail: imageModel('detail', tenant).model },
+    // v63: thêm gemini (mô hình mặc định khi doanh nghiệp không ghi đè)
+    models: { anthropic: defaultModel('ANTHROPIC', tenant), openai: defaultModel('OPENAI', tenant), gemini: defaultModel('GEMINI', tenant), image: imageModel('fast', tenant).model, imageDetail: imageModel('detail', tenant).model },
     images: !!envFor('OPENAI_API_KEY', tenant),
     zalo: zaloStatus(tenant),
     cloud: !!(sb.url && sb.key),

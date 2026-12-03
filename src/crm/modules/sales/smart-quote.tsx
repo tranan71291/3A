@@ -6,7 +6,7 @@ import { removeWithUndo } from '../../app/context';
 import { Pagination, usePaged } from '../../components/controls';
 import { EmptyState, FilePicker, Table } from '../../components/ui';
 import { aiErrText, btnGhost, btnSm, catalogSkus, digits, fileB64, fold, HEAD_RULES, inputBase, isUnitWord, lineNet, liveDrafts, netOf, nextCode, normKey, rowCls, shrinkImage, tdCls, tdLast, tierPrice, uid, useApp } from '../../lib/core';
-import type { DocLine, DraftProduct, PasteRow, PastSale, PriceTier, Quote, SkuItem, SmartCatalog, SmartSuggest } from '../../lib/types';
+import type { AiProviderId, DocLine, DraftProduct, PasteRow, PastSale, PriceTier, Quote, SkuItem, SmartCatalog, SmartSuggest } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { apiPost, useAi } from '../ai/ai-core';
 
@@ -340,27 +340,27 @@ export function SmartQuoteGrid({ items, onChange, locked, tier, wide, onWide, cu
       if (!ai.available) { insert(mergeWrapped(mapPastedRows(cells)), items.length, false, `Đọc từ ${f.name}`); return; }
       const text = cells.slice(0, 600).map((r) => r.join('\t')).join('\n').slice(0, 120_000);
       setBusy(`CRM 3A đang phân tích ${f.name}…`);
-      const r = await apiPost<{ items: { name: string; unit?: string; qty?: number | null; price?: number | null }[]; provider: 'ANTHROPIC' | 'OPENAI'; model: string }>('/api/ai/extract', { tenant: org.id, provider: ai.provider, text });
+      const r = await apiPost<{ items: { name: string; unit?: string; qty?: number | null; price?: number | null }[]; provider: AiProviderId; model: string }>('/api/ai/extract', { tenant: org.id, provider: ai.provider, text });
       setBusy('');
       if (!r.ok) { insert(mergeWrapped(mapPastedRows(cells)), items.length, false, `Đọc từ ${f.name}`); return; }
       const parsed: PasteRow[] = mergeWrapped(r.items ?? []).map((x) => ({ name: String(x.name ?? '').trim(), unit: String(x.unit ?? '').trim(), qty: Number(x.qty) > 0 ? Number(x.qty) : 1, ...(Number(x.price) > 0 ? { price: Number(x.price) } : {}) })).filter((x) => x.name.length >= 2);
       insert(parsed, items.length, true, 'CRM 3A đọc được');
       return;
     }
-    if (!ai.available) return notify('Chưa bật phân tích tài liệu: quản trị viên bật ở Cài đặt › AI & trợ lý (cần khóa ANTHROPIC_API_KEY hoặc OPENAI_API_KEY trên máy chủ). File Excel vẫn nhập được.', 'orange');
+    if (!ai.available) return notify('Chưa bật phân tích tài liệu: quản trị viên bật ở Cài đặt › AI & trợ lý (cần khóa ANTHROPIC_API_KEY, GEMINI_API_KEY hoặc OPENAI_API_KEY trên máy chủ). File Excel vẫn nhập được.', 'orange');
     let mediaType = f.type; let data = '';
     try {
       if (f.type === 'application/pdf') {
-        if (ai.provider !== 'ANTHROPIC') return notify('Đọc PDF cần Claude (ANTHROPIC_API_KEY). Với OpenAI, chụp ảnh trang danh sách để tải lên.', 'orange');
+        if (ai.provider === 'OPENAI') return notify('Đọc PDF cần Claude hoặc Gemini (ANTHROPIC_API_KEY / GEMINI_API_KEY). Với OpenAI, chụp ảnh trang danh sách để tải lên.', 'orange');
         if (f.size > 3 * 1024 * 1024) return notify('PDF tối đa 3 MB (giới hạn gói tin của máy chủ). Tách bớt trang hoặc chụp ảnh trang danh sách.', 'red');
         data = await fileB64(f);
       } else if (f.type.startsWith('image/')) { const url = await shrinkImage(f, 2000); mediaType = 'image/jpeg'; data = url.split(',')[1] ?? ''; }
       else return notify('Chọn ảnh (JPG, PNG), file PDF hoặc Excel (.xlsx, .csv)', 'red');
     } catch { return notify('Không đọc được file', 'red'); }
     setBusy(`CRM 3A đang phân tích ${f.name}…`);
-    const r = await apiPost<{ items: { name: string; unit?: string; qty?: number | null; price?: number | null }[]; provider: 'ANTHROPIC' | 'OPENAI'; model: string }>('/api/ai/extract', { tenant: org.id, provider: ai.provider, file: { mediaType, data } });
+    const r = await apiPost<{ items: { name: string; unit?: string; qty?: number | null; price?: number | null }[]; provider: AiProviderId; model: string }>('/api/ai/extract', { tenant: org.id, provider: ai.provider, file: { mediaType, data } });
     setBusy('');
-    if (!r.ok) return notify(`Chưa bóc tách được: ${r.error === 'pdf_needs_claude' ? 'đọc PDF cần Claude' : r.error === 'no_items' ? 'không thấy bảng vật tư trong file' : aiErrText(r.error)}`, 'red');
+    if (!r.ok) return notify(`Chưa bóc tách được: ${r.error === 'pdf_needs_claude' ? 'đọc PDF cần Claude hoặc Gemini' : r.error === 'no_items' ? 'không thấy bảng vật tư trong file' : aiErrText(r.error)}`, 'red');
     const parsed: PasteRow[] = mergeWrapped(r.items ?? []).map((x) => ({ name: String(x.name ?? '').trim(), unit: String(x.unit ?? '').trim(), qty: Number(x.qty) > 0 ? Number(x.qty) : 1, ...(Number(x.price) > 0 ? { price: Number(x.price) } : {}) })).filter((x) => x.name.length >= 2);
     insert(parsed, items.length, true, 'CRM 3A đọc được');
   };

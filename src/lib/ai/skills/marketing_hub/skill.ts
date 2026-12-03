@@ -37,7 +37,9 @@ const skill: SkillManifest = {
   roles: ['BOD', 'MKT_LEAD'],
   intents: {
     description: 'Hiệu quả chiến dịch (chi phí, lead, CPL, ROI), nhiệm vụ nội dung SEO / Fanpage / Zalo',
-    keywords: ['chien dich', 'roi', 'cpl', 'chi phi lead', 'content', 'bai viet', 'fanpage', 'seo', 'nhiem vu noi dung'],
+    // v63: "ROI" so trên câu giữ dấu để không khớp chữ "rồi"; ROI / CPL đi cùng chiến dịch, quảng cáo thì cộng mẫu câu
+    keywords: ['chien dich', { k: 'roi', raw: true }, 'cpl', 'chi phi lead', { k: 'content', w: 0.6 }, 'bai viet', 'fanpage', 'seo', 'nhiem vu noi dung', 'lich noi dung', 'quang cao'],
+    patterns: [/ (roi|cpl|hieu qua) .*(chien dich|quang cao) /, / (chien dich|quang cao) .*(roi|cpl|hieu qua) /],
   },
   prompt: 'Bạn hỗ trợ Marketing đo hiệu quả chiến dịch và theo dõi việc nội dung. CPL = chi phí / số lead; ROI = (doanh thu − chi phí) / chi phí.',
   tools: [getCampaignRoi, getContentTasks],

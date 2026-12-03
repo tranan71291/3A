@@ -14,7 +14,7 @@ const skill: SkillManifest = {
   tenants: ['vassh'],
   intents: {
     description: 'Ngân sách quỹ Hãng 3M (MDF, CS), chương trình, claim hoàn quỹ, quy định chứng từ',
-    keywords: ['mdf', 'quy 3m', 'quy hang', 'ngan sach', 'giai ngan', 'claim', 'hoan quy', 'pre-approval', 'pre approval', 'chung tu', 'nghiem thu', 'hoi thao', 'trung bay', 'cs fund'],
+    keywords: ['mdf', 'quy 3m', 'quy hang', { k: 'ngan sach', w: 0.8 }, 'giai ngan', 'claim', 'hoan quy', 'pre approval', { k: 'chung tu', w: 0.8 }, { k: 'nghiem thu', w: 0.6 }, 'hoi thao', 'trung bay', 'cs fund'],
     patterns: [/con (bao nhieu|lai).*(quy|ngan sach)/, /(quy|ngan sach).*(con lai|kha dung|so du)/, /claim.*(het han|sap han|qua han)/],
   },
   prompt: MDF_PROMPT,
