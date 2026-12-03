@@ -54,8 +54,8 @@ export function HubSettings({ part = 'ai', znsOn = true }: { part?: 'ai' | 'zalo
     <div className="space-y-5">
       <Tabs tabs={subs} value={sub} onChange={setSub} />
       {sub === 'assist' && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {([[srv.ai.anthropic, 'Claude (Anthropic)', srv.models.anthropic || 'mặc định', 'ANTHROPIC_API_KEY'], [srv.ai.openai, 'OpenAI', srv.models.openai || 'mặc định', 'OPENAI_API_KEY']] as const).map(([on, name, model, env]) => (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {([[srv.ai.anthropic, 'Claude (Anthropic)', srv.models.anthropic || 'mặc định', 'ANTHROPIC_API_KEY'], [!!srv.ai.gemini, 'Gemini (Google)', srv.models.gemini || 'mặc định', 'GEMINI_API_KEY'], [srv.ai.openai, 'OpenAI', srv.models.openai || 'mặc định', 'OPENAI_API_KEY']] as const).map(([on, name, model, env]) => (
             <div key={name} className="glass-card rounded-xl px-4 py-3" title={`Biến môi trường ${env}`}>
               <p className="flex items-start gap-2 text-[13.5px] font-medium"><span className="flex-1">{name}</span><span className={cn('flex items-center gap-1.5 text-xs font-normal', on ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--muted))]')}><span className={cn('h-1.5 w-1.5 rounded-full', on ? 'bg-[rgb(var(--success))]' : 'bg-[rgb(var(--ink)/0.25)]')} aria-hidden />{on ? 'Đã kết nối' : 'Chưa cấu hình'}</span></p>
               <p className="mt-0.5 truncate font-mono text-xs text-[rgb(var(--muted))]">{model}</p>
@@ -75,9 +75,10 @@ export function HubSettings({ part = 'ai', znsOn = true }: { part?: 'ai' | 'zalo
         {sub === 'assist' && <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_300px]">
           <div className="min-w-0 space-y-4">
             <Panel title="Nhà cung cấp" action={<button type="button" className={cn(btnGhost, btnSm)} onClick={() => { recheck(); recheckImg(); }}><RefreshCw className="h-3.5 w-3.5" aria-hidden />Kiểm tra lại</button>}>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Nhà cung cấp"><select className={inputCls} value={hubCfg.ai.provider} onChange={(e) => setAi({ provider: e.target.value as AiProviderPref })}><option value="AUTO">Tự động (ưu tiên Claude)</option><option value="ANTHROPIC">Claude (Anthropic)</option><option value="OPENAI">OpenAI</option></select></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Nhà cung cấp"><select className={inputCls} value={hubCfg.ai.provider} onChange={(e) => setAi({ provider: e.target.value as AiProviderPref })}><option value="AUTO">{srv.ai.auto ? `Tự động (máy chủ chọn ${AI_NAME[srv.ai.auto]})` : 'Tự động'}</option><option value="ANTHROPIC">Claude (Anthropic)</option><option value="GEMINI">Gemini (Google)</option><option value="OPENAI">OpenAI</option></select></Field>
                 <Field label="Mô hình Claude"><input className={inputCls} value={hubCfg.ai.anthropicModel} onChange={(e) => setAi({ anthropicModel: e.target.value.trim() })} placeholder={srv.models.anthropic || 'mặc định'} /></Field>
+                <Field label="Mô hình Gemini"><input className={inputCls} value={hubCfg.ai.geminiModel ?? ''} onChange={(e) => setAi({ geminiModel: e.target.value.trim() })} placeholder={srv.models.gemini || 'mặc định'} /></Field>
                 <Field label="Mô hình OpenAI"><input className={inputCls} value={hubCfg.ai.openaiModel} onChange={(e) => setAi({ openaiModel: e.target.value.trim() })} placeholder={srv.models.openai || 'mặc định'} /></Field>
               </div>
               <div className="mt-3"><p className="text-xs text-[rgb(var(--muted))]">Khóa API đặt trong biến môi trường của máy chủ (Vercel &gt; Settings &gt; Environment Variables hoặc file .env.local), không lưu trong dữ liệu CRM và không gửi về trình duyệt. {srv.checked && !srv.reachable && <b className="text-[rgb(var(--accent-fg))]">Không gọi được route /api trên máy chủ: app đang chạy dạng tĩnh nên dùng chế độ mô phỏng.</b>}</p></div>

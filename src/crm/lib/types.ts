@@ -1736,12 +1736,14 @@ export type WidgetPref = { id: string; size: 4 | 6 | 8 | 12; hidden?: boolean };
 //  - Không có máy chủ / chưa cấu hình: mọi tính năng chạy chế độ mô phỏng hoặc bộ phân tích cục bộ, ghi rõ trên giao diện.
 // =====================================================================
 
-export type AiProviderPref = 'AUTO' | 'ANTHROPIC' | 'OPENAI';
+/** v63: thêm Gemini (Google) */
+export type AiProviderId = 'ANTHROPIC' | 'OPENAI' | 'GEMINI';
+export type AiProviderPref = 'AUTO' | AiProviderId;
 
 export type ZnsTpl = { id: string; name: string; templateId: string; params: { key: string; source: string }[] };
 
 export type HubCfg = {
-  ai: { enabled: boolean; provider: AiProviderPref; anthropicModel: string; openaiModel: string; maskPii: boolean; features: { copilot: boolean; chat: boolean; visual: boolean; writer: boolean; brief: boolean; image: boolean; extract: boolean };
+  ai: { enabled: boolean; provider: AiProviderPref; anthropicModel: string; openaiModel: string; /** v63: trống = mô hình mặc định của máy chủ */ geminiModel?: string; maskPii: boolean; features: { copilot: boolean; chat: boolean; visual: boolean; writer: boolean; brief: boolean; image: boolean; extract: boolean };
     /** v38: cụm sáo dùng để chấm Human Score (trống = danh sách mặc định) */
     cliches?: string[] };
   /** v38.2: biến thể nội dung / hình ảnh (ẩn, thêm, mặc định, bộ cài sẵn) */
@@ -1752,11 +1754,11 @@ export type HubCfg = {
   social?: SocialCfg;
 };
 
-export type ServerStatus = { email?: boolean; /** v60: máy chủ bật tra cứu mã số thuế */ tax?: boolean; checked: boolean; reachable: boolean; ai: { anthropic: boolean; openai: boolean }; images: boolean; models: { anthropic: string; openai: string; image?: string; /** v56.0.1 mô hình ảnh chế độ chi tiết cao */ imageDetail?: string }; zalo: { oa: boolean; webhook: boolean }; cloud: boolean; social?: { facebook: boolean; zalo: boolean; youtube: boolean } };
+export type ServerStatus = { email?: boolean; /** v60: máy chủ bật tra cứu mã số thuế */ tax?: boolean; checked: boolean; reachable: boolean; ai: { anthropic: boolean; openai: boolean; /** v63 */ gemini?: boolean; /** v63: nhà cung cấp máy chủ chọn khi doanh nghiệp để "Tự động" */ auto?: AiProviderId | null }; images: boolean; models: { anthropic: string; openai: string; /** v63 */ gemini?: string; image?: string; /** v56.0.1 mô hình ảnh chế độ chi tiết cao */ imageDetail?: string }; zalo: { oa: boolean; webhook: boolean }; cloud: boolean; social?: { facebook: boolean; zalo: boolean; youtube: boolean } };
 
 export type AiCall = { system?: string; prompt: string; history?: { role: 'user' | 'assistant'; content: string }[]; image?: { mediaType: string; data: string }; maxTokens?: number };
 
-export type AiAnswer = { ok: true; text: string; provider: 'ANTHROPIC' | 'OPENAI'; model: string } | { ok: false; error: string };
+export type AiAnswer = { ok: true; text: string; provider: AiProviderId; model: string } | { ok: false; error: string };
 
 // ---------------------------------------------------------------------
 //  Kiến thức cho AI: quy định, chính sách (có thể kèm quy tắc tính toán)

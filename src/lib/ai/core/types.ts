@@ -61,11 +61,22 @@ export interface SkillTool<I = Record<string, unknown>, O = unknown> {
   readonly handler: (input: I, rt: ToolRuntime) => Promise<O>;
 }
 
+/**
+ * Một từ khóa định tuyến (v63). Khớp NGUYÊN TỪ / NGUYÊN CỤM trên câu đã bỏ dấu, bỏ dấu câu
+ * ("lich" không còn khớp giữa chữ "lichsu", "pre-approval" = "pre approval").
+ *  - Chuỗi: trọng số mặc định (cụm nhiều từ 1,5; từ đơn 1,0).
+ *  - { k, w }: trọng số riêng; từ chung chung ("khach", "bao cao") nên để 0,3–0,6.
+ *  - raw: so trên câu GIỮ dấu (chỉ chữ thường) để tách từ trùng khi bỏ dấu, VD "roi" (ROI) khác "rồi".
+ */
+export type IntentKeyword = string | { readonly k: string; readonly w?: number; readonly raw?: boolean };
+
 export interface SkillIntent {
-  /** Từ khóa không dấu, viết thường: khớp là cộng điểm */
-  readonly keywords: readonly string[];
-  /** Mẫu câu (regex trên chuỗi đã bỏ dấu) */
+  /** Từ khóa không dấu, viết thường: khớp nguyên từ là cộng điểm theo trọng số */
+  readonly keywords: readonly IntentKeyword[];
+  /** Mẫu câu (regex trên chuỗi đã bỏ dấu, dấu câu đã thành khoảng trắng): khớp cộng 3 điểm */
   readonly patterns?: readonly RegExp[];
+  /** Cụm bị bỏ qua trước khi chấm điểm Skill này, VD "lich su" để từ khóa "lich" không khớp "lịch sử" */
+  readonly ignore?: readonly string[];
   /** Mô tả ngắn để LLM tự chọn khi bộ định tuyến không chắc */
   readonly description: string;
 }
@@ -96,6 +107,8 @@ export interface ToolCallTrace {
 export interface CopilotAnswer {
   text: string;
   skills: string[];
+  /** v63: điểm định tuyến (để soát vì sao chọn Skill này; không chứa dữ liệu khách hàng) */
+  route?: { confident: boolean; scores: { id: string; score: number }[] };
   tools: ToolCallTrace[];
   provider: string;
   model: string;

@@ -1,5 +1,5 @@
 import { authorize, json, rateLimited, readJson } from '../../_lib/server';
-import { callAi, type AiProvider } from '../../_lib/ai';
+import { callAi, isAiProvider, type AiProvider } from '../../_lib/ai';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -60,7 +60,7 @@ function parseItems(text: string): Item[] {
   return out.filter((x) => x.name.length >= 2).slice(0, 300);
 }
 
-/** POST /api/ai/extract — bóc tách ảnh / PDF / bảng Excel danh sách vật tư thành dòng báo giá (Claude: ảnh + PDF + Excel; OpenAI: ảnh + Excel) */
+/** POST /api/ai/extract — bóc tách ảnh / PDF / bảng Excel danh sách vật tư thành dòng báo giá (Claude, Gemini: ảnh + PDF + Excel; OpenAI: ảnh + Excel) */
 export async function POST(req: Request) {
   const body = await readJson<{ tenant: string; provider?: AiProvider | 'AUTO'; file?: { mediaType: string; data: string }; text?: string }>(req, 12_000_000);
   const text = typeof body?.text === 'string' ? body.text.slice(0, MAX_TEXT) : '';
@@ -68,7 +68,8 @@ export async function POST(req: Request) {
   const who = await authorize(req, String(body.tenant ?? ''));
   if (who instanceof Response) return who;
   if (rateLimited(`extract:${who.userId}`, Number(process.env.AI_EXTRACT_RATE_PER_MIN ?? 6))) return json({ ok: false, error: 'rate_limited' }, 429);
-  const provider = body.provider === 'ANTHROPIC' || body.provider === 'OPENAI' ? body.provider : 'AUTO';
+  // v63: nhận thêm GEMINI (đọc được ảnh + PDF như Claude)
+  const provider = isAiProvider(body.provider) ? body.provider : 'AUTO';
   const r = text
     ? await callAi({ provider, system: SYSTEM, maxTokens: 8000, messages: [{ role: 'user', content: `Bảng tính Excel (mỗi dòng một hàng, cột cách nhau bằng dấu tab). Bóc tách bảng vật tư theo đúng định dạng JSON đã yêu cầu.\n\n${text}` }] }, body.tenant)
     : await callAi({ provider, system: SYSTEM, image: body.file, maxTokens: 8000, messages: [{ role: 'user', content: 'Bóc tách bảng vật tư trong tài liệu đính kèm theo đúng định dạng JSON đã yêu cầu. Tên hàng xuống dòng trong ô là một mặt hàng.' }] }, body.tenant);

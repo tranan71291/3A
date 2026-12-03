@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AI_NAME, aiErrText, bizMode, boqTotal, cloud, CLOUD_ON, compact, digits9, fold, givenName, LEAD_STATUS, maskPii, MDF_REIMBURSE_LAG_DAYS, placeChunks, SERVER0, serverCache, useApp } from '../../lib/core';
-import type { AiAnswer, AiCall, AnyRec, AppCtx, Budget, Claim, Customer, HubCfg, JobStage, KbItem, KbRule, Lead, LinkHit, MdfMonth, Program, ServerStatus, SlaRisk, ZaloConv, ZaloMsg } from '../../lib/types';
+import type { AiAnswer, AiCall, AiProviderId, AnyRec, AppCtx, Budget, Claim, Customer, HubCfg, JobStage, KbItem, KbRule, Lead, LinkHit, MdfMonth, Program, ServerStatus, SlaRisk, ZaloConv, ZaloMsg } from '../../lib/types';
 import { jobStageOf } from '../../lib/workshop';
 
 export async function fetchServerStatus(tenant: string, force = false): Promise<ServerStatus> {
@@ -69,15 +69,18 @@ export function useAi(feature: keyof HubCfg['ai']['features']) {
   const { hubCfg, org, company } = useApp();
   const [srv] = useServerStatus();
   const c = hubCfg.ai;
-  const prov: 'ANTHROPIC' | 'OPENAI' | null = c.provider === 'ANTHROPIC' ? (srv.ai.anthropic ? 'ANTHROPIC' : null) : c.provider === 'OPENAI' ? (srv.ai.openai ? 'OPENAI' : null) : srv.ai.anthropic ? 'ANTHROPIC' : srv.ai.openai ? 'OPENAI' : null;
+  // v63: thêm Gemini. "Tự động" theo lựa chọn của máy chủ (biến AI_PROVIDER); máy chủ đời cũ chưa trả `auto` thì giữ thứ tự cũ
+  const has = (p: AiProviderId) => (p === 'ANTHROPIC' ? srv.ai.anthropic : p === 'OPENAI' ? srv.ai.openai : !!srv.ai.gemini);
+  const auto: AiProviderId | null = srv.ai.auto && has(srv.ai.auto) ? srv.ai.auto : srv.ai.anthropic ? 'ANTHROPIC' : srv.ai.openai ? 'OPENAI' : srv.ai.gemini ? 'GEMINI' : null;
+  const prov: AiProviderId | null = c.provider === 'AUTO' ? auto : has(c.provider) ? c.provider : null;
   const available = c.enabled && c.features[feature] && !!prov;
   const label = prov ? AI_NAME[prov] : 'Phân tích cục bộ';
   const ask = async (a: AiCall): Promise<AiAnswer> => {
     if (!available || !prov) return { ok: false, error: 'offline' };
     const sys = `Bạn là trợ lý AI nội bộ của ${company.legalName || company.appName}. Luôn trả lời bằng tiếng Việt, ngắn gọn, đúng mực, dùng số liệu được cung cấp; không bịa số liệu, nếu thiếu dữ liệu thì nói rõ.${a.system ? `\n\n${a.system}` : ''}`;
     const m = (x: string) => (c.maskPii ? maskPii(x) : x);
-    const r = await apiPost<{ text: string; provider: 'ANTHROPIC' | 'OPENAI'; model: string }>('/api/ai', {
-      tenant: org.id, provider: prov, model: prov === 'ANTHROPIC' ? c.anthropicModel || undefined : c.openaiModel || undefined, system: m(sys), maxTokens: a.maxTokens ?? 1200, image: a.image,
+    const r = await apiPost<{ text: string; provider: AiProviderId; model: string }>('/api/ai', {
+      tenant: org.id, provider: prov, model: (prov === 'ANTHROPIC' ? c.anthropicModel : prov === 'OPENAI' ? c.openaiModel : c.geminiModel) || undefined, system: m(sys), maxTokens: a.maxTokens ?? 1200, image: a.image,
       messages: [...(a.history ?? []).map((h) => ({ role: h.role, content: m(h.content) })), { role: 'user', content: m(a.prompt) }],
     });
     return r.ok ? { ok: true, text: r.text, provider: r.provider, model: r.model } : { ok: false, error: aiErrText(r.error) };

@@ -5,10 +5,11 @@ import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Banknote, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Columns3, Copy, Download, Gauge, GripVertical, History, ImagePlus, Inbox, List, Lock, Package, Plus, RefreshCw, Search, Sparkles, Trash2, TrendingUp, Upload, Wallet, X } from 'lucide-react';
 import { ConfirmDialog } from '../../components/crud';
 import { Chip, EmptyState, Field, Panel, SideSheet, StatCard, Table, Tabs, useSticky } from '../../components/ui';
-import { AI_NAME, aiErrText, AUD_FIELDS, AUD_OPS, AUTO_CH, AUTO_TRIGGER, BANNER_PRESETS, BANNER_SIZE, bizMode, blocksToHtml, blocksToMarkdown, boqTotal, btnAccent, btnGhost, btnPrimary, btnSm, C, CAMP_STATUS, compact, CONTENT_STATUS, dayMs, downloadBlob, fillVars, fmtDate, fold, inputBase, inputCls, isoDay, JOB_LABEL, kpiGrid, LEAD_STATUS, leadAt, MKT_CH, MKT_OPEN_EVT, MKT_TABS, rowCls, shrinkImage, SOURCE_LABEL, ST_OF_CHANNEL, ST_VARIANT_CACHE, stArr, stCompanyOf, stFold, stHas, stickyStore, stOutlinePrompt, stSectionPrompt, stStr, STUDIO_STEPS, studioSupports, subjectOf, TASK_STATUS, tdCls, tdFirst, tdLast, uid, useApp, vAspect, vCfgOf, vImg, vKey, vStamp, WRITER, WRITER_TONES } from '../../lib/core';
+import { AI_NAME, aiErrText, AUD_FIELDS, AUD_OPS, AUTO_CH, AUTO_TRIGGER, BANNER_PRESETS, BANNER_SIZE, bizMode, blocksToHtml, blocksToMarkdown, boqTotal, btnAccent, btnGhost, btnPrimary, btnSm, C, CAMP_STATUS, compact, CONTENT_STATUS, dayMs, downloadBlob, fillVars, fmtDate, fold, inputBase, inputCls, isoDay, JOB_LABEL, kpiGrid, LEAD_STATUS, MKT_CH, MKT_OPEN_EVT, MKT_TABS, rowCls, shrinkImage, SOURCE_LABEL, ST_OF_CHANNEL, ST_VARIANT_CACHE, stArr, stCompanyOf, stFold, stHas, stickyStore, stOutlinePrompt, stSectionPrompt, stStr, STUDIO_STEPS, studioSupports, subjectOf, TASK_STATUS, tdCls, tdFirst, tdLast, uid, useApp, vAspect, vCfgOf, vImg, vKey, vStamp, WRITER, WRITER_TONES } from '../../lib/core';
 import { downloadCsv, xlsxBlob } from '../../lib/csv';
-import type { AiJob, AppCtx, AudBase, Audience, AudOp, AudRule, AutoChannel, Automation, AutoRun, AutoStep, AutoSubject, AutoTrigger, BannerSize, BannerSpec, CalView, Campaign, CompanyInfo, ConfirmState, ContentBlock, ContentStatus, Customer, ImgAspect, Job, Lead, MktChannel, MktContent, MktContentType, MktTab, MktTask, StArticle, StSettings, TaskStatus, TitleReport, WriterPreset } from '../../lib/types';
+import type { AiJob, AppCtx, AudBase, Audience, AudOp, AudRule, AutoChannel, Automation, AutoRun, AutoStep, AutoSubject, AutoTrigger, BannerSize, BannerSpec, CalView, Campaign, CompanyInfo, ConfirmState, ContentBlock, ContentStatus, Customer, ImgAspect, Lead, MktChannel, MktContent, MktContentType, MktTab, MktTask, StArticle, StSettings, TaskStatus, TitleReport, WriterPreset } from '../../lib/types';
 import { cn } from '../../lib/utils';
+import { campaignStats, taskStatusOf } from '../../lib/domain/marketing';
 import { apiPost, parseAiJson, useAi, useServerStatus } from '../ai/ai-core';
 import { useWriter } from '../ai/copilot-plus';
 import { loadImg } from '../ai/visual-search';
@@ -18,18 +19,8 @@ import { contentTaskCtx, TaskSheet } from './content-task';
 import { Switch } from '../platform/console';
 import { attachDataUrl, useContentTaskSteps, useEntityCf, useNameOf } from '../page-builder';
 
-/** Kết quả chiến dịch: lead theo kênh nguồn trong thời gian chạy (+30 ngày), doanh thu từ lead đã chốt / đơn đã ký */
-export function campaignStats(c: Campaign, leads: Lead[], jobs: Job[]) {
-  const srcs = new Set(c.channels.flatMap((ch) => MKT_CH[ch].sources));
-  const s = new Date(c.start).getTime();
-  const e = new Date(c.end).getTime() + 30 * dayMs;
-  const ls = leads.filter((l) => srcs.has(l.source) && leadAt(l) >= s && leadAt(l) <= e);
-  const won = ls.filter((l) => l.status === 'WON');
-  const jobRev = jobs.filter((j) => j.wonAt && j.leadId && ls.some((l) => l.id === j.leadId)).reduce((a, j) => a + (j.contractValue ?? 0), 0);
-  const revenue = won.reduce((a, l) => a + (l.wonAmount ?? boqTotal(l)), 0) + jobRev + (c.manualRevenue ?? 0);
-  const nLeads = ls.length + (c.manualLeads ?? 0);
-  return { leads: nLeads, won: won.length + jobs.filter((j) => j.wonAt && j.leadId && ls.some((l) => l.id === j.leadId)).length, revenue, cpl: nLeads ? c.spent / nLeads : 0, roi: c.spent ? (revenue - c.spent) / c.spent : 0 };
-}
+// v63: campaignStats, taskStatusOf chuyển nguyên văn sang lib/domain/marketing (máy chủ / Trợ lý AI dùng chung); xuất lại ở đây
+export { campaignStats, taskStatusOf };
 
 export function audienceMembers(a: Audience, app: AppCtx): (Customer | Lead)[] {
   const rows: (Customer | Lead)[] = a.base === 'CUSTOMER' ? app.myCustomers : app.myLeads;
@@ -720,16 +711,6 @@ export function ContentStudioSheet({ c, onClose }: { c: MktContent | null; onClo
   );
 }
 
-/** Trạng thái thực tế: suy ra từ nội dung AI đã sinh (nếu có), không để lệch giữa Lịch và Content Studio */
-export function taskStatusOf(t: MktTask, contents: MktContent[]): TaskStatus {
-  const c = contents.find((x) => x.id === t.contentId);
-  if (!c) return t.status === 'PUBLISHED' ? 'PUBLISHED' : 'PLAN';
-  if (c.status === 'PUBLISHED') return 'PUBLISHED';
-  if (c.status === 'APPROVED') return 'APPROVED';
-  if (c.aiJob && (c.aiJob.status === 'QUEUED' || c.aiJob.status === 'RUNNING')) return 'AI_QUEUED';
-  if (c.status === 'REVIEW' || c.aiJob?.status === 'DONE') return 'AI_DONE';
-  return c.aiJob?.status === 'FAILED' ? 'AI_QUEUED' : 'PLAN';
-}
 
 /** Giao việc cho AI: tạo bản nội dung gắn nhiệm vụ, đưa vào hàng đợi của bộ xử lý nền */
 export function useAssignToAi() {

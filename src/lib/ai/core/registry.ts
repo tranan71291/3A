@@ -42,6 +42,15 @@ export class SkillRegistry {
     return [...this.skills.values()].filter((s) => s.enabled !== false && allows(s.roles, ctx.role) && (!s.tenants || s.tenants.includes(ctx.tenant)));
   }
 
+  /**
+   * v63: Skill được phép VÀ có ít nhất 1 tool chạy được với vai trò này. Skill chỉ có tool khung (draft) không được
+   * đưa vào định tuyến: nó không làm được gì mà còn chiếm 1 trong 3 chỗ. Kho kiến thức chỉ đọc được qua tool,
+   * nên không có "Skill thuần tài liệu" nào bị loại oan.
+   */
+  usable(ctx: Pick<AiContext, 'role' | 'tenant'>): SkillManifest[] {
+    return this.available(ctx).filter((s) => this.toolsFor([s], ctx.role).length > 0);
+  }
+
   /** Tool của các Skill đã chọn mà vai trò này được gọi */
   toolsFor(skills: readonly SkillManifest[], role: Role): ResolvedTool[] {
     return skills.flatMap((s) => s.tools.filter((t) => !t.draft && allows(t.roles ?? s.roles, role)).map((t) => this.tools.get(`${s.id}${SEP}${t.name}`)!));

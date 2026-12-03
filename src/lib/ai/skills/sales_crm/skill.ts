@@ -11,7 +11,8 @@ const skill: SkillManifest = {
   roles: ['BOD', 'DEPT_HEAD', 'SALES_REP', 'MKT_LEAD', 'ACCOUNTANT'],
   intents: {
     description: 'Tra cứu khách hàng (liên hệ, công nợ, doanh số), tồn kho và giá, đơn hàng gần đây, báo giá nháp, pipeline dự án',
-    keywords: ['khach hang', 'khach', 'cong no', 'han muc', 'sdt', 'so dien thoai', 'mst', 'ton kho', 'gia ban', 'ma hang', 'don hang', 'bao gia', 'pipeline', 'lead', 'du an', 'sap chot', 'boq'],
+    // v63: từ chung chung trọng số thấp; "lich su mua" thắng từ khóa "lich" của Điều hành
+    keywords: [{ k: 'khach hang', w: 0.8 }, { k: 'khach', w: 0.4 }, 'cong no', 'han muc', 'sdt', 'so dien thoai', 'mst', 'ma so thue', 'ton kho', 'gia ban', 'ma hang', 'don hang', 'don ban', 'bao gia', 'pipeline', { k: 'lead', w: 0.8 }, { k: 'du an', w: 0.8 }, 'sap chot', 'boq', 'lich su mua', 'mua hang'],
     patterns: [/(thong tin|tra cuu|tim) .*(khach|cong ty)/, /(con|het) hang/, /(bao nhieu|may) (lead|du an)/],
   },
   prompt: `Bạn hỗ trợ đội kinh doanh tra cứu khách hàng và dự án.

@@ -8,10 +8,13 @@ import { PluginKey } from '@tiptap/pm/state';
 import { claimDate } from '../components/filters';
 import { auditClaim } from './business';
 import { canon, cloudMessage, statsOf, withFileUrls } from './cloud';
+import { KEYED_COLLS, LEGACY_WHOLE, META, WHOLE } from './domain/colls';
+import { compact, fmtDT, pad2 } from './domain/format';
+import { boqTotal, dayMs, leadAt, MKT_CH } from './domain/marketing';
+import { JOB_LOST, jobMoney, lineAmount, lineCost, signedQty, WO_STAGE } from './domain/workshop';
 import { acctList, saleReturned, saleTotals } from './getfly';
-import type { AcctConfig, AcctEvent, AcctStd, Action, Activity, ActivityStatus, ActivityType, AgingScheme, AiJob, AiMsg, AiQuotaCfg, AnyRec, AppCtx, ApprovalDecision, ApprovalKind, ApprovalLevel, ArBucketDef, AudBase, AudField, AudOp, AutoChannel, AutoSubject, AutoTrigger, BannerSize, BannerSpec, Budget, BudgetCategory, BusinessProfile, CampaignStatus, CashAccount, CashEntry, CashSource, CfDef, CfEntity, CfType, CfVal, Channel, ChatFile, CheckItem, Claim, ClaimRules, CloudAccess, CloudRow, CloudSession, CommissionRow, CompanyInfo, ComposerForm, ConsoleTab, ContactItem, ContentBlock, ContentStatus, ContentTemplate, ContentVariantCfg, ContentVersion, ContentVersionKind, Customer, CustomerContact, CustomerForm, CustomerSource, CustomerStatus, DashPeriod, DashScope, DataScope, DateRange, Department, DeptCode, DesignStatus, DocCategory, DocItem, DocLine, DocVisibility, EmailConfig, EmailProvider, ExpenseStatus, FieldDef, FundCode, GenDocStatus, GeneratedDoc, GetflyConfig, GetflyOrderRec, GlobalFilter, GuaranteeType, HookEvent, HubCfg, HubGroup, ImgFeat, InstallJob, InstallView, InvMove, InvMoveType, Job, JobLine, JobLostReason, JobStage, KbItem, KpiCfg, KpiStatus, KpiTarget, LAgg, LayoutAssign, LayoutVer, LBlock, LBlockCfg, LBlockType, LBtn, LBtnAct, LDataset, LFieldItem, LSection, LDevice, LGrid, LSpace, LTok, Lead, LeadStatus, LeaveKind, LField, LostReason, LPage, LPageCtx, LPeriod, LPos, LRow, LStage, LTextKind, LTypeDef, MenuItem, MfgConfig, MktChannel, MktContent, MktContentType, MktItem, MktTab, Module, NoticeKind, NotifyEvent, Org, PasteRow, PayTrigger, Period, Perms, PFeat, PlatformStrategy, PoAllocation, Policy, PopDocDef, PopType, PoPurpose, Post, PostFeeling, PostKind, Presence, PriceProtection, PriceTier, PriceUnit, Program, ProgramStatus, ProgramType, PTask, Quote, QuoteLine, QuoteStatus, ReactId, Receipt, ReceiptStatus, Region, RemoteBatch, RemoteChange, ReservationStatus, RevenueBand, Role, SaleDelivery, SaleFilter, SaleLine, SaleOrigin, SalePay, SalesOrder, SaleStage, SaleStatus, SecurityPolicy, Segment, SegmentDef, SeoRule, ServerStatus, Settlement, ShipmentStatus, ShipMode, SkuFilter, SkuItem, SmartCatalog, SocialCfg, SocialChannel, SocialItem, SoColDef, Source, Stage, StArticle, StCompany, StockLevel, StockMove, StockMoveType, StockReservation, StockVoucher, StSection, StSettings, StStepId, StudioState, StudioStore, SurplusAllocation, SyncInfo, TaskStatus, TenantPlan, TenantReg, Tier, TierRule, Tone, TxType, User, VariantGroup, VendorPO, ViewKind, VoucherStatus, VoucherType, VsKind, WarehouseInfo, WfCond, WfCtx, WfDef, WfField, WfFieldType, WfOp, WfPolicy, WfRun, WfRunStatus, WfStep, WfSubject, WfWho, WfWhoKind, WidgetPref, WorkOrder, WoStage, WriterPreset, WsGhost, WsImage, WsMarks, ZaloConv, ZaloConvStatus, ZaloLinkKind, ZnsConfig } from './types';
+import type { AcctConfig, AcctEvent, AcctStd, Action, Activity, ActivityStatus, ActivityType, AgingScheme, AiJob, AiMsg, AiProviderId, AiQuotaCfg, AnyRec, AppCtx, ApprovalDecision, ApprovalKind, ApprovalLevel, ArBucketDef, AudBase, AudField, AudOp, AutoChannel, AutoSubject, AutoTrigger, BannerSize, BannerSpec, Budget, BudgetCategory, BusinessProfile, CampaignStatus, CashAccount, CashEntry, CashSource, CfDef, CfEntity, CfType, CfVal, Channel, ChatFile, CheckItem, Claim, ClaimRules, CloudAccess, CloudRow, CloudSession, CommissionRow, CompanyInfo, ComposerForm, ConsoleTab, ContactItem, ContentBlock, ContentStatus, ContentTemplate, ContentVariantCfg, ContentVersion, ContentVersionKind, Customer, CustomerContact, CustomerForm, CustomerSource, CustomerStatus, DashPeriod, DashScope, DataScope, DateRange, Department, DeptCode, DesignStatus, DocCategory, DocItem, DocLine, DocVisibility, EmailConfig, EmailProvider, ExpenseStatus, FieldDef, FundCode, GenDocStatus, GeneratedDoc, GetflyConfig, GetflyOrderRec, GlobalFilter, GuaranteeType, HookEvent, HubCfg, HubGroup, ImgFeat, InstallJob, InstallView, InvMoveType, Job, JobLine, JobStage, KbItem, KpiCfg, KpiStatus, KpiTarget, LAgg, LayoutAssign, LayoutVer, LBlock, LBlockCfg, LBlockType, LBtn, LBtnAct, LDataset, LFieldItem, LSection, LDevice, LGrid, LSpace, LTok, Lead, LeadStatus, LeaveKind, LField, LostReason, LPage, LPageCtx, LPeriod, LPos, LRow, LStage, LTextKind, LTypeDef, MenuItem, MfgConfig, MktChannel, MktContent, MktContentType, MktItem, MktTab, Module, NoticeKind, NotifyEvent, Org, PasteRow, PayTrigger, Period, Perms, PFeat, PlatformStrategy, PoAllocation, Policy, PopDocDef, PopType, PoPurpose, Post, PostFeeling, PostKind, Presence, PriceProtection, PriceTier, PriceUnit, Program, ProgramStatus, ProgramType, PTask, Quote, QuoteLine, QuoteStatus, ReactId, Receipt, ReceiptStatus, Region, RemoteBatch, RemoteChange, ReservationStatus, RevenueBand, Role, SaleDelivery, SaleFilter, SaleLine, SaleOrigin, SalePay, SalesOrder, SaleStage, SaleStatus, SecurityPolicy, Segment, SegmentDef, SeoRule, ServerStatus, Settlement, ShipmentStatus, ShipMode, SkuFilter, SkuItem, SmartCatalog, SocialCfg, SocialChannel, SocialItem, SoColDef, Source, Stage, StArticle, StCompany, StockLevel, StockMove, StockMoveType, StockReservation, StockVoucher, StSection, StSettings, StStepId, StudioState, StudioStore, SurplusAllocation, SyncInfo, TaskStatus, TenantPlan, TenantReg, Tier, TierRule, Tone, TxType, User, VariantGroup, VendorPO, ViewKind, VoucherStatus, VoucherType, VsKind, WarehouseInfo, WfCond, WfCtx, WfDef, WfField, WfFieldType, WfOp, WfPolicy, WfRun, WfRunStatus, WfStep, WfSubject, WfWho, WfWhoKind, WidgetPref, WorkOrder, WoStage, WriterPreset, WsGhost, WsImage, WsMarks, ZaloConv, ZaloConvStatus, ZaloLinkKind, ZnsConfig } from './types';
 import { cn, syncCatalog } from './utils';
-import { jobMoney, lineMeasure } from './workshop';
 import { CounterInput, getPlatform, scoreArticle, socialStrategy, stBriefText, stClip, stCreate, TagInput, useStudio, useStudioActions, useStudioApi } from '../modules/marketing/content-studio';
 import { useContentExport, vGroups, vPicked, vWords, wsDocHtml, wsDocToSections, wsInline } from '../modules/marketing/content-workspace';
 import { lDefaultCfg } from '../modules/page-builder/engine';
@@ -139,10 +142,7 @@ export const TW_GROUPS: [RegExp, string, string[]?][] = [
 
 export const vnd = (n: number) => new Intl.NumberFormat('vi-VN').format(Math.round(n)) + ' ₫';
 
-export const compact = (n: number) =>
-  Math.abs(n) >= 1e9
-    ? (n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' tỷ'
-    : (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tr';
+// compact: v63 chuyển sang ./domain/format (xuất lại ở đầu tệp)
 
 export const pct = (a: number, b: number) =>
   (b ? ((a / b) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) : '0') + '%';
@@ -1096,9 +1096,7 @@ export const latestQuote = (leadId: string, quotes: Quote[]) => quotes.filter((q
 export const paymentLabel = (o: GetflyOrderRec): { label: string; tone: Tone } =>
   o.paid >= o.gross ? { label: 'Đã thanh toán', tone: 'teal' } : o.paid > 0 ? { label: 'Thanh toán một phần', tone: 'orange' } : { label: 'Chưa thanh toán', tone: 'red' };
 
-/** Giá trị BOQ: có dòng bóc tách -> tổng sau chiết khấu dòng; chưa có -> ước tính MKT nhập khi tạo lead */
-export const boqTotal = (l: Lead) =>
-  l.boqItems?.length ? Math.round(l.boqItems.reduce((s, i) => s + i.qty * i.price * (1 - i.discountPct / 100), 0)) : l.boqValue;
+// boqTotal: v63 chuyển sang ./domain/marketing (xuất lại ở đầu tệp)
 
 export const boqIsEstimate = (l: Lead) => !l.boqItems?.length;
 
@@ -1179,8 +1177,7 @@ export const inputBase =
 
 export const inputCls = `w-full ${inputBase}`;
 
-/** Thời điểm nhận lead (dữ liệu lưu số ngày trước) */
-export const leadAt = (l: { receivedDaysAgo: number; routedAt?: number }) => l.routedAt ?? Date.now() - l.receivedDaysAgo * 864e5;
+// leadAt: v63 chuyển sang ./domain/marketing (xuất lại ở đầu tệp)
 
 /** Đưa lớp phủ ra thẳng <body>: không bị cha có transform / overflow (drawer, bảng cuộn) cắt mất (lỗi hộp Sửa khách hàng bị che) */
 export const portal = (node: ReactNode) => (typeof document === 'undefined' ? node : createPortal(node, document.body));
@@ -1411,7 +1408,7 @@ export const SIZE_CLS: Record<WidgetPref['size'], string> = { 4: 'lg:col-span-4'
 export const SIZE_LABEL: Record<WidgetPref['size'], string> = { 4: '1/3', 6: '1/2', 8: '2/3', 12: 'Rộng' };
 
 export const INITIAL_HUB_CFG: HubCfg = {
-  ai: { enabled: true, provider: 'AUTO', anthropicModel: '', openaiModel: '', maskPii: true, features: { copilot: true, chat: true, visual: true, writer: true, brief: true, image: true, extract: true } },
+  ai: { enabled: true, provider: 'AUTO', anthropicModel: '', openaiModel: '', geminiModel: '', maskPii: true, features: { copilot: true, chat: true, visual: true, writer: true, brief: true, image: true, extract: true } },
   zalo: {
     oaName: '', oaId: '', autoLink: true, salesSeeAll: false, replyMinutes: 15,
     quickReplies: ['Dạ em chào {ten}, em là {nhanvien} bên {congty}. Em có thể hỗ trợ gì cho mình ạ?', 'Dạ em gửi {ten} báo giá chi tiết trong hôm nay ạ.', 'Dạ em cảm ơn {ten}, bên em sẽ liên hệ lại trong 15 phút ạ.'],
@@ -1427,7 +1424,7 @@ export const ZNS_SOURCES: Record<string, string> = {
   'order.title': 'Tên đơn / dự án', 'order.amount': 'Giá trị đơn', 'order.date': 'Ngày hẹn / ngày đơn', 'company.name': 'Tên công ty', 'staff.name': 'Nhân viên phụ trách', 'today': 'Ngày hôm nay',
 };
 
-export const SERVER0: ServerStatus = { checked: false, reachable: false, ai: { anthropic: false, openai: false }, images: false, models: { anthropic: '', openai: '' }, zalo: { oa: false, webhook: false }, cloud: false };
+export const SERVER0: ServerStatus = { checked: false, reachable: false, ai: { anthropic: false, openai: false, gemini: false, auto: null }, images: false, models: { anthropic: '', openai: '', gemini: '' }, zalo: { oa: false, webhook: false }, cloud: false };
 
 export const serverCache = { tenant: '', at: 0, value: SERVER0, inflight: null as Promise<ServerStatus> | null };
 
@@ -1447,6 +1444,9 @@ export const AI_ERR: Record<string, string> = {
   image_empty: 'OpenAI không trả ảnh, thử lại',
   reference_invalid: 'Ảnh tham chiếu không hợp lệ (JPEG, PNG, WebP, tối đa khoảng 5 MB)',
   reference_needs_gpt_image: 'Mô hình đang đặt không nhận ảnh tham chiếu',
+  // v63: Gemini
+  pdf_needs_claude: 'OpenAI không đọc được PDF: chọn Claude hoặc Gemini ở Cài đặt › AI & trợ lý, hoặc chụp ảnh trang tài liệu',
+  gemini_blocked: 'Gemini dừng câu trả lời (bộ lọc an toàn hoặc nội dung bị chặn). Sửa nội dung rồi thử lại',
 };
 
 export const aiErrText = (e?: string) => {
@@ -1462,7 +1462,7 @@ export const aiErrText = (e?: string) => {
 /** Che số điện thoại, email trước khi gửi dữ liệu cho nhà cung cấp AI */
 export const maskPii = (s: string) => s.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/(\+?84|0)(\s?\d){8,10}/g, (m) => `[SĐT …${m.replace(/\D/g, '').slice(-3)}]`);
 
-export const AI_NAME: Record<'ANTHROPIC' | 'OPENAI', string> = { ANTHROPIC: 'Claude', OPENAI: 'OpenAI' };
+export const AI_NAME: Record<AiProviderId, string> = { ANTHROPIC: 'Claude', OPENAI: 'OpenAI', GEMINI: 'Gemini' };
 
 export const DEALER_BONUS_TEMPLATE: KbItem = {
   id: 'kb-dealer-bonus', title: 'Chính sách thưởng tăng trưởng đại lý', tags: ['đại lý', 'thưởng', 'tăng trưởng', 'dealer'], updatedAt: 0,
@@ -1530,17 +1530,7 @@ export const ZSTATUS: Record<ZaloConvStatus, { label: string; tone: Tone }> = { 
 
 export const zTime = (t: number) => { const d = new Date(t); const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }); };
 
-export const MKT_CH: Record<MktChannel, { label: string; color: string; sources: Source[] }> = {
-  ZALO_OA: { label: 'Zalo OA', color: '#0068FF', sources: ['ZALO_OA'] },
-  ZNS: { label: 'Zalo ZNS', color: '#0EA5E9', sources: [] },
-  SMS: { label: 'SMS', color: '#64748B', sources: [] },
-  FACEBOOK: { label: 'Facebook', color: '#1877F2', sources: ['FACEBOOK_ADS'] },
-  GOOGLE: { label: 'Google', color: '#EA4335', sources: ['GOOGLE_ADS'] },
-  TIKTOK: { label: 'TikTok', color: '#111827', sources: [] },
-  EMAIL: { label: 'Email', color: '#8B5CF6', sources: [] },
-  EVENT: { label: 'Sự kiện / hội thảo', color: '#F59E0B', sources: ['EXHIBITION', 'TECH_SEMINAR'] },
-  WEBSITE: { label: 'Website / SEO', color: '#10B981', sources: ['WEBSITE_FORM', 'HOTLINE'] },
-};
+// MKT_CH: v63 chuyển sang ./domain/marketing (xuất lại ở đầu tệp)
 
 export const CAMP_STATUS: Record<CampaignStatus, { label: string; tone: Tone }> = { PLANNED: { label: 'Kế hoạch', tone: 'muted' }, RUNNING: { label: 'Đang chạy', tone: 'teal' }, PAUSED: { label: 'Tạm dừng', tone: 'orange' }, DONE: { label: 'Đã kết thúc', tone: 'blue' } };
 
@@ -1559,7 +1549,7 @@ export const AUTO_TRIGGER: Record<AutoTrigger, { label: string; days?: string; m
 
 export const AUTO_CH: Record<AutoChannel, string> = { ZNS: 'Zalo ZNS', ZALO_OA: 'Tin Zalo OA', SMS: 'SMS', MESSENGER: 'Messenger (Fanpage)', EMAIL: 'Email' };
 
-export const dayMs = 864e5;
+// dayMs: v63 chuyển sang ./domain/marketing (xuất lại ở đầu tệp)
 
 export const isoDay = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -3447,11 +3437,11 @@ export const CHECK_DOT: Record<CheckItem['tone'], string> = { red: 'bg-[rgb(var(
 
 export const actDays = (a: Activity) => Math.max(0.5, Math.round(((new Date(a.to).getTime() - new Date(a.from).getTime()) / 864e5) * 2) / 2);
 
-export const pad2 = (n: number) => String(n).padStart(2, '0');
+// pad2: v63 chuyển sang ./domain/format (xuất lại ở đầu tệp)
 
 export const toLocal = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
-export const fmtDT = (s: string) => { const d = new Date(s); return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
+// fmtDT: v63 chuyển sang ./domain/format (xuất lại ở đầu tệp)
 
 export const WEEKDAY = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 
@@ -3861,7 +3851,7 @@ export const PRICE_UNIT: Record<PriceUnit, { label: string; short: string }> = {
 
 export const PAY_TRIGGER: Record<PayTrigger, string> = { SIGN: 'Khi chốt đơn (cọc)', DELIVERY: 'Khi giao hàng / bắt đầu lắp', ACCEPT: 'Khi lắp đặt, nghiệm thu' };
 
-export const JOB_LOST: Record<JobLostReason, string> = { PRICE: 'Giá cao', COMPETITOR: 'Chọn đơn vị khác', POSTPONED: 'Khách hoãn công trình', NO_RESPONSE: 'Khách không phản hồi', OTHER: 'Khác' };
+// JOB_LOST: v63 chuyển sang ./domain/workshop (xuất lại ở đầu tệp)
 
 export const RECEIPT_STATUS: Record<ReceiptStatus, { label: string; tone: Tone }> = {
   HOLDING: { label: 'Nhân viên đang giữ', tone: 'orange' },
@@ -3876,9 +3866,7 @@ export const DEFAULT_MFG_CONFIG: MfgConfig = {
   creditDays: 30, dueDays: 3, salesCommissionPct: 3, installCommissionPct: 1.5, agingScheme: 'AGE_30_60',
 };
 
-export const lineAmount = (l: JobLine, minMeasure = 0) => Math.round(lineMeasure(l, minMeasure) * l.unitPrice * (1 - l.discountPct / 100));
-
-export const lineCost = (l: JobLine, minMeasure = 0) => Math.round(lineMeasure(l, minMeasure) * l.unitCost);
+// lineAmount, lineCost: v63 chuyển sang ./domain/workshop (xuất lại ở đầu tệp)
 
 export const lineDims = (l: JobLine) => (l.unit === 'M2' ? `${l.width} × ${l.height} mm` : l.unit === 'MD' ? `${l.length} m` : '');
 
@@ -3904,11 +3892,7 @@ export const DESIGN_STATUS: Record<DesignStatus, { label: string; tone: Tone; ne
   APPROVED: { label: 'Bản vẽ đã duyệt', tone: 'teal' },
 };
 
-export const WO_STAGE: Record<WoStage, { label: string; short?: string; color: string; tone: Tone }> = {
-  WAITING: { label: 'Chờ sản xuất', color: '#F6B533', tone: 'orange' },
-  IN_PROGRESS: { label: 'Đang sản xuất', color: '#1F74D4', tone: 'blue' },
-  DONE: { label: 'Đã hoàn thành', short: 'Hoàn thành', color: '#00B894', tone: 'teal' },
-};
+// WO_STAGE: v63 chuyển sang ./domain/workshop (xuất lại ở đầu tệp)
 
 /** Cần chăm sóc: đã báo giá chưa chốt, hoặc đã trượt */
 export const needsCare = (stage: JobStage) => stage === 'QUOTED' || stage === 'LOST';
@@ -3920,7 +3904,7 @@ export const STOCK_MOVE: Record<InvMoveType, { label: string; prefix: string; to
   ADJUST: { label: 'Kiểm kê', prefix: 'KK', tone: 'blue' },
 };
 
-export const signedQty = (m: InvMove) => (m.type === 'OUT' ? -m.qty : m.qty);
+// signedQty: v63 chuyển sang ./domain/workshop (xuất lại ở đầu tệp)
 
 export const CASH_ACCOUNT: Record<CashAccount, string> = { CASH: 'Quỹ tiền mặt', BANK: 'Tài khoản ngân hàng' };
 
@@ -4478,31 +4462,13 @@ export const fileUrlMap = new Map<string, string>();
 
 export const canonCache = new WeakMap<object, { json: string; files: string[] }>();
 
-/** Nhóm dữ liệu lưu theo từng bản ghi (khóa = trường định danh); nhóm khác lưu nguyên khối */
-export const KEYED_COLLS: Record<string, string> = {
-  leads: 'id', customers: 'id', users: 'id', activities: 'id', programs: 'id', claims: 'id', quotes: 'id', pos: 'id', reservations: 'id', moves: 'id',
-  genDocs: 'id', comments: 'id', contentVersions: 'id', mktImages: 'id', channels: 'id', posts: 'id', warehouses: 'id', stockVouchers: 'id', zaloConvs: 'id', zaloMsgs: 'id', campaigns: 'id', contents: 'id', banners: 'id', audiences: 'id', automations: 'id', autoRuns: 'id', kb: 'id', mktTasks: 'id', briefs: 'id', draftProducts: 'id', socialPosts: 'id', kpiTargets: 'id', getflyOrders: 'orderCode', notices: 'id', docs: 'id', approvalLogs: 'id', auditLogs: 'id', workOrders: 'id', installJobs: 'id', jobs: 'id',
-  receipts: 'id', stockItems: 'id', stockMoves: 'id', cashEntries: 'id', priceItems: 'id', docTemplates: 'id', skus: 'sku', mktItems: 'id',
-  // nền tảng 3A
-  tenants: 'id', logs: 'id', layouts: 'id', layoutAssigns: 'id', customFields: 'id', industryProfiles: 'id',
-  // v55.1: đơn bán mỗi đơn 1 dòng (trước đây cả mảng nằm trong 1 dòng '$'); tùy chọn cá nhân mỗi người 1 dòng
-  salesOrders: 'id', userPrefs: 'id',
-  // v56: tài nguyên doanh nghiệp (đội thợ, xe, phòng chụp…)
-  resources: 'id',
-  // v58: yêu cầu xuất hóa đơn, bút toán đã ghi sổ (mỗi bản ghi 1 dòng; bút toán chỉ thêm, không sửa đè — trigger journal_guard)
-  invoiceRequests: 'id', journalEntries: 'id',
-};
-
 /**
- * v55.1: nhóm dữ liệu từng lưu nguyên khối (1 dòng coll '$') nay lưu theo từng bản ghi.
- * Khi tải: gộp dòng cũ với các dòng mới theo khóa (dòng mới thắng), giữ dòng cũ trong base để lần gửi sau
- * tự đánh dấu xóa nó — chuyển đổi chạy lại được, dừng giữa chừng không mất bản ghi.
+ * KEYED_COLLS, LEGACY_WHOLE, WHOLE, META: v63 chuyển sang ./domain/colls (tệp không 'use client') để máy chủ dùng chung
+ * (Trợ lý AI đọc đúng cách lưu như app). Xuất lại ở đây nên mọi chỗ gọi cũ giữ nguyên.
  */
-export const LEGACY_WHOLE = ['salesOrders'];
-
-export const WHOLE = '$';
-
-export const META = '$meta';
+export { KEYED_COLLS, LEGACY_WHOLE, META, WHOLE };
+// v63: hàm thuần chuyển sang ./domain/* (máy chủ dùng chung được); xuất lại để chỗ gọi cũ giữ nguyên
+export { boqTotal, compact, dayMs, fmtDT, JOB_LOST, leadAt, lineAmount, lineCost, MKT_CH, pad2, signedQty, WO_STAGE };
 
 export const rowKey = (coll: string, id: string) => `${coll}\u0001${id}`;
 

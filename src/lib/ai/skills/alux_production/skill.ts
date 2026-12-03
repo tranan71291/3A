@@ -49,7 +49,7 @@ const skill: SkillManifest = {
   enabled: false,
   intents: {
     description: 'Tiến độ sản xuất đơn hàng xưởng, lịch lắp đặt / nghiệm thu, báo hao hụt vật tư',
-    keywords: ['san xuat', 'tien do', 'xuong', 'lap dat', 'nghiem thu', 'cong trinh', 'hao hut', 'vat tu', 'tu bep', 'nhom kinh'],
+    keywords: ['san xuat', { k: 'tien do', w: 0.8 }, { k: 'xuong', w: 0.8 }, 'lap dat', { k: 'nghiem thu', w: 0.8 }, { k: 'cong trinh', w: 0.8 }, 'hao hut', { k: 'vat tu', w: 0.8 }, 'tu bep', 'nhom kinh', 'lenh san xuat', 'doi lap dat'],
   },
   prompt: 'Bạn hỗ trợ điều phối xưởng và đội lắp đặt. Báo tiến độ bằng % hoàn thành và số ngày trễ so với hạn.',
   tools: [checkProductionStatus, getInstallationSchedule, reportMaterialIssue],
