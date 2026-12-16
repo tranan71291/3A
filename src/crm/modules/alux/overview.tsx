@@ -33,7 +33,7 @@ export function useMfgData() {
 }
 
 export function MfgOverview() {
-  const { receipts, installJobs, workOrders, mfgConfig, openJob, go, userName, customers, me, role } = useApp();
+  const { receipts, installJobs, workOrders, mfgConfig, openJob, go, userName, customers, me } = useApp();
   const { rows, inR, t, confirmedIn } = useMfgData();
   const revenue = confirmedIn.reduce((s, r) => s + r.amount, 0);
   const won = rows.filter((r) => r.j.wonAt && inR(r.j.wonAt));
@@ -173,7 +173,6 @@ export function MfgOverview() {
           </ul>
         )}
       </Panel>
-      {role === 'BOD' && <p className="text-center text-xs text-[rgb(var(--muted))]">Doanh số chỉ tính tiền Kế toán đã xác nhận. Tiền nhân viên đang giữ hoặc chờ đối chiếu không tính vào doanh số.</p>}
     </div>
   );
 }

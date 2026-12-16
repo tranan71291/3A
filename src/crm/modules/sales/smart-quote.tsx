@@ -492,8 +492,8 @@ export function DraftCatalog() {
                 <td className={cn(tdCls, 'text-right tabular-nums')}>{d.uses}</td>
                 <td className={cn(tdLast, 'text-right')}>
                   <div className="flex justify-end gap-1.5">
-                    <button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => promote(d)}><PackagePlus className="h-3.5 w-3.5" aria-hidden />Tạo mã hàng</button>
-                    <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} disabled={!canEdit} onClick={() => removeWithUndo(setDraftProducts, d, notify, `Đã xóa ${d.name} khỏi danh mục nháp`)} aria-label={`Xóa ${d.name}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                    <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => promote(d)}><PackagePlus className="h-3.5 w-3.5" aria-hidden />Tạo mã hàng</button>
+                    <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} hidden={!canEdit} onClick={() => removeWithUndo(setDraftProducts, d, notify, `Đã xóa ${d.name} khỏi danh mục nháp`)} aria-label={`Xóa ${d.name}`}><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
                 </td>
               </tr>

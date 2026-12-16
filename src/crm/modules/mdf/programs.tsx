@@ -3,11 +3,14 @@
 import { useState } from 'react';
 import { Lock } from 'lucide-react';
 import { Field, Modal, MoneyInput } from '../../components/ui';
+import { sponsorScope } from '../../lib/business';
 import { btnGhost, btnPrimary, C, compact, FUND_LABEL, inputCls, mdfOfCustomer, nextCode, progName, PROGRAM_BUDGET, PROGRAM_FUND, PROGRAM_LABEL, PROGRAM_REQUIRED, PROGRAM_TYPES, segName, tierInfo, todayISO, uid, useApp, usedByType, vnd } from '../../lib/core';
 import type { FundCode, Program, ProgramForm } from '../../lib/types';
 
 export function ProgramFormModal({ customerId, programId, onClose }: { customerId?: string; programId?: string; onClose: () => void }) {
-  const { me, budget, setBudget, programs, setPrograms, claims, customers, departments, tierRules, segRules, users, notify, dispatch } = useApp();
+  const { me, budget, setBudget, programs, setPrograms, claims, customers, departments, tierRules, segRules, users, notify, dispatch, sponsor, sponsors } = useApp();
+  // v72: hạn mức hạng mục tính riêng cho hãng đang xem (khi doanh nghiệp có nhiều hãng tài trợ)
+  const sc = sponsorScope(sponsor?.code, sponsors, programs, claims);
   const existing = programs.find((p) => p.id === programId);
   const preset = customers.find((c) => c.id === (existing?.customerId ?? customerId));
   const [f, setF] = useState<ProgramForm>(existing
@@ -21,7 +24,7 @@ export function ProgramFormModal({ customerId, programId, onClose }: { customerI
   const hold = Math.round((f.requested * f.sharePct) / 100);
   const available = budget.total - budget.spent - budget.committed + ownHeld;
   const typeCap = PROGRAM_BUDGET[f.type] ?? 0;
-  const typeUsed = usedByType(f.type, claims, programs, budget.fiscalYear) - (existing && existing.type === f.type ? ownHeld : 0);
+  const typeUsed = usedByType(f.type, sc.claims, sc.programs, budget.fiscalYear) - (existing && existing.type === f.type ? ownHeld : 0);
   const cust = customers.find((c) => c.id === f.customerId);
   const custCap = cust ? tierRules.find((r) => r.tier === cust.tier)?.mdfCap ?? 0 : 0;
   const custUsed = cust ? mdfOfCustomer(cust.id, claims, programs) - (existing && existing.customerId === cust.id ? ownHeld : 0) : 0;
@@ -32,7 +35,7 @@ export function ProgramFormModal({ customerId, programId, onClose }: { customerI
   const e: Partial<Record<keyof ProgramForm, string>> = {};
   if (f.title.trim().length < 5) e.title = 'Tên chương trình tối thiểu 5 ký tự';
   if (!f.type || !(f.type in PROGRAM_LABEL)) e.type = 'Chọn hạng mục';
-  if (cust && !segRules[cust.segment]?.mdfEligible) e.customerId = `Nhóm ${segName(cust.segment)} không thuộc diện nhận quỹ (xem Cài đặt > Phân loại khách hàng)`;
+  if (cust && !segRules[cust.segment]?.mdfEligible) e.customerId = `Nhóm ${segName(cust.segment)} không thuộc diện nhận quỹ`;
   if (f.requested <= 0) e.requested = 'Nhập tổng chi phí dự kiến';
   else if (typeUsed + hold > typeCap) e.requested = `Vượt ngân sách hạng mục ${progName(f.type)} (còn ${compact(Math.max(0, typeCap - typeUsed))})`;
   else if (cust && custUsed + hold > custCap) e.requested = `Vượt hạn mức tài trợ hạng ${tierInfo(cust.tier).label} (còn ${compact(Math.max(0, custCap - custUsed))})`;
@@ -41,7 +44,7 @@ export function ProgramFormModal({ customerId, programId, onClose }: { customerI
   if (!f.start) e.start = 'Chọn ngày bắt đầu';
   else if (f.start < today && !existing) e.start = 'Đề xuất phải lập trước khi chương trình diễn ra';
   else if (Number(f.start.slice(0, 4)) !== budget.fiscalYear) e.start = `Chương trình thuộc năm ${f.start.slice(0, 4)}: chuyển bộ lọc thời gian trên header sang năm đó để lập đề xuất`;
-  if (budget.declared === false) e.title = `Chưa khai báo ngân sách năm ${budget.fiscalYear} (Cài đặt > Quỹ Hãng 3M)`;
+  if (budget.declared === false) e.title = `Chưa khai báo ngân sách năm ${budget.fiscalYear}${sponsors.length > 1 && sponsor ? ` của ${sponsor.name}` : ''}`;
   else if (f.start < budget.periodStart) e.start = `Phải nằm trong năm tài chính ${budget.fiscalYear}`;
   if (!f.end) e.end = 'Chọn ngày kết thúc';
   else if (f.start && f.end < f.start) e.end = 'Ngày kết thúc phải sau ngày bắt đầu';
@@ -59,20 +62,20 @@ export function ProgramFormModal({ customerId, programId, onClose }: { customerI
       // Mã đề xuất nội bộ tự sinh; mã Pre-Approval do 3M cấp, nhập khi ghi nhận 3M duyệt
       const code = nextCode(programs.map((p) => p.code), `DX-${budget.fiscalYear}-`, 4);
       const program: Program = {
-        id: uid('m'), code, title: f.title.trim(), type: f.type,
+        id: uid('m'), code, ...(sponsor ? { sponsor: sponsor.code } : {}), title: f.title.trim(), type: f.type,
         customerId: f.customerId || undefined, dept: f.dept, requested: f.requested, sharePct: f.sharePct, held: hold,
         start: f.start, end: f.end, expectedLeads: f.expectedLeads || undefined, status: 'PENDING_INTERNAL', requestedBy: me.id, requestedAt: Date.now(),
       };
       setPrograms((p) => [program, ...p]);
       setBudget((b) => ({ ...b, committed: b.committed + hold }));
       dispatch('PROGRAM_APPROVAL', { toAll: users.filter((u) => u.active && (u.role === 'BOD' || (u.role === 'DEPT_HEAD' && u.dept === f.dept))), title: `Đề xuất chi quỹ chờ duyệt: ${program.title}`, body: `${code}, giữ chỗ ${compact(hold)}` });
-      notify(`Đã tạo đề xuất ${code}, giữ chỗ ${compact(hold)}. Chờ duyệt nội bộ rồi gửi 3M cấp mã Pre-Approval.`, 'teal');
+      notify(`Đã tạo đề xuất ${code}, giữ chỗ ${compact(hold)}`, 'teal');
     }
     onClose();
   };
 
   const rows: [string, string, string][] = [
-    ['Phần Hãng tài trợ (giữ chỗ)', vnd(hold), hold > 0 ? C.orange : C.muted],
+    [`${sponsors.length > 1 && sponsor ? sponsor.name : 'Hãng'} tài trợ (giữ chỗ)`, vnd(hold), hold > 0 ? C.orange : C.muted],
     [`${FUND_LABEL[PROGRAM_FUND[f.type] ?? 'MDF']}: ${progName(f.type)}`, `${compact(typeUsed + hold)} / ${compact(typeCap)}`, typeUsed + hold > typeCap ? C.red : C.text],
     ...(cust ? [[`Hạn mức hạng ${tierInfo(cust.tier).label}`, `${compact(custUsed + hold)} / ${compact(custCap)}`, custUsed + hold > custCap ? C.red : C.text] as [string, string, string]] : []),
     ['Quỹ khả dụng sau giữ chỗ', vnd(available - hold), available - hold < 0 ? C.red : C.teal],
@@ -80,7 +83,7 @@ export function ProgramFormModal({ customerId, programId, onClose }: { customerI
 
   return (
     <Modal
-      title={existing ? `Sửa đề xuất ${existing.code}` : 'Đề xuất chương trình quỹ 3M'}
+      title={existing ? `Sửa đề xuất ${existing.code}` : `Đề xuất chương trình quỹ${sponsors.length > 1 && sponsor ? ` · ${sponsor.name}` : ''}`}
       onClose={onClose}
       wide
       footer={<><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} onClick={save}><Lock className="h-4 w-4" aria-hidden />{existing ? 'Lưu thay đổi' : 'Gửi đề xuất và giữ chỗ'}</button></>}

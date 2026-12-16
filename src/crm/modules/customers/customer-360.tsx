@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Coins, Copy, Download, Eye, FileSpreadsheet, Pencil, Phone, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, Eye, FileSpreadsheet, Pencil, Phone, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { TaxStrip, useTaxLookup } from '../../components/kit/tax-lookup';
 import { AddNamePop } from '../../components/kit/add-name-pop';
 import { taxNorm } from '../../lib/taxcode';
@@ -14,7 +14,7 @@ import { ChipFilter, FilterBar, stMatch } from '../../components/filters';
 import { ImportModal } from '../../components/import-csv';
 import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, ProgressBar, Table, Tabs, useSort, useSticky } from '../../components/ui';
 import { claimState, roiRating } from '../../lib/business';
-import { boqIsEstimate, boqTotal, btnBase, btnGhost, btnPrimary, btnSm, cfMissing, cfSet, compact, CUSTOMER_SOURCE, CUSTOMER_STATUS, custContacts, digits, EMAIL_RE, EMPTY_CUSTOMER, inputBase, inputCls, LEAD_STATUS, lListCols, mdfOfCustomer, MST_MSG, MST_RE, nextCode, progName, PROGRAM_STATUS, quotesOfCustomer, REGION_LABEL, REVENUE_BAND, rowCls, SEGMENT_LABEL, segName, tdCls, tdFirst, tdLast, tierFor, tierInfo, TIERS, todayISO, uid, useApp, vnd } from '../../lib/core';
+import { boqIsEstimate, boqTotal, btnGhost, btnPrimary, btnSm, cfMissing, cfSet, compact, CUSTOMER_SOURCE, CUSTOMER_STATUS, custContacts, digits, EMAIL_RE, EMPTY_CUSTOMER, inputBase, inputCls, LEAD_STATUS, lListCols, mdfOfCustomer, MST_MSG, MST_RE, nextCode, progName, PROGRAM_STATUS, quotesOfCustomer, REGION_LABEL, REVENUE_BAND, rowCls, SEGMENT_LABEL, segName, tdCls, tdFirst, tdLast, tierFor, tierInfo, TIERS, todayISO, uid, useApp, vnd } from '../../lib/core';
 import { downloadCsv, matchEnum } from '../../lib/csv';
 import type { ConfirmState, Customer, CustomerContact, CustomerForm, CustomerFormOpts, CustomerStatus, DeptCode, ImportSpec, LBlockCfg, MenuItem, Region, RevenueBand, Segment, Tier } from '../../lib/types';
 import { cn } from '../../lib/utils';
@@ -235,7 +235,7 @@ export function CustomersPage() {
 export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
   // v55.3: cột trường tùy chỉnh khách hàng (theo khối Danh sách bản ghi; chưa có bố cục thì theo cờ "Danh sách")
   const cfCols = lListCols(useEntityCf('customer'), cfg);
-  const { customers: allCustomers, myCustomers: customers, setCustomers, claims, programs, departments, notify, canDo, userName, dept, openCustomer, openCustomerForm, openProgramForm, presetQuery, getflyOrders, leads, sources, users, testFree, audit, salesOrders } = useApp();
+  const { customers: allCustomers, myCustomers: customers, setCustomers, claims, programs, departments, notify, canDo, userName, dept, openCustomer, openCustomerForm, presetQuery, getflyOrders, leads, sources, users, testFree, audit, salesOrders, mdfOn } = useApp();
   const [q, setQ] = useSticky('TradingCustomersList.q', presetQuery, !!presetQuery);
   const [dp, setDp] = useState<'ALL' | DeptCode>('ALL');
   const [region, setRegion] = useState<'ALL' | Region>('ALL');
@@ -311,10 +311,10 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
 
   const exportRows = (rows: Customer[]) =>
     downloadCsv('khach_hang_360.csv', [
-      ['ma', 'ten_khach_hang', 'mst', 'nhom', 'hang', 'trang_thai', 'phong_ban', 'phu_trach', 'nguon', 'nguoi_lien_he', 'dien_thoai', 'han_muc_no', 'cong_no', 'doanh_so_nam_nay', 'mdf_da_nhan', 'mdf_roi'],
+      ['ma', 'ten_khach_hang', 'mst', 'nhom', 'hang', 'trang_thai', 'phong_ban', 'phu_trach', 'nguon', 'nguoi_lien_he', 'dien_thoai', 'han_muc_no', 'cong_no', 'doanh_so_nam_nay', ...(mdfOn ? ['mdf_da_nhan', 'mdf_roi'] : [])],
       ...rows.map((c) => {
         const mdf = mdfOfCustomer(c.id, claims, programs);
-        return [c.code, c.name, c.taxCode, segName(c.segment), tierInfo(c.tier).label, CUSTOMER_STATUS[c.status].label, dept(c.dept)?.short ?? '', userName(c.amId), CUSTOMER_SOURCE[c.sourceId]?.name ?? '', c.contactName, c.contactPhone, c.creditLimit, c.debt, c.ytdRevenue, mdf, mdf ? (c.ytdRevenue / mdf).toFixed(1) : ''];
+        return [c.code, c.name, c.taxCode, segName(c.segment), tierInfo(c.tier).label, CUSTOMER_STATUS[c.status].label, dept(c.dept)?.short ?? '', userName(c.amId), CUSTOMER_SOURCE[c.sourceId]?.name ?? '', c.contactName, c.contactPhone, c.creditLimit, c.debt, c.ytdRevenue, ...(mdfOn ? [mdf, mdf ? (c.ytdRevenue / mdf).toFixed(1) : ''] : [])];
       }),
     ]);
 
@@ -332,7 +332,6 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
     { label: 'Xem hồ sơ 360', icon: Eye, onClick: () => openCustomer(c.id) },
     { label: `Gọi ${c.contactPhone}`, icon: Phone, onClick: () => { window.location.href = `tel:${c.contactPhone.replace(/\s/g, '')}`; }, disabled: !c.contactPhone },
     { label: 'Sao chép MST', icon: Copy, onClick: () => navigator.clipboard?.writeText(c.taxCode).then(() => notify(`Đã sao chép MST ${c.taxCode}`, 'teal'), () => notify('Trình duyệt chặn sao chép', 'red')) },
-    { label: 'Đề xuất tài trợ quỹ 3M', icon: Coins, onClick: () => openProgramForm(c.id), disabled: !canDo('program.create') },
     { label: testFree && (!canDo('customer.delete') || deleteBlock(c)) ? 'Xóa (thử)' : 'Xóa khách hàng', icon: Trash2, onClick: () => askDelete(c), danger: true, disabled: !canDo('customer.delete') && !testFree },
   ];
   const bulkDelete = () => {
@@ -357,7 +356,7 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
         chips={<ChipFilter total={customers.length} value={status as CustomerStatus | 'ALL'} onChange={(v) => setStatus(v)} multi={statusM} onMulti={setStatusM} options={(Object.keys(CUSTOMER_STATUS) as CustomerStatus[]).map((x) => ({ value: x, label: CUSTOMER_STATUS[x].label, count: customers.filter((c) => c.status === x).length })).filter((o) => o.count > 0)} />}
         actions={<>
           <RowMenu text="Nhập / xuất" icon={FileSpreadsheet} items={[{ label: 'Xuất CSV', icon: Download, onClick: () => exportRows(list) }, { label: 'Nhập từ file', icon: Upload, onClick: () => setImporting(true), disabled: !canEdit }]} />
-          <button className={cn(btnPrimary, btnSm, 'max-lg:hidden')} disabled={!canEdit} onClick={() => openCustomerForm()}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm khách hàng</button>
+          <button className={cn(btnPrimary, btnSm, 'max-lg:hidden')} hidden={!canEdit} onClick={() => openCustomerForm()}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm khách hàng</button>
         </>}
       >
         <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={region} onChange={(e) => setRegion(e.target.value as 'ALL' | Region)} aria-label="Khu vực">
@@ -376,7 +375,7 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
           <option value="">Giao phụ trách…</option>
           {users.filter((u) => u.active && (u.role === 'SALES_REP' || u.role === 'DEPT_HEAD')).map((u) => <option key={u.id} value={u.id}>{u.name} ({dept(u.dept)?.short})</option>)}
         </select>
-        <button className={cn(btnGhost, btnSm, 'hover:text-[rgb(var(--danger-fg))]')} disabled={!canEdit} onClick={bulkDelete}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa</button>
+        <button className={cn(btnGhost, btnSm, 'hover:text-[rgb(var(--danger-fg))]')} hidden={!canEdit} onClick={bulkDelete}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa</button>
       </BulkBar>
 
       <Panel>
@@ -448,7 +447,7 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
                 {(Object.keys(REVENUE_BAND) as RevenueBand[]).map((b) => <option key={b} value={b}>{REVENUE_BAND[b].label}</option>)}
               </select>
             </Field>
-            <Field label="MDF ROI tối thiểu (lần)"><input className={inputCls} type="number" min={0} step={0.5} value={adv.roiMin} onChange={(e) => setAdv({ ...adv, roiMin: Number(e.target.value) })} /></Field>
+            {mdfOn && <Field label="MDF ROI tối thiểu (lần)"><input className={inputCls} type="number" min={0} step={0.5} value={adv.roiMin} onChange={(e) => setAdv({ ...adv, roiMin: Number(e.target.value) })} /></Field>}
           </div>
         </Modal>
       )}
@@ -457,7 +456,7 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
 }
 
 export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { customers, claims, programs, myLeads: leads, tierRules, segRules, policy, userName, dept, canDo, openClaim, openCustomerForm, openProgramForm, getflyOrders, quotes, openComposer } = useApp();
+  const { customers, claims, programs, myLeads: leads, tierRules, segRules, policy, userName, dept, canDo, openClaim, openCustomerForm, getflyOrders, quotes, openComposer, mdfOn } = useApp();
   const [tab, setTab] = useState<'overview' | 'quotes' | 'getfly'>('overview');
   const c = customers.find((x) => x.id === id);
   if (!c) return null;
@@ -482,17 +481,14 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
       onClose={onClose}
       actions={
         <>
-          <button className={cn(btnGhost, btnSm)} disabled={!canDo('customer.edit')} onClick={() => openCustomerForm(c.id)}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa hồ sơ</button>
-          <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--accent)/0.15)] text-[rgb(var(--accent-fg))] hover:bg-[rgb(var(--accent)/0.25)]')} disabled={!canDo('program.create') || !eligible} title={eligible ? undefined : 'Nhóm khách hàng này không thuộc diện nhận MDF'} onClick={() => openProgramForm(c.id)}>
-            <Coins className="h-3.5 w-3.5" aria-hidden />Đề xuất tài trợ MDF
-          </button>
+          <button className={cn(btnGhost, btnSm)} hidden={!canDo('customer.edit')} onClick={() => openCustomerForm(c.id)}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa hồ sơ</button>
         </>
       }
     >
       <Tabs tabs={[{ id: 'overview', label: 'Tổng quan' }, { id: 'quotes', label: `Báo giá (${cQuotes.length})` }, { id: 'getfly', label: `Getfly (${gfCount})` }]} value={tab} onChange={setTab} />
       {tab === 'getfly' ? <GetflyOrdersPanel customer={c} /> : tab === 'quotes' ? <QuoteHistory customer={c} /> : <>
-      {/* MDF ROI — chỉ số đòn bẩy chính */}
-      <section className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--raised))] p-4">
+      {/* MDF ROI — chỉ số đòn bẩy chính. v72: chỉ hiện khi doanh nghiệp có hãng tài trợ và vai trò được cấp phân hệ quỹ */}
+      {mdfOn && <section className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--raised))] p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs text-[rgb(var(--muted))]">MDF ROI</p>
@@ -501,7 +497,7 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
           <Chip tone={rating.tone}>{rating.label}</Chip>
         </div>
         <p className="mt-2 text-sm tabular-nums text-[rgb(var(--muted))]">{vnd(c.ytdRevenue)} / {mdf ? vnd(mdf) : '0 ₫'}</p>
-      </section>
+      </section>}
 
       {/* v55.3 khối Chi tiết bản ghi do 3A thiết kế (trường tùy chỉnh + trường gốc đặt thêm) */}
       <EntityCfDetail entity="customer" vals={c.cf} builtin={(k) => ({ code: c.code, name: c.name, taxCode: c.taxCode, segment: segName(c.segment), tier: tierInfo(c.tier).label, region: REGION_LABEL[c.region], dept: dept(c.dept)?.short ?? '—', amId: userName(c.amId) || '—', contactName: c.contactName || '—', contactPhone: c.contactPhone || '—', contactEmail: c.contactEmail || '—', address: c.address || '—', creditLimit: c.creditLimit ? vnd(c.creditLimit) : '—', debt: vnd(c.debt) } as Record<string, string>)[k] ?? '—'} />
@@ -512,11 +508,11 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
           <p className="mt-1 text-xl font-semibold tabular-nums text-[rgb(var(--fg))]">{compact(c.ytdRevenue)}</p>
           {growth !== null && <p className={cn('mt-1 text-xs', growth >= 0 ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--danger-fg))]')}>{growth >= 0 ? '+' : ''}{(growth * 100).toFixed(0)}% so với năm trước</p>}
         </div>
-        <div className="rounded bg-[rgb(var(--raised))] p-4">
+        {mdfOn && <div className="rounded bg-[rgb(var(--raised))] p-4">
           <p className="text-xs text-[rgb(var(--muted))]">Hạn mức tài trợ hạng {tierInfo(c.tier).label}</p>
           <p className="mt-1 text-xl font-semibold tabular-nums text-[rgb(var(--accent-fg))]">{compact(mdf)} / {compact(cap)}</p>
           <div className="mt-2"><ProgressBar value={mdf} max={cap} /></div>
-        </div>
+        </div>}
         <div className="rounded bg-[rgb(var(--raised))] p-4">
           <p className="text-xs text-[rgb(var(--muted))]">Hạn mức công nợ</p>
           <p className="mt-1 text-xl font-semibold tabular-nums text-[rgb(var(--fg))]">{compact(c.debt)} / {compact(c.creditLimit)}</p>
@@ -533,7 +529,7 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
         <h3 className="mb-3 text-sm font-semibold text-[rgb(var(--fg))]">Thông tin doanh nghiệp và liên hệ</h3>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
           {[
-            ['Nhóm khách hàng', `${segName(c.segment)}${eligible ? '' : ' (không nhận MDF)'}`],
+            ['Nhóm khách hàng', `${segName(c.segment)}${eligible || !mdfOn ? '' : ' (không nhận MDF)'}`],
             ['Phòng ban quản lý', dept(c.dept)?.name ?? ''],
             ['Người phụ trách', userName(c.amId)],
             ['Nguồn khách hàng', CUSTOMER_SOURCE[c.sourceId]?.name ?? 'Chưa phân loại'],
@@ -548,10 +544,10 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
         </dl>
       </section>
 
-      <section>
+      {mdfOn && <section>
         <h3 className="mb-3 text-sm font-semibold text-[rgb(var(--fg))]">Lịch sử nhận tài trợ quỹ Hãng</h3>
         {cProgs.length + cClaims.length === 0 ? (
-          <p className="rounded border border-dashed border-[rgb(var(--line))] p-4 text-center text-sm text-[rgb(var(--muted))]">Khách hàng chưa nhận MDF.{eligible ? ' Bấm Đề xuất tài trợ MDF để bắt đầu.' : ''}</p>
+          <p className="rounded border border-dashed border-[rgb(var(--line))] p-4 text-center text-sm text-[rgb(var(--muted))]">Khách hàng chưa nhận tài trợ</p>
         ) : (
           <ul className="divide-y divide-[rgb(var(--line))] rounded border border-[rgb(var(--line))]">
             {cClaims.map((x) => {
@@ -570,18 +566,18 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
             })}
             {cProgs.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                <div className="min-w-0"><p className="truncate text-sm text-[rgb(var(--fg))]">{p.title}</p><p className="text-xs text-[rgb(var(--muted))]">{progName(p.type)}, {p.preApprovalId ?? `${p.code} (chờ 3M cấp mã)`}, {compact(p.held)}</p></div>
+                <div className="min-w-0"><p className="truncate text-sm text-[rgb(var(--fg))]">{p.title}</p><p className="text-xs text-[rgb(var(--muted))]">{progName(p.type)}, {p.preApprovalId ?? `${p.code} (chờ Hãng cấp mã)`}, {compact(p.held)}</p></div>
                 <Chip tone={PROGRAM_STATUS[p.status].tone}>{PROGRAM_STATUS[p.status].label}</Chip>
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </section>}
 
       <section>
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-[rgb(var(--fg))]">Hợp đồng & tạo báo giá</h3>
-          <button className={cn(btnGhost, btnSm)} disabled={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ customerId: c.id, mode: 'QUOTE' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo mới</button>
+          <button className={cn(btnGhost, btnSm)} hidden={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ customerId: c.id, mode: 'QUOTE' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo mới</button>
         </div>
         <GeneratedDocList customerId={c.id} compact />
       </section>

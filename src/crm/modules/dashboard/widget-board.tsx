@@ -3,7 +3,7 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Clock, EyeOff, GripVertical, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { EmptyState } from '../../components/ui';
-import { bizMode, btnGhost, btnPrimary, btnSm, hhmm, rangeText, SIZE_CLS, SIZE_LABEL, useApp } from '../../lib/core';
+import { btnGhost, btnPrimary, btnSm, hhmm, rangeText, SIZE_CLS, SIZE_LABEL, useApp } from '../../lib/core';
 import type { WidgetDef, WidgetPref } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { AlertsWidget, ForecastWidget, FunnelWidget, KpiWidget, MentionsWidget } from './overview';
@@ -71,7 +71,7 @@ export function WidgetBoard({ widgets, storeKey, canEdit }: { widgets: WidgetDef
     <div className="space-y-3">
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
-          {edit && <p className="mr-auto text-xs text-[rgb(var(--muted))]">Kéo thẻ để sắp xếp (hoặc dùng mũi tên), chọn kích thước, ẩn widget không cần. Lưu riêng cho bạn trên trình duyệt này.</p>}
+          {edit && <span className="mr-auto" />}
           {edit && hidden.length > 0 && hidden.map((p) => (
             <button key={p.id} className={cn(btnGhost, btnSm, 'border-dashed')} onClick={() => save(prefs.map((x) => (x.id === p.id ? { ...x, hidden: false } : x)))}><Plus className="h-3.5 w-3.5" aria-hidden />{widgets.find((w) => w.id === p.id)?.title}</button>
           ))}
@@ -120,16 +120,15 @@ export function WidgetBoard({ widgets, storeKey, canEdit }: { widgets: WidgetDef
 
 /** Trang "Bảng điều khiển" đầu tiên của Tổng quan: KPI, dự báo, cảnh báo, phễu, trao đổi, + module chuyên sâu theo kiểu vận hành */
 export function CommandCenter() {
-  const { me, role, org, company, budget } = useApp();
+  const { me, role, org, budget, mdfOn } = useApp();
   const orgId = org.id;
-  const mfg = bizMode(company) === 'MFG';
   const widgets: WidgetDef[] = [
     { id: 'kpi', title: 'Chỉ số chính', node: <KpiWidget />, size: 12, period: 'range', unit: 'VNĐ (rút gọn tr / tỷ)' },
     { id: 'forecast', title: 'Dự báo doanh thu', node: <ForecastWidget />, size: 8, period: '6 tháng qua + 3 tháng tới', unit: 'VNĐ' },
     { id: 'alerts', title: 'Cảnh báo thông minh', node: <AlertsWidget />, size: 4, period: 'Hiện tại' },
     { id: 'funnel', title: 'Phễu chuyển đổi', node: <FunnelWidget />, size: 4, period: 'range', unit: 'Cơ hội' },
     { id: 'mentions', title: 'Trao đổi nhắc tên tôi', node: <MentionsWidget />, size: 8, period: 'Mới nhất' },
-    ...(!mfg ? [{ id: 'mdf', title: 'Quỹ MDF 3M', node: <MdfOverview />, size: 12 as const, period: `Năm tài chính ${budget.fiscalYear}`, unit: 'VNĐ' }] : []),
+    ...(mdfOn ? [{ id: 'mdf', title: `Quỹ MDF ${budget.vendorCode ?? ''}`.trim(), node: <MdfOverview />, size: 12 as const, period: `Năm tài chính ${budget.fiscalYear}`, unit: 'VNĐ' }] : []),
   ];
   return <WidgetBoard widgets={widgets} storeKey={`3a:ui:board:${orgId}:${me?.id ?? 'x'}`} canEdit={role === 'BOD' || role === 'DEPT_HEAD' || role === 'MKT_LEAD'} />;
 }

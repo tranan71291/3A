@@ -269,7 +269,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
           {row('Ngày đề xuất', po.requestedAt ? fmtDate(iso(new Date(po.requestedAt))) : fmtDate(po.orderDate))}
           {row('Ngày cần hàng', po.neededBy ? fmtDate(po.neededBy) : '—')}
           {row('Phòng Mua phụ trách', po.buyerId ? userName(po.buyerId) : '—')}
-          {row('Đơn bán', so ? <button className="text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { go('sales'); setOpenSale(so.id); }} disabled={!canSee('sales')}>{so.code}: {so.customer}</button> : '—')}
+          {row('Đơn bán', so ? <button className="text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { go('sales'); setOpenSale(so.id); }} hidden={!canSee('sales')}>{so.code}: {so.customer}</button> : '—')}
           {row('Dự án', lead ? `${lead.code}: ${lead.company}` : '—')}
           {/* v67: vật tư cho lệnh chuyển đổi: hàng về được giữ ngay cho lệnh */}
           {conv && row('Lệnh chuyển đổi', <button className="text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { onClose(); setOpenConv(conv.id); }}>{conv.code}: {conv.sourceSku} → {conv.targetSku}</button>)}

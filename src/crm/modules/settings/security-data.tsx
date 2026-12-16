@@ -20,7 +20,6 @@ import { CompanySettings, SaveBar, SettingsOverview } from './company';
 import { EmailSettings } from './email';
 import { GetflySettings } from './getfly';
 import { HubSettings } from './hub-settings';
-import { MarketingBudgetSettings } from './mkt-budget';
 import { FundSettings, OrgSettings, SegmentSettings } from './my-account';
 import { PermissionsSettings } from './permissions';
 import { LegacyDemoPanel } from './sample-data';
@@ -146,7 +145,7 @@ export function SecurityDataSettings() {
               <input className={inputCls} type="password" autoComplete="new-password" disabled={!canData} value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Mật khẩu file (≥10 ký tự)" />
               <input className={inputCls} type="password" autoComplete="new-password" disabled={!canData} value={pass2} onChange={(e) => setPass2(e.target.value)} placeholder="Nhập lại" />
             </div>
-            <button className={btnPrimary} disabled={!canData || busy} onClick={() => void doExport()}><Download className="h-4 w-4" aria-hidden />Tải bản sao lưu</button>
+            <button className={btnPrimary} hidden={!canData} disabled={busy} onClick={() => void doExport()}><Download className="h-4 w-4" aria-hidden />Tải bản sao lưu</button>
           </div>
           <div className="space-y-3">
             <p className="text-sm font-semibold">Nhập bản sao lưu</p>
@@ -166,18 +165,18 @@ export function SecurityDataSettings() {
                 <li key={x.key} className="flex items-center gap-2 rounded bg-[rgb(var(--raised))] px-3 py-2 text-xs">
                   <History className="h-3.5 w-3.5 text-[rgb(var(--muted))]" aria-hidden />
                   <span className="flex-1">{new Date(x.at).toLocaleString('vi-VN')}, dữ liệu v{x.version}</span>
-                  <button className="text-[rgb(var(--secondary-fg))] hover:underline disabled:opacity-50" disabled={!canData} onClick={() => setConfirm({ title: 'Khôi phục bản chụp', message: `Khôi phục dữ liệu lúc ${new Date(x.at).toLocaleString('vi-VN')}? Dữ liệu hiện tại được chụp lại trước.`, onConfirm: () => restoreSnapshot(x.key) })}>Khôi phục</button>
+                  <button className="text-[rgb(var(--secondary-fg))] hover:underline disabled:opacity-50" hidden={!canData} onClick={() => setConfirm({ title: 'Khôi phục bản chụp', message: `Khôi phục dữ liệu lúc ${new Date(x.at).toLocaleString('vi-VN')}? Dữ liệu hiện tại được chụp lại trước.`, onConfirm: () => restoreSnapshot(x.key) })}>Khôi phục</button>
                 </li>
               ))}
               {!dataInfo.snapshots.length && <li className="text-xs text-[rgb(var(--muted))]">Chưa có. App tự chụp trước khi nâng cấp dữ liệu, nhập sao lưu hoặc khôi phục (giữ {SNAP_KEEP} bản gần nhất).</li>}
             </ul>
-            <button className={cn(btnGhost, btnSm, 'text-[rgb(var(--danger-fg))]')} disabled={!canData} onClick={resetLocal}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa dữ liệu trên máy này</button>
+            <button className={cn(btnGhost, btnSm, 'text-[rgb(var(--danger-fg))]')} hidden={!canData} onClick={resetLocal}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa dữ liệu trên máy này</button>
             </>}
           </div>
         </div>
       </SetBlock>
 
-      <SetBlock flush title="Chính sách bảo mật" sub={`Mật khẩu ≥${security.minPasswordLength} ký tự, khóa sau ${security.lockoutAttempts} lần sai, tự đăng xuất ${security.idleMinutes} phút`} action={<button className={cn(btnPrimary, btnSm)} disabled={!canSec} onClick={savePolicy}>Lưu</button>}>
+      <SetBlock flush title="Chính sách bảo mật" sub={`Mật khẩu ≥${security.minPasswordLength} ký tự, khóa sau ${security.lockoutAttempts} lần sai, tự đăng xuất ${security.idleMinutes} phút`} action={<button className={cn(btnPrimary, btnSm)} hidden={!canSec} onClick={savePolicy}>Lưu</button>}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Field label="Độ dài mật khẩu tối thiểu"><input className={inputCls} type="number" disabled={!canSec} value={p.minPasswordLength} onChange={(e) => setP({ ...p, minPasswordLength: Number(e.target.value) })} /></Field>
           <Field label="Khóa sau số lần sai"><input className={inputCls} type="number" disabled={!canSec} value={p.lockoutAttempts} onChange={(e) => setP({ ...p, lockoutAttempts: Number(e.target.value) })} /></Field>
@@ -277,7 +276,7 @@ export function WarehouseSettings() {
   };
   return (
     <div className="space-y-4">
-      <SetBlock title="Danh mục kho" sub={`${warehouses.length} kho · kho tổng nhận phần còn lại`} action={<button className={cn(btnGhost, btnSm)} disabled={!can} onClick={() => setEdit({ ...blank })}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm kho</button>} flush>
+      <SetBlock title="Danh mục kho" sub={`${warehouses.length} kho · kho tổng nhận phần còn lại`} action={<button className={cn(btnGhost, btnSm)} hidden={!can} onClick={() => setEdit({ ...blank })}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm kho</button>} flush>
         <Table head={['Mã kho', 'Tên kho', 'Địa chỉ', 'Loại', 'Quản lý', <span key="s" className="block text-right">SKU</span>, <span key="q" className="block text-right">Số lượng</span>, 'Trạng thái', '']} minW={980}>
           {warehouses.map((w) => (
             <tr key={w.id} className={rowCls}>
@@ -289,7 +288,7 @@ export function WarehouseSettings() {
               <td className={cn(tdCls, 'text-right tabular-nums')}>{skuIn(w.id)}</td>
               <td className={cn(tdCls, 'text-right tabular-nums')}>{fmtN(qtyIn(w.id))}</td>
               <td className={tdCls}><Chip tone={w.active ? 'teal' : 'muted'}>{w.active ? 'Hoạt động' : 'Tạm ngưng'}</Chip></td>
-              <td className={cn(tdLast, 'text-right')}><button className={cn(btnGhost, 'p-1.5')} disabled={!can} onClick={() => setEdit({ ...w })} aria-label={`Sửa kho ${w.code}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button></td>
+              <td className={cn(tdLast, 'text-right')}><button className={cn(btnGhost, 'p-1.5')} hidden={!can} onClick={() => setEdit({ ...w })} aria-label={`Sửa kho ${w.code}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button></td>
             </tr>
           ))}
         </Table>
@@ -342,8 +341,7 @@ export function SettingsModule() {
     { id: 'warehouses', label: 'Kho hàng', show: mode !== 'MFG', group: 'Nghiệp vụ' },
     { id: 'resources', label: 'Tài nguyên', show: true, group: 'Nghiệp vụ' },
     { id: 'segments', label: mode === 'MFG' ? 'Loại & nguồn khách' : 'Phân loại khách', show: true, group: 'Nghiệp vụ' },
-    { id: 'fund', label: 'Quỹ Hãng 3M', show: mode !== 'MFG', group: 'Marketing & quỹ' },
-    { id: 'mkt', label: 'Ngân sách Marketing', show: true, group: 'Marketing & quỹ' },
+    { id: 'fund', label: 'Quy tắc quỹ Hãng', show: mode !== 'MFG', group: 'Marketing & quỹ' },
     { id: 'ai', label: 'AI & trợ lý', show: true, group: 'Tích hợp' },
     { id: 'zalo', label: 'Zalo OA & ZNS', show: true, group: 'Tích hợp' },
     { id: 'email', label: 'Email', show: feat?.smtp !== false, group: 'Tích hợp' },
@@ -388,8 +386,7 @@ export function SettingsModule() {
 
       {cur === 'warehouses' && <WarehouseSettings />}
       {cur === 'resources' && <ResourceSettings />}
-      {cur === 'fund' && <FundSettings />}
-      {cur === 'mkt' && <MarketingBudgetSettings />}
+      {cur === 'fund' && <FundSettings part="rules" />}
       {cur === 'segments' && <SegmentSettings />}
       {cur === 'getfly' && <GetflySettings />}
       {cur === 'email' && <EmailSettings />}
@@ -482,7 +479,7 @@ export function CoaSettings() {
         <p className="text-[13.5px] text-[rgb(var(--fg2))]">Chọn bộ tài khoản cho doanh nghiệp. Phiếu thu, phiếu chi, đơn bán sẽ tự định khoản Nợ / Có theo bộ này. Lựa chọn khóa trong suốt năm tài chính {year} (01/01 – 31/12).</p>
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           {(['TT99', 'TT133'] as AcctStd[]).map((s) => (
-            <button key={s} type="button" disabled={!can || locked} onClick={() => setPick(s)} className={cn('rounded-xl border p-4 text-left disabled:opacity-50', pick === s ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.06)]' : 'border-[rgb(var(--line))] hover:border-[rgb(var(--ink)/0.25)]')}>
+            <button key={s} type="button" hidden={!can} disabled={locked} onClick={() => setPick(s)} className={cn('rounded-xl border p-4 text-left disabled:opacity-50', pick === s ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.06)]' : 'border-[rgb(var(--line))] hover:border-[rgb(var(--ink)/0.25)]')}>
               <p className="font-medium">{ACCT_STD[s].label}</p>
               <p className="mt-1 text-[12.5px] text-[rgb(var(--muted))]">{s === 'TT99' ? 'Chế độ kế toán doanh nghiệp, thay TT 200/2014, áp dụng từ 01/01/2026' : 'Chế độ kế toán doanh nghiệp nhỏ và vừa'} · {ACCT_STD[s].coa.filter(([c]) => c.length === 3).length} tài khoản cấp 1</p>
             </button>
@@ -490,7 +487,7 @@ export function CoaSettings() {
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {cfg && <button className={btnGhost} onClick={() => setRedo(false)}>Thôi</button>}
-          <button className={btnPrimary} disabled={!can || locked} onClick={() => { save({ ...acctDefaults(pick, year, me.id), custom: cfg?.std === pick ? cfg.custom : [] }, `Chọn chế độ kế toán ${ACCT_STD[pick].label}, năm tài chính ${year}`); setRedo(false); notify(`Đã áp dụng ${ACCT_STD[pick].short} cho năm ${year}`, 'teal'); }}><CheckIcon className="h-4 w-4" aria-hidden />Áp dụng cho năm {year}</button>
+          <button className={btnPrimary} hidden={!can} disabled={locked} onClick={() => { save({ ...acctDefaults(pick, year, me.id), custom: cfg?.std === pick ? cfg.custom : [] }, `Chọn chế độ kế toán ${ACCT_STD[pick].label}, năm tài chính ${year}`); setRedo(false); notify(`Đã áp dụng ${ACCT_STD[pick].short} cho năm ${year}`, 'teal'); }}><CheckIcon className="h-4 w-4" aria-hidden />Áp dụng cho năm {year}</button>
           {locked && <span className="text-[12.5px] text-[rgb(var(--muted))]">Đang khóa đến hết năm {cfg?.year}; đổi được từ 01/01/{(cfg?.year ?? year) + 1}</span>}
           {!can && <span className="text-[12.5px] text-[rgb(var(--muted))]">Chỉ Giám đốc / Kế toán chọn được</span>}
         </div>
@@ -563,7 +560,7 @@ export function CoaSettings() {
             <p className="mb-2 text-[13.5px] font-medium">Thời điểm ghi nhận doanh thu</p>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2" role="radiogroup" aria-label="Thời điểm ghi nhận doanh thu">
               {(Object.keys(REVENUE_AT) as RevenueAt[]).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={ra === k} disabled={!can || revLocked} onClick={() => save({ ...cfg, revenueAt: k }, `Thời điểm ghi doanh thu: ${REVENUE_AT[k].label}`)}
+                <button key={k} type="button" role="radio" aria-checked={ra === k} hidden={!can} disabled={revLocked} onClick={() => save({ ...cfg, revenueAt: k }, `Thời điểm ghi doanh thu: ${REVENUE_AT[k].label}`)}
                   className={cn('rounded-xl border p-3 text-left disabled:cursor-not-allowed', ra === k ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.06)]' : 'border-[rgb(var(--line))] hover:border-[rgb(var(--fg2))]', (!can || revLocked) && ra !== k && 'opacity-50')}>
                   <p className="text-[13.5px] font-medium">{REVENUE_AT[k].label}</p><p className="mt-0.5 text-[12.5px] text-[rgb(var(--muted))]">{REVENUE_AT[k].desc}</p>
                 </button>

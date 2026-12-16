@@ -41,7 +41,7 @@ export type ProgramStatus = 'PENDING_INTERNAL' | 'PENDING_VENDOR' | 'APPROVED' |
 
 export type Verification = 'PENDING' | 'VERIFIED' | 'REJECTED';
 
-export type Module = 'home' | 'contacts' | 'warehouse' | 'overview' | 'tasks' | 'leads' | 'customers' | 'jobs' | 'projects' | 'products' | 'supply' | 'claims' | 'production' | 'install' | 'inventory' | 'cashbook' | 'staff' | 'docs' | 'reports' | 'settings' | 'messages' | 'zalo' | 'marketing' | 'sales' | 'accounting';
+export type Module = 'home' | 'contacts' | 'warehouse' | 'overview' | 'tasks' | 'leads' | 'customers' | 'jobs' | 'projects' | 'products' | 'supply' | 'claims' | 'production' | 'install' | 'inventory' | 'cashbook' | 'staff' | 'docs' | 'reports' | 'settings' | 'messages' | 'zalo' | 'marketing' | 'mktbudget' | 'sales' | 'accounting';
 
 export type Action =
   | 'sale.create' | 'sale.approve' | 'sale.viewAll' | 'customer.delete' | 'customer.viewAll' | 'lead.viewAll' | 'job.delete' | 'production.delete' | 'install.delete'
@@ -944,7 +944,9 @@ export type PopDocDef = { code: string; name: string; system?: boolean };
 export type CustomerSource = { id: string; name: string; isMarketing: boolean };
 
 /** Ngân sách Marketing nội bộ VASSH — tách riêng, không thuộc quỹ Hãng */
-export type MktItem = { id: string; name: string; source: Source | ''; planned: number; spent: number };
+/** v72: mỗi dòng ngân sách MKT là một đề xuất hoạt động của doanh nghiệp; dòng cũ chưa có status coi như đã duyệt */
+export type MktItemStatus = 'PROPOSED' | 'APPROVED' | 'REJECTED';
+export type MktItem = { id: string; name: string; source: Source | ''; planned: number; spent: number; status?: MktItemStatus; month?: string; note?: string; proposedBy?: string; decidedBy?: string; decidedAt?: string };
 
 // ---------------- Lịch công tác / hoạt động nhân sự ----------------
 export type ActivityType = 'MEETING' | 'SURVEY' | 'TRIP' | 'LEAVE' | 'TRAINING' | 'EVENT' | 'OTHER';
@@ -1292,7 +1294,12 @@ export type InstallJob = {
   note: string; createdAt: string;
 };
 
+/** v72 Hãng tài trợ quỹ (MDF / CS): mỗi hãng = một `vendorCode` trong ngân sách đã khai. Doanh nghiệp có 0, 1 hoặc nhiều hãng */
+export type Sponsor = { code: string; name: string };
+
 export type Program = {
+  /** v72: mã hãng tài trợ (Budget.vendorCode). Chương trình cũ không có = hãng khai báo đầu tiên */
+  sponsor?: string;
   id: string;
   /** Mã đề xuất nội bộ, hệ thống tự sinh khi lập */
   code: string;
@@ -1428,6 +1435,12 @@ export type AppCtx = {
   setDepartments: Dispatch<SetStateAction<Department[]>>;
   /** Ngân sách của năm tài chính đang xem (spent / committed đã tính lại từ dữ liệu) */
   budget: Budget;
+  /** v72: các hãng tài trợ của doanh nghiệp (rỗng = không có quỹ hãng), hãng đang xem (ngân sách, chương trình, claim lọc theo hãng này khi có nhiều hãng) */
+  sponsors: Sponsor[];
+  sponsor: Sponsor | null;
+  setSponsor: (code: string) => void;
+  /** v72: có phân hệ quỹ hãng VÀ có ít nhất 1 hãng VÀ người dùng được xem phân hệ → mới hiện thông tin MDF ở các màn khác (khách hàng, báo cáo, thanh đầu) */
+  mdfOn: boolean;
   budgets: Budget[];
   setBudgets: Dispatch<SetStateAction<Budget[]>>;
   /** Đổi năm tài chính đang xem: quỹ, phân bổ, khoảng ngày lọc chuyển theo */

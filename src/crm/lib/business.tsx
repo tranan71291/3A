@@ -3,7 +3,48 @@
 import { blockersOf, claimYear, compact, findByTax, fmtDate, MST_RE, POP_LABEL, PROGRAM_REQUIRED, PROGRAM_SETTLEMENT, progYear, receivedReservedFor, REGION_LABEL, SEGMENT_PTS, SOURCE_PTS } from './core';
 import { poLineStats, poStatusOf } from './domain/supply';
 import { PO_STATUS } from './domain/purchase';
-import type { Check, Claim, ClaimRules, Customer, Department, DeptCode, Lead, PoAllocation, PopType, Program, SegmentRules, Settlement, Tone, VendorPO } from './types';
+import type { Budget, Check, Claim, ClaimRules, Customer, Department, DeptCode, Lead, PoAllocation, PopType, Program, SegmentRules, Settlement, Sponsor, Tone, VendorPO } from './types';
+
+// ---------------------------------------------------------------------
+//  v72 HÃNG TÀI TRỢ: doanh nghiệp có 0 / 1 / nhiều hãng. Không lưu danh mục riêng: mỗi hãng là một vendorCode
+//  trong ngân sách đã khai (Cài đặt › Quỹ). Thứ tự = thứ tự khai báo; hãng đầu tiên nhận chương trình cũ chưa gắn hãng.
+// ---------------------------------------------------------------------
+export function sponsorsOf(budgets: Budget[]): Sponsor[] {
+  const out: Sponsor[] = [];
+  const year = new Map<string, number>();
+  for (const b of budgets) {
+    const code = (b.vendorCode ?? '').trim();
+    if (!code || b.declared === false) continue;
+    const hit = out.find((s) => s.code === code);
+    // tên hãng lấy theo năm khai báo mới nhất (đổi tên hãng ở năm sau thì hiện tên mới)
+    if (!hit) { out.push({ code, name: b.vendor }); year.set(code, b.fiscalYear); }
+    else if (b.fiscalYear >= (year.get(code) ?? 0)) { hit.name = b.vendor; year.set(code, b.fiscalYear); }
+  }
+  return out;
+}
+/** Mã hãng mới từ tên: chữ cái đầu các từ + số, viết hoa, không dấu; trùng thì thêm số */
+export function sponsorCodeFrom(name: string, taken: string[]): string {
+  const plain = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd');
+  const words = plain.split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const base = ((words.length > 1 ? words.map((w) => (/^\d/.test(w) ? w : w[0])).join('') : words[0] ?? 'HANG').toUpperCase().slice(0, 8)) || 'HANG';
+  let code = base;
+  for (let i = 2; taken.includes(code); i++) code = `${base}${i}`;
+  return code;
+}
+/** Chương trình / claim thuộc hãng đang xem. Chỉ lọc khi có từ 2 hãng trở lên; chương trình cũ chưa gắn hãng tính cho hãng đầu tiên */
+export function sponsorScope<P extends Pick<Program, 'id' | 'sponsor'>, C extends Pick<Claim, 'programId'>>(code: string | null | undefined, sponsors: Sponsor[], programs: P[], claims: C[]): { programs: P[]; claims: C[] } {
+  if (!code || sponsors.length < 2) return { programs, claims };
+  const first = sponsors[0].code;
+  const known = new Set(sponsors.map((s) => s.code));
+  const of = (p?: Pick<Program, 'sponsor'>) => (p?.sponsor && known.has(p.sponsor) ? p.sponsor : first);
+  const byId = new Map(programs.map((p) => [p.id, p]));
+  return { programs: programs.filter((p) => of(p) === code), claims: claims.filter((c) => of(c.programId ? byId.get(c.programId) : undefined) === code) };
+}
+/** Hãng tài trợ của một chương trình (chương trình cũ chưa gắn hãng tính cho hãng đầu tiên); null khi doanh nghiệp không có hãng */
+export function sponsorOfProgram(programId: string | undefined, programs: Pick<Program, 'id' | 'sponsor'>[], sponsors: Sponsor[]): Sponsor | null {
+  const code = programs.find((p) => p.id === programId)?.sponsor;
+  return sponsors.find((s) => s.code === code) ?? sponsors[0] ?? null;
+}
 
 /** Chấm điểm 0–100: BOQ 35 | Nhóm KH 20 | Nguồn 15 | Độ đầy đủ data 20 | KH hiện hữu 10 */
 export function scoreLead(l: Lead, customers: Customer[]): number {
@@ -48,7 +89,7 @@ export function auditClaim(c: Claim, rules: ClaimRules): Check[] {
   const of = (t: PopType) => usable.filter((p) => p.type === t);
 
   const required = PROGRAM_REQUIRED[c.programType] ?? [];
-  out.push({ key: 'pre', label: 'Pre-Approval đã được 3M phê duyệt', severity: 'BLOCKER', passed: c.preApprovalApproved && !!c.preApprovalId, detail: c.preApprovalId || 'Chưa có mã' });
+  out.push({ key: 'pre', label: 'Pre-Approval đã được Hãng phê duyệt', severity: 'BLOCKER', passed: c.preApprovalApproved && !!c.preApprovalId, detail: c.preApprovalId || 'Chưa có mã' });
   for (const t of required) {
     const min = t === 'SITE_PHOTO' ? rules.minPhotos : 1;
     const n = of(t).length;

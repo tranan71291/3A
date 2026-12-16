@@ -243,7 +243,7 @@ export function PostComposer({ edit, sharing, start = 'main', pick, onClose }: {
               {!edit && !sharing && canPoll && addBtn('Bình chọn', FB_ICON.poll, Vote, () => setKind(kind === 'POLL' ? 'POST' : 'POLL'), kind === 'POLL')}
               {!sharing && addBtn('Đính kèm tài liệu', FB_ICON.file, Paperclip, () => fileRef.current?.click(), docsF.length > 0)}
             </div>
-            {askClose ? <div className="flex items-center gap-2" role="alert"><span className="min-w-0 flex-1 text-sm">Bỏ bài đang soạn?</span><button className={btnGhost} onClick={() => setAskClose(false)}>Tiếp tục soạn</button><button className={cn(btnGhost, 'text-[rgb(var(--danger-fg))]')} onClick={onClose}>Bỏ bài</button></div> : <button className={cn(btnPrimary, 'h-10 w-full justify-center text-[15px]')} disabled={!can} onClick={publish}>{edit ? 'Lưu' : sharing ? 'Chia sẻ ngay' : 'Đăng'}</button>}
+            {askClose ? <div className="flex items-center gap-2" role="alert"><span className="min-w-0 flex-1 text-sm">Bỏ bài đang soạn?</span><button className={btnGhost} onClick={() => setAskClose(false)}>Tiếp tục soạn</button><button className={cn(btnGhost, 'text-[rgb(var(--danger-fg))]')} onClick={onClose}>Bỏ bài</button></div> : <button className={cn(btnPrimary, 'h-10 w-full justify-center text-[15px]')} hidden={!can} onClick={publish}>{edit ? 'Lưu' : sharing ? 'Chia sẻ ngay' : 'Đăng'}</button>}
           </div>
         </>}
         {view === 'feeling' && <>
@@ -571,7 +571,7 @@ export function HomePage() {
         </WidgetCard>
         <WidgetCard title={<span className="flex items-center gap-2">Sinh nhật</span>} period="7 ngày tới">
             {upcoming.length ? <ul className="space-y-2">{upcoming.map((x) => <li key={x.u.id} className="flex items-center gap-2.5 text-sm"><PAvatar user={x.u} size={28} meId={me.id} /><span className="min-w-0 flex-1"><span className="block truncate" title={x.u.name}>{x.u.name}</span><span className="text-xs text-[rgb(var(--muted))]">{x.days === 0 ? 'Hôm nay 🎂' : x.days === 1 ? 'Ngày mai' : `${x.days} ngày nữa`}{x.days === 0 && x.u.id !== me.id && <> · <button className="font-medium text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => go('messages', dmId(me.id, x.u.id))}>Chúc mừng</button></>}</span></span></li>)}</ul>
-              : <p className="text-xs text-[rgb(var(--muted))]">Không có sinh nhật trong 7 ngày tới. Thêm ngày sinh ở Cài đặt › Nhân sự.</p>}
+              : <p className="text-xs text-[rgb(var(--muted))]">Không có sinh nhật trong 7 ngày tới</p>}
           </WidgetCard>
         <SocialHubWidget />
       </aside>

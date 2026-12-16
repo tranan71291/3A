@@ -1,12 +1,12 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, ClipboardCheck, Download, Pencil, Plus, Trash2, Warehouse } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardCheck, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Pagination, usePaged } from '../../components/controls';
 import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
-import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, StatCard, Table, Tabs, useSticky } from '../../components/ui';
-import { btnGhost, btnPrimary, btnSm, C, compact, digits, fmtDate, inputCls, iso, jobCustName, kpiGrid, nextCode, rangeBounds, rowCls, STOCK_MOVE, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
+import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, Table, Tabs, useSticky } from '../../components/ui';
+import { btnGhost, btnPrimary, btnSm, compact, digits, fmtDate, inputCls, iso, jobCustName, nextCode, rangeBounds, rowCls, STOCK_MOVE, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
 import type { CashAccount, ConfirmState, InvMove, InvMoveType, MaterialIssueStatus, StockItem, Tone, VoucherLine } from '../../lib/types';
 import { cn } from '../../lib/utils';
@@ -196,7 +196,6 @@ export function MaterialIssueDrawer({ id, onClose, onAdjust }: { id: string; onC
                 <button className={btnGhost} onClick={() => decide('REJECTED')}>Không đúng</button>
                 <button className={btnPrimary} onClick={() => decide('CONFIRMED')}>Xác nhận hao hụt</button>
               </div>
-              <p className="text-xs text-[rgb(var(--muted))]">Xác nhận không tự trừ tồn. Sau khi xác nhận, bấm "Lập phiếu kiểm kê" để điều chỉnh tồn.</p>
             </>
           )}
         </section>
@@ -252,20 +251,17 @@ export function InventoryModule() {
     <div className="space-y-4">
       <Tabs tabs={[{ id: 'stock', label: 'Tồn kho' }, { id: 'moves', label: 'Phiếu nhập / xuất' }, { id: 'report', label: 'Nhập xuất tồn' }, { id: 'items', label: 'Danh mục' }, { id: 'issues', label: 'Sự cố vật tư', ...(openIssues ? { count: openIssues } : {}) }]} value={tab} onChange={setTab}
         aside={<>
-          <button className={cn(btnGhost, btnSm, 'border-0')} disabled={!can} onClick={() => setVoucher('ADJUST')}><ClipboardCheck className="h-3.5 w-3.5" aria-hidden />Kiểm kê</button>
-          <button className={cn(btnGhost, btnSm)} disabled={!can} onClick={() => setVoucher('IN')}><ArrowDown className="h-3.5 w-3.5" aria-hidden />Nhập kho</button>
-          <button className={cn(btnPrimary, btnSm)} disabled={!can} onClick={() => setVoucher('OUT')}><ArrowUp className="h-3.5 w-3.5" aria-hidden />Xuất kho</button>
+          <button className={cn(btnGhost, btnSm, 'border-0')} hidden={!can} onClick={() => setVoucher('ADJUST')}><ClipboardCheck className="h-3.5 w-3.5" aria-hidden />Kiểm kê</button>
+          <button className={cn(btnGhost, btnSm)} hidden={!can} onClick={() => setVoucher('IN')}><ArrowDown className="h-3.5 w-3.5" aria-hidden />Nhập kho</button>
+          <button className={cn(btnPrimary, btnSm)} hidden={!can} onClick={() => setVoucher('OUT')}><ArrowUp className="h-3.5 w-3.5" aria-hidden />Xuất kho</button>
         </>} />
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Giá trị tồn kho" value={compact(balances.reduce((s, b) => s + b.value, 0))} icon={Warehouse} color={C.blue} sub={`${balances.filter((b) => b.qty > 0).length} mặt hàng còn tồn`} />
-        <StatCard label="Dưới tồn tối thiểu" value={String(low.length)} icon={AlertTriangle} color={low.length ? C.red : C.teal} sub={low.slice(0, 2).map((b) => b.s.name).join(', ') || 'Đủ hàng'} />
-        <StatCard label="Nhập trong kỳ" value={compact(val(inPeriod, 'IN'))} icon={ArrowDown} color={C.teal} sub={`${new Set(inPeriod.filter((m) => m.type === 'IN').map((m) => m.code)).size} phiếu nhập`} />
-        <StatCard label="Xuất trong kỳ" value={compact(val(inPeriod, 'OUT'))} icon={ArrowUp} color={C.orange} sub={`${new Set(inPeriod.filter((m) => m.type === 'OUT').map((m) => m.code)).size} phiếu xuất`} />
-      </div>
+      {/* v72: bỏ hàng thẻ KPI; tổng giá trị tồn, nhập, xuất trong kỳ gom thành một dòng số liệu cạnh ô tìm, hàng dưới tồn tối thiểu là nhãn đỏ */}
       <div className="tb40 flex flex-col gap-2 lg:flex-row lg:items-center">
           <SearchBox value={q} onChange={setQ} placeholder={tab === 'moves' ? 'Tìm số phiếu, nhà cung cấp' : tab === 'issues' ? 'Tìm mã báo cáo, vật tư, công trình' : 'Tìm mã, tên vật tư'} />
+          <span className="whitespace-nowrap text-xs tabular-nums text-[rgb(var(--fg2))]" data-inv-sum>Tồn <b className="font-semibold text-[rgb(var(--fg))]">{compact(balances.reduce((s, b) => s + b.value, 0))}</b> · Nhập <b className="font-semibold text-[rgb(var(--fg))]">{compact(val(inPeriod, 'IN'))}</b> · Xuất <b className="font-semibold text-[rgb(var(--fg))]">{compact(val(inPeriod, 'OUT'))}</b></span>
+          {low.length > 0 && <span className="whitespace-nowrap rounded bg-[rgb(var(--danger)/0.14)] px-2 py-1 text-xs font-semibold text-[rgb(var(--danger-fg))]" title={low.map((b) => b.s.name).join(', ')} data-urgent="stock-low">{low.length} dưới tồn tối thiểu</span>}
           {tab === 'report' && <button className={cn(btnGhost, btnSm)} onClick={() => downloadCsv(`nhap-xuat-ton-${fromISO}-${toISO}.csv`, [['Mã', 'Tên', 'ĐVT', 'Tồn đầu SL', 'Tồn đầu GT', 'Nhập SL', 'Nhập GT', 'Xuất SL', 'Xuất GT', 'Tồn cuối SL', 'Tồn cuối GT'], ...report.map((r) => [r.s.code, r.s.name, r.s.unit, r.open.qty, r.open.value, r.inQ, Math.round(r.inV), r.outQ, Math.round(r.outV), r.close.qty, r.close.value])])}><Download className="h-3.5 w-3.5" aria-hidden />Xuất CSV</button>}
-          {tab === 'items' && <button className={cn(btnPrimary, btnSm)} disabled={!can} onClick={() => setEdit('new')}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm vật tư</button>}
+          {tab === 'items' && <button className={cn(btnPrimary, btnSm)} hidden={!can} onClick={() => setEdit('new')}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm vật tư</button>}
         </div>
       <Panel>
 
@@ -360,8 +356,8 @@ export function InventoryModule() {
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{vnd(s.cost)}</td>
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{n(s.minStock)}</td>
                 <td className={tdLast}><span className="flex justify-end gap-1.5">
-                  <button className={cn(btnGhost, btnSm)} disabled={!can} onClick={() => setEdit(s)} aria-label={`Sửa ${s.code}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button>
-                  <button className={cn(btnGhost, btnSm, 'whitespace-nowrap')} disabled={!can} onClick={() => setStockItems((all) => all.map((x) => (x.id === s.id ? { ...x, active: !x.active } : x)))}>{s.active ? 'Ngừng' : 'Dùng lại'}</button>
+                  <button className={cn(btnGhost, btnSm)} hidden={!can} onClick={() => setEdit(s)} aria-label={`Sửa ${s.code}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button className={cn(btnGhost, btnSm, 'whitespace-nowrap')} hidden={!can} onClick={() => setStockItems((all) => all.map((x) => (x.id === s.id ? { ...x, active: !x.active } : x)))}>{s.active ? 'Ngừng' : 'Dùng lại'}</button>
                 </span></td>
               </tr>
             ))}
@@ -396,7 +392,7 @@ export function InventoryModule() {
       {edit && <StockItemModal item={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} />}
       {viewV && viewV.first && (
         <Modal title={`${STOCK_MOVE[viewV.first.type].label} ${viewV.code}`} onClose={() => setView(null)}
-          footer={<><button className={cn(btnGhost, 'mr-auto hover:text-[rgb(var(--danger-fg))]')} disabled={!can} onClick={() => setConfirm({ title: `Xóa phiếu ${viewV.code}`, message: 'Xóa phiếu sẽ tính lại tồn kho. Phiếu chi đã lập (nếu có) giữ nguyên, xóa riêng ở Thu chi.', onConfirm: () => { setStockMoves((p) => p.filter((m) => m.code !== viewV.code)); setView(null); } })}><Trash2 className="h-4 w-4" aria-hidden />Xóa phiếu</button><button className={btnGhost} onClick={() => setView(null)}>Đóng</button></>}>
+          footer={<><button className={cn(btnGhost, 'mr-auto hover:text-[rgb(var(--danger-fg))]')} hidden={!can} onClick={() => setConfirm({ title: `Xóa phiếu ${viewV.code}`, message: 'Xóa phiếu sẽ tính lại tồn kho. Phiếu chi đã lập (nếu có) giữ nguyên, xóa riêng ở Thu chi.', onConfirm: () => { setStockMoves((p) => p.filter((m) => m.code !== viewV.code)); setView(null); } })}><Trash2 className="h-4 w-4" aria-hidden />Xóa phiếu</button><button className={btnGhost} onClick={() => setView(null)}>Đóng</button></>}>
           <p className="mb-3 text-sm text-[rgb(var(--muted))]">Ngày {fmtDate(viewV.first.date)}, {userName(viewV.first.by)}{target(viewV.first) ? `, ${target(viewV.first)}` : ''}{viewV.first.note ? `. ${viewV.first.note}` : ''}</p>
           <ul className="space-y-1.5">
             {viewV.ms.map((m) => { const it = stockItems.find((s) => s.id === m.itemId); return <li key={m.id} className="grid grid-cols-[1fr_auto_auto] gap-3 rounded bg-[rgb(var(--raised))] px-3 py-2 text-sm"><span>{it?.name ?? m.itemId}</span><span className="tabular-nums">{n(m.qty)} {it?.unit}</span><span className="tabular-nums text-[rgb(var(--muted))]">{compact(Math.abs(m.qty * m.unitCost))}</span></li>; })}

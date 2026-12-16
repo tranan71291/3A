@@ -220,7 +220,8 @@ export function buildAiContext(app: AppCtx, now: number): string {
     lines.push(`Lead / dự án đang mở: ${open.length}, giá trị ${compact(open.reduce((s, l) => s + boqTotal(l), 0))}. Đã chốt: ${leads.filter((l) => l.status === 'WON').length}, trượt: ${leads.filter((l) => l.status === 'LOST').length}.`);
     const risks = slaRisks(leads, now).slice(0, 8);
     if (risks.length) lines.push(`Rủi ro SLA cao nhất: ${risks.map((r) => `${r.lead.code} ${r.lead.company} (điểm ${r.score}: ${r.reasons.join('; ')})`).join(' | ')}`);
-    lines.push(`Quỹ MDF ${budget.vendor} năm ${budget.fiscalYear}: tổng ${compact(budget.total)}, đã chi ${compact(budget.spent)}, cam kết ${compact(budget.committed)}, còn ${compact(Math.max(0, budget.total - budget.spent - budget.committed))}. Claim chưa hoàn: ${claims.filter((c) => !c.creditNote).length}. Chương trình đang chạy: ${programs.filter((p) => ['APPROVED', 'CLAIMING'].includes(p.status)).length}.`);
+    // v72: chỉ đưa số liệu quỹ vào ngữ cảnh AI khi doanh nghiệp có hãng tài trợ và vai trò được cấp phân hệ quỹ
+    if (app.mdfOn) lines.push(`Quỹ MDF ${budget.vendor} năm ${budget.fiscalYear}: tổng ${compact(budget.total)}, đã chi ${compact(budget.spent)}, cam kết ${compact(budget.committed)}, còn ${compact(Math.max(0, budget.total - budget.spent - budget.committed))}. Claim chưa hoàn: ${claims.filter((c) => !c.creditNote).length}. Chương trình đang chạy: ${programs.filter((p) => ['APPROVED', 'CLAIMING'].includes(p.status)).length}.`);
   }
   if (mode !== 'TRADING') {
     const live = jobs.filter((j) => !j.lostAt);

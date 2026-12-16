@@ -65,8 +65,7 @@ export function MarketingMetrics({ leads, mktRev }: { leads: Lead[]; mktRev: num
           </tr>
         ))}
       </Table>
-      <p className="mt-3 text-xs text-[rgb(var(--muted))]">Chi phí lấy từ Cài đặt &gt; Ngân sách Marketing (hạng mục gắn kênh lead). Giá trị chốt lấy theo BOQ bóc tách, chưa có BOQ thì theo ước tính. Quỹ MDF / CS của 3M không tính vào chi phí Marketing.</p>
-    </Panel>
+          </Panel>
   );
 }
 
@@ -96,7 +95,7 @@ export function BusinessModulesPanel() {
       <p className="mb-3 flex items-start gap-2 rounded border border-[rgb(var(--accent)/0.3)] bg-[rgb(var(--accent)/0.05)] px-3 py-2 text-sm text-[rgb(var(--accent-fg))]"><Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{org.shortName} dùng gói "{BUSINESS_PROFILE[org.profile].label}", do nền tảng 3A Group cố định: {org.profile === 'TRADING' ? 'ẩn hoàn toàn các phân hệ xưởng' : 'ẩn hoàn toàn các phân hệ quỹ Hãng'}. Dữ liệu hai doanh nghiệp lưu tách riêng.</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {(Object.keys(BUSINESS_PROFILE) as BusinessProfile[]).filter((p) => p === profile).map((p) => (
-          <button key={p} disabled={!canEdit} onClick={() => pick(p)} className={cn('rounded-md border p-3 text-left transition-colors disabled:opacity-60', profile === p ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.1)]' : 'border-[rgb(var(--line))] hover:bg-[rgb(var(--raised))]')}>
+          <button key={p} hidden={!canEdit} onClick={() => pick(p)} className={cn('rounded-md border p-3 text-left transition-colors disabled:opacity-60', profile === p ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.1)]' : 'border-[rgb(var(--line))] hover:bg-[rgb(var(--raised))]')}>
             <p className="flex items-center gap-2 text-sm font-semibold">{profile === p && <CheckCircle2 className="h-4 w-4 text-[rgb(var(--accent))]" aria-hidden />}{BUSINESS_PROFILE[p].label}</p>
             <p className="mt-1 text-xs text-[rgb(var(--muted))]">{BUSINESS_PROFILE[p].desc}</p>
           </button>

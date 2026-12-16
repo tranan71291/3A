@@ -75,7 +75,7 @@ export function EmailSettings() {
       <Panel title="Máy chủ gửi email" action={<span className="flex items-center gap-2 text-[13px] text-[rgb(var(--fg2))]">Bật kênh email<Switch on={f.enabled} disabled={!canEdit} onChange={(v) => set('enabled', v)} label="Bật kênh email" /></span>}>
         <div className="mb-2 flex w-fit flex-wrap gap-0.5 rounded-lg bg-[rgb(var(--raised))] p-0.5" role="radiogroup" aria-label="Nhà cung cấp">
           {(Object.keys(EMAIL_PRESET) as EmailProvider[]).map((p) => (
-            <button key={p} role="radio" aria-checked={f.provider === p} disabled={!canEdit} onClick={() => pickProvider(p)} className={cn('rounded-md px-3 py-1.5 text-[13px] transition-colors disabled:opacity-50', f.provider === p ? 'bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))] shadow-sm' : 'text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]')}>
+            <button key={p} role="radio" aria-checked={f.provider === p} hidden={!canEdit} onClick={() => pickProvider(p)} className={cn('rounded-md px-3 py-1.5 text-[13px] transition-colors disabled:opacity-50', f.provider === p ? 'bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))] shadow-sm' : 'text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]')}>
               {EMAIL_PRESET[p].label}
             </button>
           ))}

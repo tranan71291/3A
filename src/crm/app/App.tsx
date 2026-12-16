@@ -7,10 +7,10 @@ import { CommandPalette } from '../components/command-palette';
 import { Avatar, DateRangePicker } from '../components/controls';
 import { periodRange } from '../components/filters';
 import { Skeleton } from '../components/ui';
-import { fundUsage, scoreLead, shipmentAllocation } from '../lib/business';
+import { fundUsage, scoreLead, shipmentAllocation, sponsorScope, sponsorsOf } from '../lib/business';
 import { canon, cloudMessage, statsOf } from '../lib/cloud';
 import { industryProfilesEff, tenantIndustry, termsOf } from '../lib/industry';
-import { addDaysISO, AVATARS, bizMode, blockersOf, btnBase, btnGhost, BUSINESS_PROFILE, C, canSeeConv, CASH_SRC, cloud, CLOUD_ON, CloudError, compact, CONSOLE_TABS, Ctx, DATA_VERSION, dataKey, DATE_PAGES, daysTo, DEFAULT_MFG_CONFIG, defaultTenantReg,DEMO_PASSWORD, EMAIL_PRESET, EMPTY_CUSTOMER, findByTax, fmtDate, fmtN, fold, GF_ALL, GRAD, INITIAL_AI_QUOTA, INITIAL_BUDGET, INITIAL_CATEGORIES, INITIAL_CLAIMS, INITIAL_COMPANY, INITIAL_CUSTOMERS, INITIAL_DEPARTMENTS, INITIAL_DOCS, INITIAL_EMAIL, INITIAL_GETFLY, INITIAL_GETFLY_ORDERS, INITIAL_HUB_CFG, INITIAL_MKT_ITEMS, INITIAL_NOTIFY_RULES, INITIAL_PERMS, INITIAL_PLATFORM_ADMINS, INITIAL_POLICY, INITIAL_POP_DOCS, INITIAL_PROGRAMS, INITIAL_SECURITY, INITIAL_SEGMENTS, INITIAL_SKUS, INITIAL_SOURCES, INITIAL_TIER_RULES, INITIAL_USERS, INITIAL_WAREHOUSES, INITIAL_ZNS, inputCls, isAcceptLate, isCashReversal, isoDay, isPlatformEmail, isQuoteOverdue, LAST_ORG_KEY, LEGACY_STORE_KEY, lineNet, LOST_REASON, MAIN_WH, MODULE_ICON, MODULE_LABEL, MODULE_SHORT, ModuleBoundary, moduleEnabled, MODULES, NAV_GROUPS, nextCode, nextVoucherCode, oldDataKey, orgByEmail, orgIdIssue, orgOf, ORGS, PLATFORM_KEY, PLATFORM_TENANT, QUOTE_SLA_MS, receivedReservedFor, ROLE_LABEL, ROLE_PERSONA, ROLES, saleGoodsBack, saleIssQ, saleIssued, saleLineNet, salePaid, saleResOf, saleRetQ, secretKeep, secretless, SESSION_KEY, snapPrefix, sourceFromChannel, stickyReset, stickyStore, storage, TENANT_PLAN, tenantCloudStats, TenantSync, THEME_CSS, TIERS, todayISO, UI_KEY, uid, v18DataKey, vnd, WF_POLICY, wfAmountOf, wfFormVals, wfNeeds, wfReasons, znsPhone } from '../lib/core';
+import { addDaysISO, AVATARS, bizMode, blockersOf, btnBase, btnGhost, BUSINESS_PROFILE, C, canSeeConv, CASH_SRC, cloud, CLOUD_ON, CloudError, compact, CONSOLE_TABS, Ctx, DATA_VERSION, dataKey, DATE_PAGES, daysTo, DEFAULT_MFG_CONFIG, defaultTenantReg,DEMO_PASSWORD, EMAIL_PRESET, EMPTY_CUSTOMER, findByTax, fmtDate, fmtN, fold, GF_ALL, GRAD, INITIAL_AI_QUOTA, INITIAL_BUDGET, INITIAL_CATEGORIES, INITIAL_CLAIMS, INITIAL_COMPANY, INITIAL_CUSTOMERS, INITIAL_DEPARTMENTS, INITIAL_DOCS, INITIAL_EMAIL, INITIAL_GETFLY, INITIAL_GETFLY_ORDERS, INITIAL_HUB_CFG, INITIAL_MKT_ITEMS, INITIAL_NOTIFY_RULES, INITIAL_PERMS, INITIAL_PLATFORM_ADMINS, INITIAL_POLICY, INITIAL_POP_DOCS, INITIAL_PROGRAMS, INITIAL_SECURITY, INITIAL_SEGMENTS, INITIAL_SKUS, INITIAL_SOURCES, INITIAL_TIER_RULES, INITIAL_USERS, INITIAL_WAREHOUSES, INITIAL_ZNS, inputCls, isAcceptLate, isCashReversal, isoDay, isPlatformEmail, isQuoteOverdue, LAST_ORG_KEY, LEGACY_STORE_KEY, lineNet, LOST_REASON, MAIN_WH, MODULE_ICON, MODULE_LABEL, MODULE_SHORT, ModuleBoundary, moduleEnabled, MODULES, NAV_GROUPS, nextCode, nextVoucherCode, oldDataKey, orgByEmail, orgIdIssue, orgOf, ORGS, PLATFORM_KEY, PLATFORM_TENANT, QUOTE_SLA_MS, receivedReservedFor, ROLE_LABEL, ROLE_PERSONA, ROLES, saleGoodsBack, saleIssQ, saleIssued, saleLineNet, salePaid, saleResOf, saleRetQ, secretKeep, secretless, SESSION_KEY, snapPrefix, sourceFromChannel, stickyReset, stickyStore, storage, TENANT_PLAN, tenantCloudStats, tenantLockOf, tenantLockText, TenantSync, THEME_CSS, TIERS, todayISO, UI_KEY, uid, v18DataKey, vnd, WF_POLICY, wfAmountOf, wfFormVals, wfNeeds, wfReasons, znsPhone } from '../lib/core';
 import { buildGetflyPayload, financialsFromOrders, salePendingQ, saleReturned, saleStock, saleTotals } from '../lib/getfly';
 import { diffJournal, expectedEntries, invCode, invFromLegacy, invoiceView } from '../lib/accounting';
 import { LoginScreen, orgDefaults, pathOrgOf, registerOrgs, regsFromStored, setPathOrg } from '../lib/modules';
@@ -41,6 +41,7 @@ import { LeadsModule } from '../modules/leads/inbox';
 import { LeadFormModal } from '../modules/leads/lead-form';
 import { ContentReviewHost } from '../modules/marketing/content-workspace';
 import { AiContentWorker, AutomationEngine, MarketingHubPage } from '../modules/marketing/marketing-hub';
+import { MktBudgetPage } from '../modules/marketing/mkt-budget';
 import { ClaimDrawer, ClaimsModule } from '../modules/mdf/claims';
 import { ProgramFormModal } from '../modules/mdf/programs';
 import { CommHub } from '../modules/messages/comm-hub';
@@ -190,6 +191,8 @@ export default function DashboardApp() {
   const [winFor, setWinFor] = useState<string | null>(null);
   // v71 sửa lỗi: kỳ mặc định là NĂM HIỆN TẠI (trước đây ghi cứng năm 2026 → sang 2027 mở app vẫn lọc 2026, chứng từ mới bị ẩn)
   const [range, setRange] = useState<DateRange>(() => periodRange('YEAR', Number(todayISO().slice(0, 4))));
+  /** v72: hãng tài trợ đang xem (khi doanh nghiệp có nhiều hãng); rỗng = hãng khai báo đầu tiên */
+  const [sponsorCode, setSponsorCode] = useState('');
   const [leadForm, setLeadForm] = useState<{ asProject?: boolean; id?: string } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** Tìm bằng hình ảnh: file kéo thả vào ô tìm kiếm, hoặc 'pick' để mở hộp chọn ảnh */
@@ -361,7 +364,8 @@ export default function DashboardApp() {
     try {
       if (sess) {
         const s = sess;
-        if (!s.platform && regs.find((r) => r.id === org)?.status === 'SUSPENDED') throw new Error('suspended');
+        // v72: tạm dừng HOẶC hợp đồng quá hạn → không khôi phục phiên của người dùng doanh nghiệp
+        if (!s.platform && tenantLockOf(regs.find((r) => r.id === org))) throw new Error('suspended');
         const u = (s.platform ? admins : knownUsers).find((x) => x.id === s.id && x.active);
         if (u && s.platform) { setPlatformId(u.id); setConsoleView(true); }
         if (u && (!s.exp || s.exp > Date.now()) && !(u.lockedUntil && u.lockedUntil > Date.now())) { setSessionId(s.id); setRealUserId(s.id); setLoginAt(s.at); }
@@ -494,14 +498,23 @@ export default function DashboardApp() {
   // ---- Quỹ theo năm: bản ghi của năm đang xem; spent / committed tính lại từ chương trình & claim ----
   // Năm tài chính = năm của bộ lọc thời gian trên header (một nguồn duy nhất)
   const fy = Number(range.from.slice(0, 4));
-  const latestBudget = [...budgets].sort((a, b) => b.fiscalYear - a.fiscalYear)[0] ?? INITIAL_BUDGET;
-  const storedBudget: Budget = budgets.find((b) => b.fiscalYear === fy)
+  // v72: hãng tài trợ theo doanh nghiệp (0 / 1 / nhiều). Nhiều hãng: ngân sách, chương trình, claim tính riêng cho hãng đang xem
+  const sponsors = sponsorsOf(budgets);
+  const sponsor = sponsors.find((s) => s.code === sponsorCode) ?? sponsors[0] ?? null;
+  const ofSponsor = (b: Budget) => sponsors.length < 2 || (b.vendorCode ?? '').trim() === sponsor?.code;
+  const spBudgets = budgets.filter(ofSponsor);
+  // doanh nghiệp chưa khai hãng nào: bản ghi tạm rỗng (không lấy tên hãng mẫu)
+  const latestBudget = [...spBudgets].sort((a, b) => b.fiscalYear - a.fiscalYear)[0] ?? (budgets.length ? budgets[budgets.length - 1] : { ...INITIAL_BUDGET, vendor: '', vendorCode: '' });
+  const storedBudget: Budget = spBudgets.find((b) => b.fiscalYear === fy)
     ?? { ...latestBudget, fiscalYear: fy, mdfTotal: 0, csTotal: 0, total: 0, allocations: {}, openingSpent: 0, periodStart: `${fy}-01-01`, periodEnd: `${fy}-12-31`, note: '', declared: false };
-  const usage = fundUsage(storedBudget.fiscalYear, programs, claims);
+  const spScope = sponsorScope(sponsor?.code, sponsors, programs, claims);
+  const usage = fundUsage(storedBudget.fiscalYear, spScope.programs, spScope.claims);
   const budget: Budget = { ...storedBudget, spent: (storedBudget.openingSpent ?? 0) + usage.spent, committed: usage.committed };
   const setBudget: Dispatch<SetStateAction<Budget>> = (u) =>
-    setBudgets((list) => list.map((b) => (b.fiscalYear === storedBudget.fiscalYear ? (typeof u === 'function' ? (u as (p: Budget) => Budget)(b) : u) : b)));
+    setBudgets((list) => list.map((b) => (b.fiscalYear === storedBudget.fiscalYear && ofSponsor(b) ? (typeof u === 'function' ? (u as (p: Budget) => Budget)(b) : u) : b)));
   const setFiscalYear = (y: number) => setRange(periodRange('YEAR', y));
+  /** v72: thông tin quỹ Hãng chỉ hiện khi doanh nghiệp có hãng tài trợ, phân hệ quỹ đang bật và vai trò được cấp phân hệ */
+  const mdfOn = !!me && sponsors.length > 0 && moduleEnabled(company, 'claims') && seeModule('claims');
 
   // Đồng bộ danh mục cấu hình vào bảng tra cứu trước khi render các phân hệ (phân bổ theo năm đang xem)
   syncCatalog({ segments, tiers: tierRules, categories: categories.map((c) => ({ ...c, amount: storedBudget.declared === false ? 0 : storedBudget.allocations?.[c.code] ?? c.amount })), popDocs, sources });
@@ -2001,7 +2014,7 @@ export default function DashboardApp() {
     if (isPlatformEmail(email)) return platformLogin(email, password, remember);
     const target = (pathOrgId && ORGS.some((o) => o.id === pathOrgId) ? pathOrgId : null) ?? orgByEmail(email)?.id ?? orgId;
     const reg = platformTenants.find((r) => r.id === target);
-    if (reg?.status === 'SUSPENDED') return `${orgOf(target).shortName} đang tạm dừng trên nền tảng 3A Group. Liên hệ 3A Group để kích hoạt lại.`;
+    if (tenantLockOf(reg)) return tenantLockText(orgOf(target).shortName, reg);
     const pool = target === orgId ? users : chooseOrg(target);
     const at = Date.now();
     const u = pool.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
@@ -2164,7 +2177,7 @@ export default function DashboardApp() {
       const pick = (list: string[]) => [preferOrg, last].find((x): x is string => !!x && list.includes(x)) ?? list[0];
       const org = isPlat ? pick(ORGS.map((o) => o.id)) : pick(tenants);
       if (!org) { await cloud.signOut(); return 'Tài khoản chưa được cấp quyền vào doanh nghiệp nào. Liên hệ Giám đốc doanh nghiệp hoặc 3A Group.'; }
-      if (!isPlat && regs.find((r) => r.id === org)?.status === 'SUSPENDED') { await cloud.signOut(); return `${orgOf(org).shortName} đang tạm dừng trên nền tảng 3A Group. Liên hệ 3A Group để kích hoạt lại.`; }
+      if (!isPlat && tenantLockOf(regs.find((r) => r.id === org))) { await cloud.signOut(); return tenantLockText(orgOf(org).shortName, regs.find((r) => r.id === org)); }
       const ts = new TenantSync(org);
       const td = await ts.load();
       syncRef.current?.stop(); platSyncRef.current?.stop();
@@ -2626,6 +2639,25 @@ export default function DashboardApp() {
     );
   }
 
+  // v72: đang dùng mà doanh nghiệp bị khóa (hợp đồng vừa quá hạn / 3A vừa tạm dừng) → màn khóa; tài khoản 3A không bị chặn
+  const lockReg = platformTenants.find((t) => t.id === orgId);
+  if (!platformId && tenantLockOf(lockReg)) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[rgb(var(--bg))] p-6 text-[rgb(var(--fg))] antialiased" style={shellStyle} data-tenant-locked={tenantLockOf(lockReg)}>
+        {fontStyle}
+        <div className="glass-card w-full max-w-md rounded-xl p-6 text-center">
+          <AlertTriangle className="mx-auto h-7 w-7 text-[rgb(var(--danger-fg))]" aria-hidden />
+          <p className="mt-3 text-[15px] font-medium">{tenantLockOf(lockReg) === 'EXPIRED' ? 'Hợp đồng bản quyền đã hết hạn' : 'Doanh nghiệp đang tạm dừng'}</p>
+          <p className="mt-1.5 text-[13.5px] text-[rgb(var(--fg2))]">{tenantLockText(orgOf(orgId).shortName, lockReg)}</p>
+          <div className="mt-5 flex justify-center gap-2">
+            <button className={btnGhost} onClick={() => window.location.reload()}>Tải lại</button>
+            <button className={btnGhost} onClick={logout}>Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const ctx: AppCtx = {
     platform: {
       userId: platformId, admins: platformAdmins, setAdmins: setPlatformAdmins, switchTenant, tenants: platformTenants, setTenantReg, logs: platformLogs, addTenant,
@@ -2635,6 +2667,7 @@ export default function DashboardApp() {
     }, postCash, resources, setResources,
     me, role, loginAt, switchRole, logout, now,
     leads, setLeads, customers, setCustomers, users, setUsers, departments, setDepartments,
+    sponsors, sponsor, setSponsor: setSponsorCode, mdfOn,
     budget, setBudget, budgets, setBudgets, setFiscalYear, activities, setActivities, policy, setPolicy, programs, setPrograms, claims, setClaims, perms, setPerms,
     segRules, segments, setSegments, tierRules, setTierRules, categories, setCategories, popDocs, setPopDocs, sources, setSources,
     mktItems, setMktItems, company, setCompany, quotes, setQuotes, myLeads, myCustomers: myCustomersF, mySales, myPrefs, setMyPref, gf, setGf,
@@ -2724,7 +2757,8 @@ export default function DashboardApp() {
     messages: chatUnread ? { n: chatUnread, tone: 'orange' } : undefined,
     zalo: me && zaloConvs.some((z) => (z.unread ?? 0) > 0 && canSeeConv(z, me, hubCfg)) ? { n: zaloConvs.filter((z) => (z.unread ?? 0) > 0 && canSeeConv(z, me, hubCfg)).length, tone: 'red' } : undefined,
   };
-  const nav = MODULES.filter((m) => seeModule(m) && moduleEnabled(company, m));
+  // v72: doanh nghiệp không có hãng tài trợ thì ẩn phân hệ quỹ; riêng người được cấu hình (settings.edit) vẫn thấy để khai hãng đầu tiên ở tab Hạn mức quỹ
+  const nav = MODULES.filter((m) => seeModule(m) && moduleEnabled(company, m) && (m !== 'claims' || sponsors.length > 0 || ctx.canDo('settings.edit')));
   // Thanh điều hướng dưới (mobile): 4 phân hệ ưu tiên + Menu
   const bottomNav = ((bizMode(company) === 'MFG' ? ['overview', 'leads', 'jobs', 'production', 'install', 'tasks'] : ['overview', 'tasks', 'customers', 'docs', 'staff', 'leads', 'projects']) as Module[]).filter((m) => seeModule(m) && moduleEnabled(company, m)).slice(0, 5);
   const spentPct = budget.total ? (budget.spent / budget.total) * 100 : 0;
@@ -2803,7 +2837,7 @@ export default function DashboardApp() {
 
   const holdSum = receipts.filter((r) => r.status === 'HOLDING').reduce((s, r) => s + r.amount, 0);
   const pendSum = receipts.filter((r) => r.status === 'SUBMITTED').reduce((s, r) => s + r.amount, 0);
-  const fundCard = bizMode(company) === 'MFG' ? (
+  const fundCard = bizMode(company) !== 'MFG' && !mdfOn ? null : bizMode(company) === 'MFG' ? (
     <button className="w-full rounded p-2.5 text-left hover:bg-[rgb(var(--ink)/0.04)]" onClick={() => ctx.go('tasks')}>
       <p className="text-xs text-[rgb(var(--muted))]">Tiền chưa về quỹ</p>
       <p className="mt-1 text-sm font-semibold tabular-nums">{compact(holdSum + pendSum)}</p>
@@ -2811,7 +2845,7 @@ export default function DashboardApp() {
     </button>
   ) : (
     <button className="w-full rounded p-2.5 text-left hover:bg-[rgb(var(--ink)/0.04)]" onClick={() => ctx.go(perms.modules[role].claims ? 'claims' : 'overview')}>
-      <p className="text-xs text-[rgb(var(--muted))]">Quỹ 3M {budget.fiscalYear} (MDF + CS)</p>
+      <p className="truncate text-xs text-[rgb(var(--muted))]">Quỹ {sponsor?.code ?? 'Hãng'} {budget.fiscalYear} (MDF + CS)</p>
       <p className="font-display mt-1 text-xl font-semibold"><span className="g-brand-text">{spentPct.toFixed(0)}%</span> <span className="text-xs font-medium text-[rgb(var(--muted))]">đã tiêu</span></p>
       <p className="text-xs tabular-nums text-[rgb(var(--muted))]">{compact(budget.spent)} / {compact(budget.total)}</p>
       <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-[rgb(var(--bg))]">
@@ -2834,7 +2868,7 @@ export default function DashboardApp() {
       <BrandMark size={32} />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium leading-tight text-white">{company.shortName}</p>
-        <p className="truncate text-xs text-[rgb(var(--muted))]">{(company.profile ?? 'TRADING') === 'TRADING' ? `${company.shortName} x 3M Việt Nam` : BUSINESS_PROFILE[company.profile ?? 'TRADING'].label}</p>
+        <p className="truncate text-xs text-[rgb(var(--muted))]">{(company.profile ?? 'TRADING') === 'TRADING' && sponsors.length === 1 ? `${company.shortName} x ${sponsors[0].name.replace(/^công ty\s+(tnhh|cổ phần|cp)\s+/i, '')}` : BUSINESS_PROFILE[company.profile ?? 'TRADING'].label}</p>
       </div>
     </div>
   );
@@ -2929,7 +2963,7 @@ export default function DashboardApp() {
               {!consoleMode && tenantReg && contractLeft <= 30 && (role === 'BOD' || !!platformId) && (
                 <p className={cn('mb-4 flex items-center gap-2 rounded border px-3 py-2 text-sm', contractLeft < 0 ? 'border-[rgb(var(--danger)/0.5)] bg-[rgb(var(--danger)/0.1)] text-[rgb(var(--danger-fg))]' : 'border-[rgb(var(--accent)/0.4)] bg-[rgb(var(--accent)/0.1)] text-[rgb(var(--accent-fg))]')} role="status">
                   <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-                  {contractLeft < 0 ? `Hợp đồng bản quyền 3A Group đã quá hạn ${-contractLeft} ngày (${fmtDate(tenantReg.contractEnd)}).` : `Hợp đồng bản quyền 3A Group hết hạn ngày ${fmtDate(tenantReg.contractEnd)} (còn ${contractLeft} ngày).`} Liên hệ 3A Group để gia hạn.
+                  {tenantLockOf(tenantReg) === 'EXPIRED' ? `Hợp đồng bản quyền đã hết hạn ${fmtDate(tenantReg.contractEnd)}: doanh nghiệp đang bị khóa` : `Hợp đồng bản quyền hết hạn ${fmtDate(tenantReg.contractEnd)} (còn ${contractLeft} ngày), quá hạn sẽ bị khóa`}
                 </p>
               )}
               {consoleMode ? <PlatformConsole /> : (
@@ -2958,6 +2992,7 @@ export default function DashboardApp() {
                   {page === 'messages' && <MessengerPage />}
                   {page === 'zalo' && <ZaloHubPage />}
                   {page === 'marketing' && <MarketingHubPage />}
+                  {page === 'mktbudget' && <MktBudgetPage />}
                   {page === 'contacts' && <ContactsPage />}
                   {page === 'warehouse' && <WarehouseModule />}
                   {page === 'home' && <HomePage />}
@@ -2980,7 +3015,7 @@ export default function DashboardApp() {
         </div>
 
         {/* ---------- Widget nổi: Quỹ 3M / tiền chưa về quỹ (desktop) ---------- */}
-        {!consoleMode && fundOpen && (
+        {!consoleMode && fundOpen && fundCard && (
           <div className={cn('fixed bottom-5 right-5 z-30 hidden lg:block', hub && 'xl:right-[400px]')}>
               <div className="glass w-64 rounded-md border border-[rgb(var(--ink)/0.08)] p-1 shadow-[0_16px_40px_rgba(0,0,0,.45)] motion-safe:animate-[popIn_.18s_ease-out]">
                 <div className="flex items-center justify-between px-2 pt-1">
@@ -3061,7 +3096,7 @@ export default function DashboardApp() {
         <ContentReviewHost />
         {paletteOpen && <CommandPalette image={paletteImg} onClose={() => { setPaletteOpen(false); setPaletteImg(null); }} onAsk={(q) => { setHub('ai'); setHubAsk(q); }} extra={[
           { id: 'x-side', group: 'Giao diện', label: sideMini ? 'Ghim menu trái luôn mở' : 'Thu gọn menu trái', icon: sideMini ? PanelLeftOpen : PanelLeftClose, run: toggleSide, keys: 'sidebar menu' },
-          { id: 'x-fund', group: 'Giao diện', label: fundOpen ? 'Thu nhỏ widget theo dõi quỹ' : 'Mở widget theo dõi quỹ', icon: Wallet, run: () => setFundOpen((v) => !v), keys: 'quy 3m widget' },
+          ...(fundCard ? [{ id: 'x-fund', group: 'Giao diện', label: fundOpen ? 'Thu nhỏ widget theo dõi quỹ' : 'Mở widget theo dõi quỹ', icon: Wallet, run: () => setFundOpen((v) => !v), keys: 'quy hang widget' }] : []),
           ...(platformId ? [
             { id: 'x-console', group: 'Không gian làm việc', label: 'Mở 3A Platform Console', icon: Globe, run: () => ctx.platform.openConsole() },
             ...ORGS.map((o) => ({ id: `x-org-${o.id}`, group: 'Không gian làm việc', label: `Chuyển sang ${o.shortName} Instance`, icon: o.profile === 'MANUFACTURING' ? Factory : Building2, run: () => switchTenant(o.id) })),

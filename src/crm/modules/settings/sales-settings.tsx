@@ -46,7 +46,7 @@ export function SaleSettings() {
         sub="Điền sẵn trên form tạo đơn, người lên đơn vẫn đổi được cho từng đơn"
         action={<>
           {dirty && <button className={cn(btnGhost, btnSm)} onClick={() => setD(saved)}>Hủy</button>}
-          <button className={cn(btnPrimary, btnSm)} disabled={!can || !dirty} onClick={save} data-sale-defaults-save><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Lưu</button>
+          <button className={cn(btnPrimary, btnSm)} hidden={!can} disabled={!dirty} onClick={save} data-sale-defaults-save><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Lưu</button>
         </>}
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" data-sale-defaults>

@@ -576,10 +576,10 @@ export function CashbookModule() {
         </div>
         <button className={cn(btnGhost, 'h-9 w-9 justify-center p-0')} title="Tải về CSV" aria-label="Tải về CSV" onClick={() => downloadCsv(`so-quy-${acc}-${fromISO}-${toISO}.csv`, [['Ngày', 'Số phiếu', 'Sổ', 'Nguồn', 'Khoản mục', 'Đối tượng', 'Diễn giải', 'Chứng từ gốc', 'Thu', 'Chi', 'Tồn'], ...list.map((l) => [l.date, l.code, CASH_ACCOUNT[l.account], CASH_SRC[l.source ?? 'MANUAL'], l.category, l.partner ?? '', l.note ?? '', l.ref ?? '', l.kind === 'IN' ? l.amount : '', l.kind === 'OUT' ? l.amount : '', acc === 'ALL' ? '' : running.get(l.id) ?? ''])])}><Download className="h-4 w-4" aria-hidden /></button>
         <div className="ml-auto flex flex-wrap gap-2">
-          <button className={btnGhost} disabled={!can} onClick={() => setModal({ kind: 'TRANSFER' })}><RefreshCw className="h-4 w-4" aria-hidden />Chuyển quỹ</button>
-          <button className={cn(btnGhost, 'max-lg:hidden')} disabled={!can} onClick={() => setOpening({ cash: mfgConfig.openingCash, bank: mfgConfig.openingBank })}><Pencil className="h-4 w-4" aria-hidden />Số dư đầu</button>
-          <button className={btnGhost} disabled={!can} onClick={() => setModal({ kind: 'IN' })}><Plus className="h-4 w-4" aria-hidden />Phiếu thu</button>
-          <button className={btnPrimary} disabled={!can} onClick={() => setModal({ kind: 'OUT' })}><Plus className="h-4 w-4" aria-hidden />Phiếu chi</button>
+          <button className={btnGhost} hidden={!can} onClick={() => setModal({ kind:'TRANSFER' })}><RefreshCw className="h-4 w-4" aria-hidden />Chuyển quỹ</button>
+          <button className={cn(btnGhost, 'max-lg:hidden')} hidden={!can} onClick={() => setOpening({ cash: mfgConfig.openingCash, bank: mfgConfig.openingBank })}><Pencil className="h-4 w-4" aria-hidden />Số dư đầu</button>
+          <button className={btnGhost} hidden={!can} onClick={() => setModal({ kind:'IN' })}><Plus className="h-4 w-4" aria-hidden />Phiếu thu</button>
+          <button className={btnPrimary} hidden={!can} onClick={() => setModal({ kind:'OUT' })}><Plus className="h-4 w-4" aria-hidden />Phiếu chi</button>
         </div>
       </div>
       <section className="glass-card overflow-hidden rounded-xl">

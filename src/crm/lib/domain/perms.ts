@@ -12,7 +12,8 @@ export const INITIAL_PERM_ACTIONS: Perms['actions'] = {
     'lead.accept': ['BOD', 'DEPT_HEAD', 'SALES_REP'],
     'customer.edit': ['BOD', 'MKT_LEAD', 'DEPT_HEAD'],
     'docs.manage': ['BOD', 'MKT_LEAD'],
-    'program.create': ['BOD', 'MKT_LEAD', 'DEPT_HEAD'],
+    // v72: Sales (kể cả Trưởng phòng kinh doanh) không lập đề xuất tài trợ; Marketing lập chương trình và gắn khách hàng hưởng lợi
+    'program.create': ['BOD', 'MKT_LEAD'],
     'program.approveInternal': ['BOD', 'DEPT_HEAD'],
     'program.vendorDecision': ['BOD', 'MKT_LEAD'],
     'claim.uploadPop': ['BOD', 'MKT_LEAD', 'DEPT_HEAD', 'SALES_REP'],
@@ -70,7 +71,7 @@ export const INITIAL_PERM_ACTIONS: Perms['actions'] = {
 };
 
 /** v64: danh sách phân hệ + quyền xem phân hệ mặc định theo vai trò (chuyển nguyên văn từ core.tsx v63) */
-export const MODULES: Module[] = ['home', 'overview', 'tasks', 'sales', 'leads', 'customers', 'projects', 'products', 'warehouse', 'supply', 'claims', 'jobs', 'production', 'install', 'inventory', 'cashbook', 'accounting', 'staff', 'docs', 'reports', 'settings', 'messages', 'contacts', 'zalo', 'marketing'];
+export const MODULES: Module[] = ['home', 'overview', 'tasks', 'sales', 'leads', 'customers', 'projects', 'products', 'warehouse', 'supply', 'claims', 'jobs', 'production', 'install', 'inventory', 'cashbook', 'accounting', 'staff', 'docs', 'reports', 'settings', 'messages', 'contacts', 'zalo', 'marketing', 'mktbudget'];
 
 export const allModules = (v: boolean) => Object.fromEntries(MODULES.map((m) => [m, v])) as Record<Module, boolean>;
 
@@ -78,6 +79,6 @@ export const INITIAL_PERM_MODULES: Perms['modules'] = {
     BOD: allModules(true),
     MKT_LEAD: { ...allModules(true), cashbook: false, inventory: false, warehouse: false, sales: false, accounting: false },
     DEPT_HEAD: { ...allModules(true), settings: false, accounting: false },
-    SALES_REP: { ...allModules(true), reports: false, settings: false, cashbook: false, marketing: false, accounting: false },
+    SALES_REP: { ...allModules(true), reports: false, settings: false, cashbook: false, marketing: false, mktbudget: false, accounting: false },
     ACCOUNTANT: { ...allModules(true), leads: false, zalo: false, marketing: false },
 };

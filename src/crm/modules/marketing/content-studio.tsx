@@ -250,8 +250,7 @@ export function DynamicSettingsForm() {
 
       <section aria-label="Brief nội dung">
         <h3 className="mb-1 text-sm font-semibold">Brief nội dung</h3>
-        <p className="mb-3 text-xs text-[rgb(var(--muted))]">Dùng cho mọi kênh; AI đưa vào dàn ý và từng mục. Bỏ trống mục không cần.</p>
-        <div className="grid gap-4 md:grid-cols-2">{ST_BRIEF_FIELDS.map((f) => <FieldRow key={`brief:${f.key}`} field={f} />)}</div>
+                <div className="grid gap-4 md:grid-cols-2">{ST_BRIEF_FIELDS.map((f) => <FieldRow key={`brief:${f.key}`} field={f} />)}</div>
       </section>
 
       {errors.length > 0 && <ul className="space-y-1 text-sm text-[rgb(var(--danger-fg))]" role="alert">{errors.map((e) => <li key={e}>• {e}</li>)}</ul>}

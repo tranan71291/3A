@@ -438,7 +438,8 @@ export function SaleList({ onNew, onEdit, onCancel, cfg }: { onNew?: () => void;
   const ph = cfg?.ph || (cfg?.sIn?.length ? `Tìm ${sIn.map((k) => SO_SEARCH.find((x) => x.id === k)?.s ?? cfd.head.find((d) => `cf:${d.key}` === k)?.label.toLowerCase()).filter(Boolean).join(', ')}` : 'Tìm mã đơn, khách hàng, SĐT, mã hàng');
   const day = (o: SalesOrder) => (f.dateBy === 'created' ? iso(new Date(o.createdAt)) : o.date);
   const base = salesOrders
-    .filter((o) => (!from || day(o) >= from) && (!to || day(o) <= to))
+    // v72: theo kỳ chung (C): đơn chưa xong (chưa giao hết / chưa thu đủ, chưa hủy) luôn hiện bất kể kỳ; các kỳ nhanh (hôm nay, tuần…) lọc đúng ngày
+    .filter((o) => (per === 'C' && o.status !== 'CANCELLED' && (o.status !== 'DONE' || leftOf(o) > 0) && (!to || day(o) <= to)) || ((!from || day(o) >= from) && (!to || day(o) <= to)))
     .filter((o) => {
       const u = unitsOf(o);
       const p = salePaid(o);
@@ -1279,8 +1280,8 @@ export function SaleStockCard({ o, compact: small, onOpen }: { o: SalesOrder; co
         <div className="mt-3 rounded-lg bg-[rgb(var(--accent)/0.08)] px-3 py-2.5 text-[13px]">
           <p>Thiếu {short.map((x) => `${fmtN(x.short)} ${x.l.unit} ${x.l.name}`).join(', ')}.{livePos.length ? ` Đã đề xuất / đặt ${livePos.map((p) => p.code).join(', ')}, hàng về tự giữ cho đơn.` : ''}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {!mfg && !livePos.length && !short.every((x) => x.l.ref && convOpen(x.l.ref)) && <button className={cn(btnPrimary, btnSm)} onClick={() => purchaseForSale(o.id)} disabled={!canPropose} title={canPropose ? 'Tạo đề xuất mua hàng cho phần thiếu, gửi Phòng Mua' : 'Cần quyền Tạo đề xuất mua hàng'}>Đề xuất mua hàng</button>}
-            {!mfg && convable.map((x) => <button key={x.l.id} className={cn(btnGhost, btnSm)} disabled={!canConv} title={canConv ? `Chuyển đổi SP sẵn có (tháo / lắp vật tư theo định mức) thành ${x.l.ref}` : 'Cần quyền lệnh chuyển đổi'} onClick={() => startConversion({ salesOrderId: o.id, salesLineId: x.l.id, targetSku: x.l.ref, qty: x.short })}>Tạo lệnh chuyển đổi{convable.length > 1 ? ` ${x.l.ref}` : ''}</button>)}
+            {!mfg && !livePos.length && !short.every((x) => x.l.ref && convOpen(x.l.ref)) && <button className={cn(btnPrimary, btnSm)} onClick={() => purchaseForSale(o.id)} hidden={!canPropose} title={canPropose ? 'Tạo đề xuất mua hàng cho phần thiếu, gửi Phòng Mua' : 'Cần quyền Tạo đề xuất mua hàng'}>Đề xuất mua hàng</button>}
+            {!mfg && convable.map((x) => <button key={x.l.id} className={cn(btnGhost, btnSm)} hidden={!canConv} title={canConv ? `Chuyển đổi SP sẵn có (tháo / lắp vật tư theo định mức) thành ${x.l.ref}` : 'Cần quyền lệnh chuyển đổi'} onClick={() => startConversion({ salesOrderId: o.id, salesLineId: x.l.id, targetSku: x.l.ref, qty: x.short })}>Tạo lệnh chuyển đổi{convable.length > 1 ? ` ${x.l.ref}` : ''}</button>)}
             {st.some((x) => x.have > 0 && x.track) && <button className={cn(btnGhost, btnSm)} onClick={() => splitSale(o.id)}>Giao trước phần có sẵn</button>}
           </div>
         </div>

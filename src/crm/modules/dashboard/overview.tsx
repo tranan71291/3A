@@ -87,6 +87,8 @@ export function useInsights(): { forecast: Forecast; alerts: Insight[] } {
     [...byRep.entries()].filter(([, n]) => n >= 4 && n > avg * 1.5).forEach(([id, n]) => alerts.push({ id: `load-${id}`, tone: 'orange', title: `${userName(id)} đang xử lý ${n} dự án`, detail: `Cao hơn ${Math.round((n / avg - 1) * 100)}% mức trung bình của nhóm (${avg.toFixed(1).replace('.', ',')}). Cân nhắc chia lại để không trễ báo giá.`, go: 'projects', goLabel: 'Phân lại' }));
 
     // ---------- Cảnh báo: chi phí MDF bất thường ----------
+    // v72: cảnh báo quỹ chỉ tính khi doanh nghiệp có hãng tài trợ và vai trò được cấp phân hệ quỹ
+    if (app.mdfOn) {
     const spendSeries = monthly([...programs.map((p) => ({ at: p.start, v: p.held || p.requested })), ...claims.filter((c) => c.invoice).map((c) => ({ at: c.invoice!.date, v: c.actualCost ?? c.invoice!.amount }))], (x) => x.at, (x) => x.v, 4);
     const cur = spendSeries[3];
     const base = (spendSeries[0] + spendSeries[1] + spendSeries[2]) / 3;
@@ -96,12 +98,13 @@ export function useInsights(): { forecast: Forecast; alerts: Insight[] } {
       const yStart = new Date(budget.fiscalYear, 0, 1).getTime();
       const elapsed = (t - yStart) / (365 * 864e5);
       const used = (budget.spent + budget.committed) / budget.total;
-      if (used > elapsed + 0.15) alerts.push({ id: 'mdf-fast', tone: 'orange', title: `Quỹ 3M giải ngân nhanh hơn kế hoạch`, detail: `Đã dùng + giữ chỗ ${Math.round(used * 100)}% quỹ khi năm mới qua ${Math.round(elapsed * 100)}%.`, go: 'claims', goLabel: 'Xem quỹ' });
-      else if (elapsed > 0.5 && used < elapsed - 0.3) alerts.push({ id: 'mdf-slow', tone: 'blue', title: `Quỹ 3M đang giải ngân chậm`, detail: `Mới dùng ${Math.round(used * 100)}% quỹ khi năm đã qua ${Math.round(elapsed * 100)}%: nguy cơ không dùng hết ngân sách Hãng cấp.`, go: 'claims', goLabel: 'Lập chương trình' });
+      if (used > elapsed + 0.15) alerts.push({ id: 'mdf-fast', tone: 'orange', title: `Quỹ ${budget.vendorCode || 'Hãng'} giải ngân nhanh hơn kế hoạch`, detail: `Đã dùng + giữ chỗ ${Math.round(used * 100)}% quỹ khi năm mới qua ${Math.round(elapsed * 100)}%.`, go: 'claims', goLabel: 'Xem quỹ' });
+      else if (elapsed > 0.5 && used < elapsed - 0.3) alerts.push({ id: 'mdf-slow', tone: 'blue', title: `Quỹ ${budget.vendorCode || 'Hãng'} đang giải ngân chậm`, detail: `Mới dùng ${Math.round(used * 100)}% quỹ khi năm đã qua ${Math.round(elapsed * 100)}%: nguy cơ không dùng hết ngân sách Hãng cấp.`, go: 'claims', goLabel: 'Lập chương trình' });
     }
     // Claim sắp hết hạn nộp Hãng
     const due = claims.filter((c) => !c.submitted && c.daysLeft <= 7);
     if (due.length) alerts.push({ id: 'claim-due', tone: due.some((c) => c.daysLeft <= 2) ? 'red' : 'orange', title: `${due.length} hồ sơ claim sắp hết hạn nộp Hãng`, detail: due.slice(0, 3).map((c) => `${c.code} (còn ${c.daysLeft} ngày)`).join(', '), go: 'claims', goLabel: 'Nộp hồ sơ' });
+    }
     // Tồn kho dưới định mức
     const low = skus.filter((x) => x.stock < x.minStock);
     if (low.length) alerts.push({ id: 'stock-low', tone: 'orange', title: `${low.length} SKU dưới tồn tối thiểu`, detail: `${low.slice(0, 3).map((x) => x.sku).join(', ')}${low.length > 3 ? '…' : ''}. Lead-time đặt Hãng ${Math.max(...low.map((x) => x.leadTimeDays))} ngày, nên lập PO sớm.`, go: 'supply', goLabel: 'Tạo PO' });

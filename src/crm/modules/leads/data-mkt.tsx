@@ -43,7 +43,7 @@ export function DataMktPage({ cfg }: { cfg?: LBlockCfg } = {}) {
   const list = leads.filter((l) => {
     const t = q.trim().toLowerCase();
     const hit = !t || [l.company, l.code, l.taxCode ?? '', l.contact, l.phone].some((v) => v.toLowerCase().includes(t));
-    return hit && stMatch(status as LeadStatus | 'ALL', statusM, (s) => l.status === s) && (src === 'ALL' || l.source === src) && (dp === 'ALL' || l.dept === dp) && inR(leadDate(l));
+    return hit && stMatch(status as LeadStatus | 'ALL', statusM, (s) => l.status === s) && (src === 'ALL' || l.source === src) && (dp === 'ALL' || l.dept === dp) && ((l.status !== 'WON' && l.status !== 'LOST') || inR(leadDate(l)));
   });
 
   const srt = useSort('DataMkt40b', list, { 1: (l) => l.code, 2: (l) => l.company, 8: (l) => l.boqValue, 9: (l) => l.score ?? scoreLead(l, customers), 10: (l) => l.status });
@@ -110,7 +110,7 @@ export function DataMktPage({ cfg }: { cfg?: LBlockCfg } = {}) {
           <option value="">Phân về phòng…</option>
           {routableDepts.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
         </select>
-        <button className={cn(btnGhost, btnSm, 'hover:text-[rgb(var(--danger-fg))]')} disabled={!canEdit} onClick={() => {
+        <button className={cn(btnGhost, btnSm, 'hover:text-[rgb(var(--danger-fg))]')} hidden={!canEdit} onClick={() => {
           const ok = allLeads.filter((l) => sel.has(l.id) && l.status !== 'WON');
           setConfirm({ title: 'Xóa lead đã chọn', message: <>Xóa {ok.length} lead đã chọn? Lead đã chốt đơn được giữ lại.</>, blocked: ok.length ? undefined : 'Các lead đã chọn đều đã chốt đơn.', onConfirm: () => { setLeads((p) => p.filter((l) => !ok.some((x) => x.id === l.id))); sel.clear(); notify(`Đã xóa ${ok.length} lead`, 'orange'); } });
         }}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa</button>

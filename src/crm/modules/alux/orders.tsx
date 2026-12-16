@@ -1,7 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
-import { ArrowRight, Banknote, CalendarDays, Camera, CheckCircle2, Download, Factory, FileText, Inbox, MapPin, MessageSquare, Pencil, Plus, Ruler, Search, Target, Trash2, Upload } from 'lucide-react';
+import { Banknote, CalendarDays, Camera, CheckCircle2, Download, FileText, MapPin, MessageSquare, Pencil, Plus, Ruler, Search, Trash2, Upload } from 'lucide-react';
 import { removeWithUndo } from '../../app/context';
 import { useIntent } from '../../components/command-palette';
 import { CommentButton } from '../../components/comments';
@@ -10,8 +10,8 @@ import { Drawer } from '../../components/drawer';
 import { StatusBar, stMatch, useInRange } from '../../components/filters';
 import { WorkflowStepper, type StepState, type WorkflowStep } from '../../components/kit/status';
 import { Sla } from '../../components/sla';
-import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, StatCard, Table, Tabs, useSort, useSticky } from '../../components/ui';
-import { btnBase, btnGhost, btnPrimary, btnSm, C, compact, DESIGN_STATUS, digits, esc, fmtDate, fmtDT, holdingOverdue, inputCls, iso, JOB_LOST, JOB_STAGE, JOB_STAGES, jobCustName, jobPhone, kpiGrid, lineAmount, lineDims, needsCare, nextCode, PAY_TRIGGER, pct, phoneKey, PRICE_UNIT, RECEIPT_STATUS, rowCls, secHead, tdCls, tdFirst, tdLast, techUsers, todayISO, toLocal, uid, useApp, vnd, wfNeeds, wfReasons, WO_STAGE } from '../../lib/core';
+import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, Tabs, useSort, useSticky } from '../../components/ui';
+import { btnBase, btnGhost, btnPrimary, btnSm, compact, DESIGN_STATUS, digits, esc, fmtDate, fmtDT, holdingOverdue, inputCls, iso, JOB_LOST, JOB_STAGE, JOB_STAGES, jobCustName, jobPhone, lineAmount, lineDims, needsCare, nextCode, PAY_TRIGGER, pct, phoneKey, PRICE_UNIT, RECEIPT_STATUS, rowCls, secHead, tdCls, tdFirst, tdLast, techUsers, todayISO, toLocal, uid, useApp, vnd, wfNeeds, wfReasons, WO_STAGE } from '../../lib/core';
 import type { CompanyInfo, Customer, InstallJob, Job, JobCare, JobFile, JobFilter, JobLine, JobLostReason, JobQuote, JobStage,MfgConfig, PayStage, PriceItem, PriceUnit, Receipt, Tone, User, WfSubject, WorkOrder } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { compressImage, dueByStage, jobActualCost, jobDetailOf, jobMoney, jobStageOf, lineMeasure, quoteTotalsOf, receiptCash } from '../../lib/workshop';
@@ -355,7 +355,6 @@ export function MfgLeadForm({ job, onClose }: { job?: Job; onClose: () => void }
         </Field>
         <Field label="Ghi chú" className="sm:col-span-2"><input className={inputCls} value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="Người giới thiệu, yêu cầu riêng của khách…" /></Field>
       </div>
-      {!job && <p className="mt-4 rounded bg-[rgb(var(--raised))] px-3 py-2 text-xs text-[rgb(var(--muted))]">Lưu xong, lead vào ngay Đơn hàng công trình với trạng thái "Đang chờ khảo sát" và báo cho kỹ thuật được giao.</p>}
     </Modal>
   );
 }
@@ -679,7 +678,6 @@ export function DepositModal({ job, onClose }: { job: Job; onClose: () => void }
             {photo && <img src={photo} alt="Chứng từ cọc" className="h-14 rounded object-cover" />}
           </div>
           {amt > 0 && amt < Math.round((total * depositPct) / 100) && <p className="text-xs text-[rgb(var(--accent-fg))]">Cọc thấp hơn {depositPct}% ({vnd((total * depositPct) / 100)}).</p>}
-          <p className="text-xs text-[rgb(var(--muted))]">Lưu xong: tự tạo lệnh sản xuất trạng thái "Chờ sản xuất" và báo xưởng. Doanh số ghi nhận khi kế toán xác nhận tiền.</p>
         </div>
       </div>
       {errs.length > 0 && <ul className="mt-3 space-y-0.5 text-xs text-[rgb(var(--danger-fg))]">{errs.map((x) => <li key={x}>{x}</li>)}</ul>}
@@ -926,7 +924,6 @@ export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) 
           <div className="space-y-3">
             <Field label="Lý do"><select className={inputCls} value={lost.reason} onChange={(e) => setLost({ ...lost, reason: e.target.value as JobLostReason })}>{(Object.keys(JOB_LOST) as JobLostReason[]).map((r) => <option key={r} value={r}>{JOB_LOST[r]}</option>)}</select></Field>
             <Field label="Ghi chú"><input className={inputCls} value={lost.note} onChange={(e) => setLost({ ...lost, note: e.target.value })} placeholder="VD: Khách chọn đơn vị rẻ hơn 15%" /></Field>
-            <p className="text-xs text-[rgb(var(--muted))]">Đơn trượt chuyển sang danh sách "Cần theo dõi, chăm sóc" ở Phân lead.</p>
           </div>
         </Modal>
       )}
@@ -970,7 +967,6 @@ export function JobsList() {
   const srt = useSort('Jobs40', list, { 1: (r) => r.j.code, 2: (r) => jobCustName(r.j, customers), 7: (r) => r.j.appointmentAt });
   const paged = usePaged(srt.rows, 20);
   const startIdx = (paged.page - 1) * 20;
-  const today = todayISO();
   const holding = receipts.filter((r) => r.status !== 'CONFIRMED' && r.status !== 'REJECTED');
   const pills: { id: JobFilter; label: string; count: number; quickOnly?: boolean }[] = [
     { id: 'SURVEY', label: 'Chờ khảo sát', count: count('SURVEY') }, { id: 'QUOTED', label: 'Đã báo giá', count: count('QUOTED') },
@@ -980,14 +976,11 @@ export function JobsList() {
   ];
   return (
     <div className="space-y-4">
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Chờ khảo sát" value={String(count('SURVEY'))} icon={Ruler} color={C.blue} sub={`${rows.filter((r) => r.stage === 'SURVEY' && r.j.appointmentAt?.slice(0, 10) === today).length} lịch hẹn hôm nay`} />
-        <StatCard label="Đã báo giá, chờ chốt" value={String(count('QUOTED'))} icon={FileText} color="#8B5CF6" sub={compact(rows.filter((r) => r.stage === 'QUOTED').reduce((s, r) => s + (r.j.quotes[r.j.quotes.length - 1]?.total ?? 0), 0))} />
-        <StatCard label="Sản xuất & lắp đặt" value={String(count('PRODUCTION') + count('INSTALL'))} icon={Factory} color={C.orange} sub={`${count('PRODUCTION')} sản xuất, ${count('INSTALL')} lắp đặt`} />
-        <StatCard label="Còn phải thu" value={compact(rows.filter((r) => r.j.wonAt && !r.j.lostAt).reduce((s, r) => s + r.money.receivable, 0))} icon={Banknote} color={C.red} sub={`${holding.length} phiếu chờ nộp / xác nhận`} />
-      </div>
+      {/* v72: bỏ hàng thẻ KPI (trùng số đếm trên các nút giai đoạn); còn phải thu và phiếu chờ xác nhận gom cạnh ô tìm */}
       <div className="tb40 flex flex-col gap-2 lg:flex-row lg:items-center">
         <SearchBox value={q} onChange={setQ} placeholder="Tìm tên, số điện thoại, địa chỉ, mã đơn" />
+        <span className="whitespace-nowrap text-xs tabular-nums text-[rgb(var(--fg2))]" data-job-sum>Còn phải thu <b className="font-semibold text-[rgb(var(--fg))]">{compact(rows.filter((r) => r.j.wonAt && !r.j.lostAt).reduce((s, r) => s + r.money.receivable, 0))}</b></span>
+        {holding.length > 0 && <span className="whitespace-nowrap rounded bg-[rgb(var(--danger)/0.14)] px-2 py-1 text-xs font-semibold text-[rgb(var(--danger-fg))]" data-urgent="receipt-hold">{holding.length} phiếu chờ xác nhận</span>}
         <div className="min-w-0 flex-1"><StagePills items={pills} value={st} onChange={(v) => { setSt(v); paged.setPage(1); }} multi={stM} onMulti={(v) => { setStM(v); paged.setPage(1); }} /></div>
       </div>
       <Panel>
@@ -1061,24 +1054,19 @@ export function MfgLeadsPage() {
   const pagedNew = usePaged(newList, 20);
   const pagedCare = usePaged(careList, 20);
   const srcName = (id?: string) => sources.find((s) => s.id === id)?.name ?? '—';
+  const apptToday = rows.filter((r) => r.stage === 'SURVEY' && r.j.appointmentAt?.slice(0, 10) === today).length;
+  const careDue = careRows.filter((r) => r.next && r.next <= today).length;
   return (
     <div className="space-y-4">
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Lead mới trong kỳ" value={String(rows.filter((r) => inR(r.j.createdAt)).length)} icon={Inbox} color="#8B5CF6" />
-        <StatCard label="Đang chờ khảo sát" value={String(rows.filter((r) => r.stage === 'SURVEY').length)} icon={Ruler} color={C.blue} sub={`${rows.filter((r) => r.stage === 'SURVEY' && r.j.appointmentAt?.slice(0, 10) === today).length} lịch hẹn hôm nay`} />
-        <StatCard label="Cần chăm sóc" value={String(careRows.length)} icon={MessageSquare} color={C.orange} sub={`${careRows.filter((r) => r.next && r.next <= today).length} đến hẹn chăm sóc`} />
-        <StatCard label="Tỷ lệ chốt (kỳ)" value={pct(won, quotedIn)} icon={Target} color={C.teal} sub={`${won} chốt / ${quotedIn} báo giá`} />
-      </div>
-      <div className="flex flex-wrap items-center gap-3 rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--surface))] px-4 py-3 text-sm text-[rgb(var(--muted))]">
-        <span className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[rgb(var(--accent))] text-xs font-semibold text-[rgb(var(--on-accent))]">1</span>Thêm lead: tên, SĐT, địa chỉ, hạng mục, giờ hẹn</span>
-        <ArrowRight className="h-4 w-4 max-sm:hidden" aria-hidden />
-        <span className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full border border-[rgb(var(--ink)/0.12)] bg-[rgb(var(--surface))] text-xs font-medium text-[rgb(var(--fg))]">2</span>Tự chuyển "Đang chờ khảo sát", kỹ thuật nhận lịch</span>
-      </div>
+      {/* v72: bỏ hàng thẻ KPI và dải chữ hướng dẫn 2 bước; số đếm nằm trên 2 tab, lịch hẹn hôm nay / đến hẹn chăm sóc là nhãn đỏ, tỷ lệ chốt gom cạnh ô tìm */}
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Tabs variant="pill" tabs={[{ id: 'new', label: 'Lead & lịch khảo sát', count: newList.length }, { id: 'care', label: 'Cần theo dõi, chăm sóc', count: careRows.length }]} value={tab} onChange={setTab} />
           <SearchBox value={q} onChange={setQ} placeholder="Tìm tên, SĐT, địa chỉ" />
-          <button className={cn(btnPrimary, 'max-md:hidden')} disabled={!canDo('job.manage') && !canDo('lead.create')} onClick={() => setForm(true)}><Plus className="h-4 w-4" aria-hidden />Thêm lead</button>
+          {apptToday > 0 && <span className="whitespace-nowrap rounded bg-[rgb(var(--danger)/0.14)] px-2 py-1 text-xs font-semibold text-[rgb(var(--danger-fg))]" data-urgent="appt-today">{apptToday} lịch hẹn hôm nay</span>}
+          {careDue > 0 && <span className="whitespace-nowrap rounded bg-[rgb(var(--danger)/0.14)] px-2 py-1 text-xs font-semibold text-[rgb(var(--danger-fg))]" data-urgent="care-due">{careDue} đến hẹn chăm sóc</span>}
+          <span className="whitespace-nowrap text-xs tabular-nums text-[rgb(var(--fg2))]">Tỷ lệ chốt <b className="font-semibold text-[rgb(var(--fg))]">{pct(won, quotedIn)}</b> ({won} / {quotedIn})</span>
+          <button className={cn(btnPrimary, 'max-md:hidden')} hidden={!canDo('job.manage') && !canDo('lead.create')} onClick={() => setForm(true)}><Plus className="h-4 w-4" aria-hidden />Thêm lead</button>
         </div>
         {tab === 'new' ? (
           <>

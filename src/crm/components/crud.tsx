@@ -155,10 +155,10 @@ export function CatalogTable<T>({ rows, rowKey, columns, fields, entity, canEdit
           <tr key={rowKey(r)} className={rowCls}>
             {columns.map((c, i) => <td key={c.label} className={i === 0 ? tdFirst : tdCls}>{c.render(r)}</td>)}
             <td className={cn(tdLast, 'whitespace-nowrap text-right')}>
-              <button className={cn(btnGhost, 'mr-1 p-1.5')} disabled={!canEdit} onClick={() => setEditing({ row: r })} aria-label={`Sửa ${entity}`}><Pencil className="h-3.5 w-3.5" /></button>
+              <button className={cn(btnGhost, 'mr-1 p-1.5')} hidden={!canEdit} onClick={() => setEditing({ row: r })} aria-label={`Sửa ${entity}`}><Pencil className="h-3.5 w-3.5" /></button>
               <button
                 className={cn(btnGhost, 'p-1.5 hover:border-[rgb(var(--danger)/0.5)] hover:text-[rgb(var(--danger-fg))]')}
-                disabled={!canEdit}
+                hidden={!canEdit}
                 onClick={() => setConfirm({ title: `Xóa ${entity}`, message: <>Xóa <b>{nodeText(columns[0].render(r))}</b>? Thao tác không hoàn tác được.</>, blocked: deleteBlocked?.(r), onConfirm: () => onDelete(r) })}
                 aria-label={`Xóa ${entity}`}
               >
@@ -169,7 +169,7 @@ export function CatalogTable<T>({ rows, rowKey, columns, fields, entity, canEdit
         ))}
       </Table>
       {!rows.length && <EmptyState text={<>Chưa có {entity}.</>} art="box" compact />}
-      <button className={cn(btnGhost, btnSm, 'mt-3')} disabled={!canEdit} onClick={() => setEditing({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm {entity}</button>
+      <button className={cn(btnGhost, btnSm, 'mt-3')} hidden={!canEdit} onClick={() => setEditing({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm {entity}</button>
       {editing && (
         <EntityModal
           title={editing.row ? `Sửa ${entity}` : `Thêm ${entity}`}

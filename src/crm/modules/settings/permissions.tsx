@@ -192,7 +192,7 @@ export function PermissionsSettings() {
               <div className="flex w-full flex-col gap-1.5 sm:ml-auto sm:w-auto sm:items-end">
                 <p className="text-[12.5px] text-[rgb(var(--muted))]">Phạm vi dữ liệu</p>
                 <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-[rgb(var(--ink)/0.12)] sm:flex sm:divide-x sm:divide-[rgb(var(--ink)/0.08)]" role="radiogroup" aria-label="Phạm vi dữ liệu">
-                  {(Object.keys(SCOPE_LABEL) as DataScope[]).map((sc) => <button key={sc} role="radio" aria-checked={scopeOf(role) === sc} title={SCOPE_LABEL[sc].hint} disabled={!canEdit} className={seg(scopeOf(role) === sc)} onClick={() => edit((p) => ({ ...p, scope: { ...(p.scope ?? {}), [role]: sc } }))}>{SCOPE_LABEL[sc].label}</button>)}
+                  {(Object.keys(SCOPE_LABEL) as DataScope[]).map((sc) => <button key={sc} role="radio" aria-checked={scopeOf(role) === sc} title={SCOPE_LABEL[sc].hint} hidden={!canEdit} className={seg(scopeOf(role) === sc)} onClick={() => edit((p) => ({ ...p, scope: { ...(p.scope ?? {}), [role]: sc } }))}>{SCOPE_LABEL[sc].label}</button>)}
                 </div>
               </div>
             </section>

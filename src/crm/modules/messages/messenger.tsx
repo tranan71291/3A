@@ -506,14 +506,14 @@ export function OverviewPage() {
 }
 
 export function TradingOverview() {
-  const { company } = useApp();
+  const { company, mdfOn } = useApp();
   const [tab, setTab] = useSticky<'board' | 'mkt' | 'cust' | 'mdf'>('TradingOverview.tab', bizMode(company) === 'TRADING' ? 'board' : 'mdf');
   return (
     <div className="space-y-5">
       <Tabs
         tabs={[
           ...(bizMode(company) === 'TRADING' ? [{ id: 'board' as const, label: 'Bảng điều khiển' }] : []),
-          { id: 'mdf', label: 'Quỹ MDF & Marketing' },
+          { id: 'mdf', label: mdfOn ? 'Quỹ MDF & Marketing' : 'Marketing' },
           { id: 'mkt', label: 'Data MKT' },
           { id: 'cust', label: 'Khách & dự án' },
         ]}
@@ -523,7 +523,7 @@ export function TradingOverview() {
       {tab === 'board' && <CommandCenter />}
       {tab === 'mkt' && <MktOverview />}
       {tab === 'cust' && <CustomerProjectOverview />}
-      {tab === 'mdf' && <div className="space-y-5"><MdfOverview /><TradingReports embedded /></div>}
+      {tab === 'mdf' && <div className="space-y-5">{mdfOn && <MdfOverview />}<TradingReports embedded /></div>}
     </div>
   );
 }
@@ -593,7 +593,7 @@ export function MktOverview() {
                     <p className="mt-1 text-xs text-[rgb(var(--muted))]">Nguồn: {SOURCE_LABEL[l.source]}{l.boqValue > 0 && `, ước tính ${compact(l.boqValue)}`}, {REGION_LABEL[l.region]}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {routableDepts.map((rd) => (
-                        <button key={rd.code} disabled={!canRoute} className={cn(btnGhost, btnSm)} onClick={() => routeLeads([l.id], rd.code)}>
+                        <button key={rd.code} hidden={!canRoute} className={cn(btnGhost, btnSm)} onClick={() => routeLeads([l.id], rd.code)}>
                           {rd.short}
                         </button>
                       ))}
@@ -790,7 +790,7 @@ export function MdfOverview() {
             </ResponsiveContainer>
           </div>
           <p className="mt-2 text-xs text-[rgb(var(--muted))]">
-            {budget.declared === false ? `Chưa khai báo ngân sách năm ${budget.fiscalYear}. Vào Cài đặt > Quỹ Hãng 3M > Khai báo ngân sách năm mới.` : `Đến tháng ${Math.max(1, lastMonth)} đã giải ngân ${compact(budget.spent)}, ${budget.spent < (budget.total / 12) * Math.max(1, lastMonth) ? `chậm ${compact((budget.total / 12) * Math.max(1, lastMonth) - budget.spent)}` : `vượt ${compact(budget.spent - (budget.total / 12) * Math.max(1, lastMonth))}`} so với kế hoạch tuyến tính.`}
+            {budget.declared === false ? `Chưa khai báo ngân sách năm ${budget.fiscalYear}` : `Đến tháng ${Math.max(1, lastMonth)} đã giải ngân ${compact(budget.spent)}, ${budget.spent < (budget.total / 12) * Math.max(1, lastMonth) ? `chậm ${compact((budget.total / 12) * Math.max(1, lastMonth) - budget.spent)}` : `vượt ${compact(budget.spent - (budget.total / 12) * Math.max(1, lastMonth))}`} so với kế hoạch tuyến tính.`}
           </p>
         </Panel>
 

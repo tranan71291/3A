@@ -58,7 +58,7 @@ export function LegacyDemoPanel() {
   return (
     <Panel title="Dữ liệu mẫu từ bản cũ">
       <p className="text-sm text-[rgb(var(--muted))]">Doanh nghiệp còn dữ liệu mẫu (tài khoản, khách hàng, đơn, hội thoại có mã demo-) từ các bản trước. Xóa để bắt đầu với dữ liệu thật.</p>
-      <button className={cn(btnGhost, 'mt-3 text-[rgb(var(--danger-fg))]')} disabled={!canDo('settings.edit')} onClick={() => setConfirm({ title: 'Xóa dữ liệu mẫu', message: 'Xóa toàn bộ bản ghi mẫu (mã demo-)? Dữ liệu bạn tự nhập được giữ nguyên.', confirmLabel: 'Xóa dữ liệu mẫu', onConfirm: clear })}><Trash2 className="h-4 w-4" aria-hidden />Xóa dữ liệu mẫu</button>
+      <button className={cn(btnGhost, 'mt-3 text-[rgb(var(--danger-fg))]')} hidden={!canDo('settings.edit')} onClick={() => setConfirm({ title: 'Xóa dữ liệu mẫu', message: 'Xóa toàn bộ bản ghi mẫu (mã demo-)? Dữ liệu bạn tự nhập được giữ nguyên.', confirmLabel: 'Xóa dữ liệu mẫu', onConfirm: clear })}><Trash2 className="h-4 w-4" aria-hidden />Xóa dữ liệu mẫu</button>
       {confirm && <ConfirmDialog {...confirm} onClose={() => setConfirm(null)} />}
     </Panel>
   );

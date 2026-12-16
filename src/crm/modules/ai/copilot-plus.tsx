@@ -14,13 +14,13 @@ import { useApprovalQueue } from '../tasks/tasks';
 /** Bổ sung cho Copilot cục bộ: dự báo quỹ MDF, thưởng đại lý, bản tin điều hành, tra cứu chính sách */
 export function useCopilotExtra(): (q: string) => AiMsg | null {
   const app = useApp();
-  const { budget, programs, claims, kb, myCustomers: customers, go, now, company } = app;
+  const { budget, programs, claims, kb, myCustomers: customers, go, now } = app;
   const t = now ?? Date.now();
   const brief = useBriefData();
   return (q0: string) => {
     const q = fold(q0);
     const id = uid('ai');
-    if (/(quy|mdf)/.test(q) && /(du bao|dong tien|hoan|con lai|thang toi)/.test(q) && bizMode(company) !== 'MFG') {
+    if (/(quy|mdf)/.test(q) && /(du bao|dong tien|hoan|con lai|thang toi)/.test(q) && app.mdfOn) {
       const f = mdfForecast(budget, programs, claims, t);
       return {
         id, role: 'ai', text: `Dự báo dòng tiền quỹ ${budget.vendor} 6 tháng tới (giả định Hãng hoàn tiền sau ${MDF_REIMBURSE_LAG_DAYS} ngày kể từ khi nộp claim):`,
@@ -84,7 +84,7 @@ export function useBriefData(): Omit<Brief, 'id' | 'date' | 'at'> {
     const risks = slaRisks(leads, t);
     if (risks.length) { kpis.push({ label: 'Rủi ro SLA', value: String(risks.length), tone: 'red' }); sections.push({ title: 'Rủi ro trễ SLA', items: risks.slice(0, 5).map((r) => `${r.lead.code} ${r.lead.company}: ${r.reasons.join(', ')}`) }); }
     const f = mdfForecast(budget, programs, claims, t);
-    sections.push({ title: `Quỹ ${budget.vendor}`, items: [`Còn khả dụng ${compact(f.remaining)} (đã dùng ${Math.round(f.usedPct)}%), chờ Hãng hoàn ${compact(f.pendingNow)}`, ...(f.rows[0].inflow ? [`Dự kiến hoàn về tháng này ${compact(f.rows[0].inflow)}`] : []), ...f.late.map((c) => `Claim ${c.code} còn ${c.daysLeft} ngày hạn nộp`)] });
+    if (app.mdfOn) sections.push({ title: `Quỹ ${budget.vendor}`, items: [`Còn khả dụng ${compact(f.remaining)} (đã dùng ${Math.round(f.usedPct)}%), chờ Hãng hoàn ${compact(f.pendingNow)}`, ...(f.rows[0].inflow ? [`Dự kiến hoàn về tháng này ${compact(f.rows[0].inflow)}`] : []), ...f.late.map((c) => `Claim ${c.code} còn ${c.daysLeft} ngày hạn nộp`)] });
   }
   if (mode !== 'TRADING') {
     const live = jobs.filter((j) => !j.lostAt);

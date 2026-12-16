@@ -120,7 +120,7 @@ function StartBooks({ cfg }: { cfg: AcctConfig }) {
         <p className="text-[14px] font-medium">Bắt đầu ghi sổ</p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <Field label="Ghi sổ từ ngày"><input type="date" className={inputCls} value={since} max={todayISO()} onChange={(e) => setSince(e.target.value)} aria-label="Ghi sổ từ ngày" /></Field>
-          <button className={btnPrimary} disabled={!can} onClick={start}><BookOpen className="h-4 w-4" aria-hidden />Bắt đầu ghi sổ</button>
+          <button className={btnPrimary} hidden={!can} onClick={start}><BookOpen className="h-4 w-4" aria-hidden />Bắt đầu ghi sổ</button>
           {!can && <span className="text-[12.5px] text-[rgb(var(--muted))]">Cần quyền ghi sổ</span>}
         </div>
       </div>
@@ -242,10 +242,10 @@ function InvoiceDrawer({ r, onClose }: { r: InvoiceReq; onClose: () => void }) {
     <Drawer size="lg" title={`Yêu cầu xuất hóa đơn · ${r.saleCode}`} eyebrow={r.code} badge={<Chip tone={INV_ST[r.status].tone}>{INV_ST[r.status].label}</Chip>} onClose={onClose}
       actions={<button className={cn(btnGhost, btnSm)} onClick={() => { setOpenSale(r.saleId); go('sales'); }}><Eye className="h-3.5 w-3.5" aria-hidden />Mở đơn hàng</button>}
       footer={pending ? (
-        mode === 'reject' ? <div className="flex flex-wrap items-center gap-2"><input className={cn(inputCls, 'min-w-[240px] flex-1')} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Lý do trả lại (bắt buộc)" aria-label="Lý do trả lại" autoFocus /><button className={btnGhost} onClick={() => setMode('')}>Thôi</button><button className={cn(btnPrimary, 'bg-[rgb(var(--danger))]')} disabled={!can || blockedSelf} onClick={reject}>Trả lại</button></div>
+        mode === 'reject' ? <div className="flex flex-wrap items-center gap-2"><input className={cn(inputCls, 'min-w-[240px] flex-1')} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Lý do trả lại (bắt buộc)" aria-label="Lý do trả lại" autoFocus /><button className={btnGhost} onClick={() => setMode('')}>Thôi</button><button className={cn(btnPrimary, 'bg-[rgb(var(--danger))]')} hidden={!can} disabled={blockedSelf} onClick={reject}>Trả lại</button></div>
           : <div className="flex flex-wrap items-center justify-end gap-2">{blockedSelf ? <span className="mr-auto text-[12.5px] text-[rgb(var(--danger-fg))]" data-self-block>Yêu cầu của bạn: kế toán khác hoặc Giám đốc xử lý (không tự xuất)</span> : self ? <span className="mr-auto text-[12.5px] text-[rgb(var(--warn))]">Giám đốc tự xuất cho yêu cầu của mình: có ghi nhật ký</span> : !can ? <span className="mr-auto text-[12.5px] text-[rgb(var(--muted))]">Chỉ Kế toán xử lý</span> : null}
-            <button className={btnGhost} disabled={!can || blockedSelf} onClick={() => setMode('reject')}><X className="h-4 w-4" aria-hidden />Trả lại</button>
-            <button className={btnPrimary} disabled={!can || blockedSelf || !no.trim() || !date} onClick={issue}><CheckIcon className="h-4 w-4" aria-hidden />Xuất hóa đơn</button></div>
+            <button className={btnGhost} hidden={!can} disabled={blockedSelf} onClick={() => setMode('reject')}><X className="h-4 w-4" aria-hidden />Trả lại</button>
+            <button className={btnPrimary} hidden={!can} disabled={blockedSelf || !no.trim() || !date} onClick={issue}><CheckIcon className="h-4 w-4" aria-hidden />Xuất hóa đơn</button></div>
       ) : r.status === 'ISSUED' && can ? (
         mode === 'cancel' ? <div className="flex flex-wrap items-center gap-2"><input className={cn(inputCls, 'min-w-[240px] flex-1')} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Lý do hủy hóa đơn (bắt buộc)" aria-label="Lý do hủy hóa đơn" autoFocus /><button className={btnGhost} onClick={() => setMode('')}>Thôi</button><button className={btnPrimary} onClick={cancel}>Hủy hóa đơn</button></div>
           : <div className="flex justify-end"><button className={cn(btnGhost, 'text-[rgb(var(--danger-fg))]')} onClick={() => setMode('cancel')}>Hủy hóa đơn</button></div>
@@ -458,8 +458,8 @@ function TbTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
         <ExcelBtn disabled={!rows.length} onClick={() => downloadBlob(`CanDoiSoPhatSinh_${from}_${to}.xlsx`, xlsxBlob([{ name: 'Can doi so phat sinh', widths: [12, 40, 16, 16, 16, 16, 16, 16], rows: [['Số hiệu TK', 'Tên tài khoản', 'Đầu kỳ Nợ', 'Đầu kỳ Có', 'Phát sinh Nợ', 'Phát sinh Có', 'Cuối kỳ Nợ', 'Cuối kỳ Có'], ...rows.map((r) => [r.code, name(r.code), r.open > 0 ? r.open : '', r.open < 0 ? -r.open : '', r.dr || '', r.cr || '', r.close > 0 ? r.close : '', r.close < 0 ? -r.close : '']), ['', 'Tổng cộng', T.od, T.oc, T.dr, T.cr, T.cd, T.cc]] }]))} />
         <div className="ml-auto flex flex-wrap items-end gap-2" data-lock>
           <Field label={cfg.lockedUntil ? `Đang khóa đến ${fmtDate(cfg.lockedUntil)}` : 'Khóa kỳ đến ngày'}><input type="date" className={inputCls} value={lock} max={todayISO()} onChange={(e) => setLock(e.target.value)} aria-label="Khóa kỳ đến ngày" disabled={!can} /></Field>
-          <button className={btnGhost} disabled={!can || lock === cfg.lockedUntil} onClick={doLock}><Lock className="h-4 w-4" aria-hidden />Khóa kỳ</button>
-          <button className={btnGhost} disabled={!can || (!!cfg.lockedUntil && cfg.lockedUntil >= (cfg.journalSince ?? ''))} title={cfg.lockedUntil && cfg.lockedUntil >= (cfg.journalSince ?? '') ? 'Đã khóa kỳ: không sửa số dư đầu kỳ' : undefined} onClick={() => setEditOpen(true)}><Pencil className="h-4 w-4" aria-hidden />Số dư đầu kỳ</button>
+          <button className={btnGhost} hidden={!can} disabled={lock === cfg.lockedUntil} onClick={doLock}><Lock className="h-4 w-4" aria-hidden />Khóa kỳ</button>
+          <button className={btnGhost} hidden={!can} disabled={!!cfg.lockedUntil && cfg.lockedUntil >= (cfg.journalSince ?? '')} title={cfg.lockedUntil && cfg.lockedUntil >= (cfg.journalSince ?? '') ? 'Đã khóa kỳ: không sửa số dư đầu kỳ' : undefined} onClick={() => setEditOpen(true)}><Pencil className="h-4 w-4" aria-hidden />Số dư đầu kỳ</button>
         </div>
       </div>
       {rows.length ? (

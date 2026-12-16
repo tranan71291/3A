@@ -151,9 +151,9 @@ export function useApprovalQueue() {
     todo.push({
       key: `p-${p.id}`, kind: 'PROGRAM', refId: p.id, title, sub: `${progName(p.type)}, giữ chỗ quỹ ${compact(p.held)} (đề xuất ${compact(p.requested)}, Hãng tài trợ ${p.sharePct}%), ${fmtDate(p.start)}${stepSub(f)}`,
       requesterId: p.requestedBy, deptCode: p.dept, requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.PROGRAM, amount: p.held,
-      flagged: flagOf(f, p.held >= 50e6 ? 'Trên 50 triệu' : undefined), nextStep: f.idx < f.steps.length - 1 ? `Chuyển ${f.steps[f.idx + 1].name}` : 'Gửi 3M duyệt Pre-Approval',
+      flagged: flagOf(f, p.held >= 50e6 ? 'Trên 50 triệu' : undefined), nextStep: f.idx < f.steps.length - 1 ? `Chuyển ${f.steps[f.idx + 1].name}` : 'Gửi Hãng duyệt Pre-Approval',
       ...actsOf(f, 'PROGRAM', title,
-        () => { setPrograms((ps) => ps.map((x) => (x.id === p.id ? { ...x, status: 'PENDING_VENDOR', approvedBy: me.id } : x))); done('PROGRAM', p.id, title, p.requestedBy, 'APPROVED', undefined, p.held, `Đã duyệt nội bộ ${p.code}, chuyển gửi 3M`); },
+        () => { setPrograms((ps) => ps.map((x) => (x.id === p.id ? { ...x, status: 'PENDING_VENDOR', approvedBy: me.id } : x))); done('PROGRAM', p.id, title, p.requestedBy, 'APPROVED', undefined, p.held, `Đã duyệt nội bộ ${p.code}, chuyển gửi Hãng`); },
         (n) => { setBudget((b) => ({ ...b, committed: Math.max(0, b.committed - p.held) })); setPrograms((ps) => ps.map((x) => (x.id === p.id ? { ...x, held: 0, status: 'REJECTED' } : x))); done('PROGRAM', p.id, title, p.requestedBy, 'REJECTED', n, p.held, `Đã từ chối ${p.code}, nhả ${compact(p.held)} về quỹ`); }),
     });
   }
@@ -170,7 +170,7 @@ export function useApprovalQueue() {
       todo.push({
         key: `pop-${c.id}`, kind: 'CLAIM', refId: c.id, title, sub: `Thẩm định ${pendingProofs.length} chứng từ POP (${pendingProofs.map((x) => POP_LABEL[x.type] ?? x.type).join(', ')}), claim ${compact(c.claimed)}`,
         requesterId: prog?.requestedBy, deptCode: c.dept, requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.CLAIM, amount: c.claimed,
-        flagged: flagOf(f, c.daysLeft <= 5 ? `Còn ${c.daysLeft} ngày nộp 3M` : undefined), approveLabel: 'Đạt, nghiệm thu', nextStep: 'Hồ sơ sẵn sàng nộp 3M',
+        flagged: flagOf(f, c.daysLeft <= 5 ? `Còn ${c.daysLeft} ngày nộp Hãng` : undefined), approveLabel: 'Đạt, nghiệm thu', nextStep: 'Hồ sơ sẵn sàng nộp Hãng',
         approve: () => { setP('VERIFIED'); done('CLAIM', c.id, title, prog?.requestedBy, 'APPROVED', undefined, c.claimed, `Đã nghiệm thu POP ${c.code}`); },
         reject: (n) => { setP('REJECTED'); done('CLAIM', c.id, title, prog?.requestedBy, 'REJECTED', n, c.claimed, `Chứng từ ${c.code} không đạt, yêu cầu tải lại`); },
         view: () => openClaim(c.id),
@@ -182,7 +182,7 @@ export function useApprovalQueue() {
       todo.push({
         key: `vat-${c.id}`, kind: 'CLAIM', refId: c.id, title, sub: `Đối soát hóa đơn ${c.invoice.serial}-${c.invoice.number}, ${compact(c.invoice.amount)} so với claim ${compact(c.claimed)}`,
         requesterId: prog?.requestedBy, deptCode: c.dept, requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.CLAIM, amount: c.invoice.amount,
-        flagged: flagOf(f, c.invoice.amount !== c.claimed ? 'Lệch số tiền' : undefined), approveLabel: 'Hóa đơn khớp', nextStep: 'Chờ 3M duyệt thanh toán / cấn trừ',
+        flagged: flagOf(f, c.invoice.amount !== c.claimed ? 'Lệch số tiền' : undefined), approveLabel: 'Hóa đơn khớp', nextStep: 'Chờ Hãng duyệt thanh toán / cấn trừ',
         approve: () => { setClaims((all) => all.map((x) => (x.id === c.id ? { ...x, vatCheck: 'MATCHED' } : x))); done('CLAIM', c.id, title, prog?.requestedBy, 'APPROVED', 'Hóa đơn khớp', c.invoice?.amount, `${c.code}: hóa đơn khớp`); },
         reject: (n) => { setClaims((all) => all.map((x) => (x.id === c.id ? { ...x, vatCheck: 'MISMATCH', vatNote: n } : x))); done('CLAIM', c.id, title, prog?.requestedBy, 'REJECTED', n, c.invoice?.amount, `${c.code}: ghi nhận lệch hóa đơn`); },
         view: () => openClaim(c.id),
@@ -512,7 +512,7 @@ export function SlaBadge({ requestedAt, slaMin, now }: { requestedAt: number; sl
 }
 
 export function TasksModule() {
-  const { me, role, users, userName, departments, approvalLogs, now: nowRaw, canDo } = useApp();
+  const { me, role, users, userName, departments, approvalLogs, now: nowRaw } = useApp();
   const now = nowRaw ?? Date.now();
   const { todo, mine } = useApprovalQueue();
   const [tab, setTab] = useSticky<'todo' | 'mine' | 'history' | 'requests'>('TasksModule.tab', 'todo');
@@ -740,7 +740,6 @@ export function TasksModule() {
           <Field label="Lý do (gửi thông báo cho người đề nghị) *" hint="Tối thiểu 5 ký tự"><textarea className={cn(inputCls, 'min-h-24')} autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder={modal.mode === 'REJECT' ? 'VD: GM quá thấp, đề nghị giảm chiết khấu dòng đầu cáp xuống 3%' : 'VD: Bổ sung dự toán chi phí tiếp khách chi tiết'} /></Field>
         </Modal>
       )}
-      {!canDo('quote.approve') && !canDo('activity.approve') && tab === 'todo' && !todo.length && <p className="text-center text-xs text-[rgb(var(--muted))]">Vai trò của bạn chủ yếu gửi yêu cầu; theo dõi ở tab "Tôi đã yêu cầu".</p>}
     </div>
   );
 }

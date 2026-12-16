@@ -147,8 +147,8 @@ export function ReservationActions({ r, onDeliver, onRequest, onDecide }: { r: S
   if (r.status === 'HELD') {
     return (
       <div className="flex flex-wrap gap-1.5">
-        <button className={cn(btnPrimary, 'px-2.5 py-1 text-xs')} disabled={!canDo('stock.deliver') || r.qty <= 0} onClick={onDeliver}><Truck className="h-3.5 w-3.5" aria-hidden />Xuất giao</button>
-        <button className={cn(btnGhost, btnSm)} disabled={!canDo('stock.deliver')} onClick={onRequest}>Trả về tồn</button>
+        <button className={cn(btnPrimary, 'px-2.5 py-1 text-xs')} hidden={!canDo('stock.deliver')} disabled={r.qty <= 0} onClick={onDeliver}><Truck className="h-3.5 w-3.5" aria-hidden />Xuất giao</button>
+        <button className={cn(btnGhost, btnSm)} hidden={!canDo('stock.deliver')} onClick={onRequest}>Trả về tồn</button>
       </div>
     );
   }
@@ -173,7 +173,7 @@ export function ReservedGoodsPanel({ kind, refId }: { kind: PoAllocation['kind']
     <section>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold"><Warehouse className="h-4 w-4 text-[rgb(var(--accent))]" aria-hidden />Hàng giữ chỗ</h3>
-        <button className={cn(btnGhost, btnSm)} disabled={!canDo('stock.deliver')} onClick={() => setReserve(true)}><Plus className="h-3.5 w-3.5" aria-hidden />Giữ từ tồn</button>
+        <button className={cn(btnGhost, btnSm)} hidden={!canDo('stock.deliver')} onClick={() => setReserve(true)}><Plus className="h-3.5 w-3.5" aria-hidden />Giữ từ tồn</button>
       </div>
       {!mine.length && !incoming.length && <p className="text-sm text-[rgb(var(--muted))]">Chưa có hàng giữ chỗ.</p>}
       <ul className="space-y-2">

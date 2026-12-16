@@ -12,7 +12,9 @@ import { blockersOf, btnBase, btnGhost, btnPrimary, btnSm, C, claimYear, compact
 import { sha256 } from '../../lib/csv';
 import type { Budget, Check, Claim, ConfirmState, FundCode, InvoiceDraft, PopType, Program, ProgramStatus, Proof, Verification } from '../../lib/types';
 import { cn } from '../../lib/utils';
+import { FundSettings } from '../settings/my-account';
 import { VendorApprovalModal } from './pre-approval';
+import { SponsorSwitch, useSponsorScope } from './sponsor';
 import { MdfSettlementPanel } from './settlement';
 import { ClaimFinancePanel } from './surplus';
 import { BudgetStrip, ClaimTable } from '../messages/messenger';
@@ -27,15 +29,22 @@ type ClaimView = 'open' | 'blocked' | 'ready' | 'submitted';
 // =====================================================================
 
 export function ClaimsModule() {
-  const { role, canDo, openProgramForm } = useApp();
-  const [tab, setTab] = useSticky<'programs' | 'claims' | 'accounting'>('ClaimsModule.tab', role === 'ACCOUNTANT' ? 'accounting' : 'claims');
+  const { role, canDo, openProgramForm, sponsors } = useApp();
+  const [tab0, setTab] = useSticky<'programs' | 'claims' | 'accounting' | 'limits'>('ClaimsModule.tab', role === 'ACCOUNTANT' ? 'accounting' : 'claims');
+  // v72: Hạn mức quỹ theo năm chuyển từ Cài đặt về đây. Doanh nghiệp chưa khai hãng nào thì chỉ có tab Hạn mức quỹ (khai hãng đầu tiên)
+  const none = sponsors.length === 0;
+  const tab = none ? 'limits' : tab0;
   return (
     <div className="space-y-4">
+      <SponsorSwitch />
       <Tabs
         tabs={[
-          { id: 'claims', label: 'Claim & POP' },
-          { id: 'programs', label: 'Kế hoạch quỹ' },
-          { id: 'accounting', label: 'Đối soát' },
+          ...(none ? [] : [
+            { id: 'claims' as const, label: 'Claim & POP' },
+            { id: 'programs' as const, label: 'Kế hoạch quỹ' },
+            { id: 'accounting' as const, label: 'Đối soát' },
+          ]),
+          { id: 'limits' as const, label: 'Hạn mức quỹ' },
         ]}
         value={tab}
         onChange={setTab}
@@ -44,19 +53,21 @@ export function ClaimsModule() {
       {tab === 'programs' && <ProgramsTab />}
       {tab === 'claims' && <ClaimsTab />}
       {tab === 'accounting' && <AccountingTab />}
+      {tab === 'limits' && <FundSettings part="limits" />}
     </div>
   );
 }
 
 export function ProgramsTab() {
-  const { budget, setBudget, policy, programs, setPrograms, claims, setClaims, customers, canDo, notify, dept, userName, openProgramForm, openClaim, go, testFree, audit, cashEntries } = useApp();
+  const { budget, setBudget, policy, setPrograms, claims, setClaims, customers, canDo, notify, dept, userName, openProgramForm, openClaim, go, testFree, audit, cashEntries } = useApp();
   const hubOf = useHubItem();
   const [showAll, setShowAll] = useState(false);
   const [approving, setApproving] = useState<Program | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [fund, setFund] = useState<FundCode>('MDF');
-  // Chỉ chương trình của năm tài chính đang xem (theo bộ lọc thời gian trên header)
-  const yearPrograms = programs.filter((p) => progYear(p) === budget.fiscalYear);
+  // v72: chỉ chương trình của hãng đang xem; năm tài chính đang xem + chương trình năm trước chưa đóng (việc chưa xong luôn hiện)
+  const sc = useSponsorScope();
+  const yearPrograms = sc.programs.filter((p) => progYear(p) === budget.fiscalYear || (progYear(p) < budget.fiscalYear && !['REJECTED', 'CANCELLED', 'CLOSED'].includes(p.status)));
   const list = showAll ? yearPrograms : yearPrograms.filter((p) => !['REJECTED', 'CANCELLED', 'CLOSED'].includes(p.status));
 
   /** Người đang đăng nhập có đủ hạn mức duyệt nội bộ không */
@@ -79,7 +90,7 @@ export function ProgramsTab() {
     };
     setClaims((c) => [claim, ...c]);
     setPrograms((ps) => ps.map((x) => (x.id === p.id ? { ...x, status: 'CLAIMING', claimId: claim.id } : x)));
-    notify(`Đã tạo hồ sơ ${code} theo mã ${p.preApprovalId}. Tải chứng từ POP lên để nộp 3M.`, 'teal');
+    notify(`Đã tạo hồ sơ ${code} theo mã ${p.preApprovalId}`, 'teal');
     openClaim(claim.id);
   };
 
@@ -91,7 +102,7 @@ export function ProgramsTab() {
         {(['MDF', 'CS'] as FundCode[]).map((fd) => {
           const cats = PROGRAM_TYPES.filter((t) => PROGRAM_FUND[t] === fd);
           const cap = cats.reduce((a, t) => a + (PROGRAM_BUDGET[t] ?? 0), 0);
-          const used = cats.reduce((a, t) => a + usedByType(t, claims, programs, budget.fiscalYear), 0);
+          const used = cats.reduce((a, t) => a + usedByType(t, sc.claims, sc.programs, budget.fiscalYear), 0);
           return (
             <button key={fd} onClick={() => setFund(fd)} className={cn('rounded border px-3 py-2 text-left text-sm transition-colors', fund === fd ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.1)]' : 'border-[rgb(var(--line))] hover:bg-[rgb(var(--raised))]')}>
               <span className="block font-medium">{FUND_LABEL[fd]}</span>
@@ -103,7 +114,7 @@ export function ProgramsTab() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {PROGRAM_TYPES.filter((t) => PROGRAM_FUND[t] === fund).map((t) => {
           const cap = PROGRAM_BUDGET[t] ?? 0;
-          const used = usedByType(t, claims, programs, budget.fiscalYear);
+          const used = usedByType(t, sc.claims, sc.programs, budget.fiscalYear);
           return (
             <div key={t} className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--raised))] p-4">
               <p className="flex items-center gap-2 text-sm text-[rgb(var(--muted))]"><i className="h-2 w-2 rounded-full" style={{ background: PROGRAM_COLOR[t] }} />{progName(t)}</p>
@@ -119,9 +130,9 @@ export function ProgramsTab() {
         title="Đề xuất chương trình"
         action={<QuickChips label="Lọc chương trình" items={[{ id: 'OPEN', label: 'Đang mở' }, { id: 'ALL', label: 'Tất cả' }]} value={showAll ? 'ALL' : 'OPEN'} onChange={(v) => setShowAll(v === 'ALL')} counts={{ OPEN: yearPrograms.filter((p) => !['REJECTED', 'CANCELLED', 'CLOSED'].includes(p.status)).length, ALL: yearPrograms.length }} />}
       >
-        {/* v71: mỗi trường 1 cột; cột phụ (Quỹ, Phòng, 3M %, Kết thúc, Người đề xuất, Người duyệt) ẩn mặc định, bật ở nút chọn cột */}
+        {/* v71: mỗi trường 1 cột; cột phụ (Quỹ, Phòng, Hãng %, Kết thúc, Người đề xuất, Người duyệt) ẩn mặc định, bật ở nút chọn cột */}
         <Table id="mdf-programs" title="Đề xuất chương trình" select={false} minW={1080} optional={[4, 6, 8, 11, 12, 13]}
-          head={['Mã đề xuất', 'Chương trình', 'Pre-Approval', 'Hạng mục', 'Quỹ', 'Khách hàng', 'Phòng', <span key="c" className="block text-right">Chi phí</span>, <span key="s" className="block text-right">3M %</span>, <span key="h" className="block text-right">Giữ chỗ</span>, 'Bắt đầu', 'Kết thúc', 'Người đề xuất', 'Người duyệt', 'Trạng thái', <span key="a" className="block text-right">Thao tác</span>]}>
+          head={['Mã đề xuất', 'Chương trình', 'Pre-Approval', 'Hạng mục', 'Quỹ', 'Khách hàng', 'Phòng', <span key="c" className="block text-right">Chi phí</span>, <span key="s" className="block text-right">Hãng %</span>, <span key="h" className="block text-right">Giữ chỗ</span>, 'Bắt đầu', 'Kết thúc', 'Người đề xuất', 'Người duyệt', 'Trạng thái', <span key="a" className="block text-right">Thao tác</span>]}>
           {list.map((p) => {
             const cust = customers.find((c) => c.id === p.customerId);
             const ok = !!hubOf('PROGRAM', p.id);
@@ -146,8 +157,8 @@ export function ProgramsTab() {
                   {/* v71: 1 nút chính theo trạng thái + menu ⋯ cho thao tác phụ (bảng không tràn ngang ở 1440px) */}
                   <div className="flex flex-nowrap items-center justify-end gap-1.5">
                     {p.status === 'PENDING_INTERNAL' && <button className={cn(btnGhost, btnSm)} disabled={!ok} title={ok ? undefined : 'Không ở bước duyệt của bạn (không tự duyệt)'} onClick={() => hubOf('PROGRAM', p.id)?.approve?.()}>Duyệt</button>}
-                    {p.status === 'PENDING_VENDOR' && <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--success)/0.15)] text-[rgb(var(--success-fg))] hover:bg-[rgb(var(--success)/0.25)]')} disabled={!canDo('program.vendorDecision')} onClick={() => setApproving(p)}>3M duyệt</button>}
-                    {p.status === 'APPROVED' && <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--accent)/0.15)] text-[rgb(var(--accent-fg))] hover:bg-[rgb(var(--accent)/0.25)]')} disabled={!canDo('claim.uploadPop')} onClick={() => createClaim(p)}><FileCheck2 className="h-3.5 w-3.5" aria-hidden />Tạo claim</button>}
+                    {p.status === 'PENDING_VENDOR' && <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--success)/0.15)] text-[rgb(var(--success-fg))] hover:bg-[rgb(var(--success)/0.25)]')} hidden={!canDo('program.vendorDecision')} onClick={() => setApproving(p)}>Hãng duyệt</button>}
+                    {p.status === 'APPROVED' && <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--accent)/0.15)] text-[rgb(var(--accent-fg))] hover:bg-[rgb(var(--accent)/0.25)]')} hidden={!canDo('claim.uploadPop')} onClick={() => createClaim(p)}><FileCheck2 className="h-3.5 w-3.5" aria-hidden />Tạo claim</button>}
                     {(p.status === 'CLAIMING' || p.status === 'CLOSED') && p.claimId && <button className={cn(btnGhost, btnSm)} onClick={() => openClaim(p.claimId!)}>Mở claim</button>}
                     {(() => {
                       // v71 Chế độ thử nghiệm: Giám đốc xóa cả chương trình đã duyệt / đã claim (kèm hồ sơ claim, hoàn ngân sách); chặn khi còn phiếu quỹ gắn hồ sơ
@@ -158,7 +169,7 @@ export function ProgramsTab() {
                       const askDelete = () => setConfirm({
                           title: test ? 'Xóa (thử) chương trình' : 'Xóa đề xuất chương trình',
                           message: <>Xóa <b>{p.code}</b> {p.title}?{claim ? ` Kèm hồ sơ ${claim.code}.` : ''}{p.held > 0 ? ` Nhả giữ chỗ ${compact(p.held)}.` : ''}</>,
-                          blocked: test ? (cashLeft ? `Còn ${cashLeft} phiếu quỹ gắn hồ sơ ${claim?.code}: xóa phiếu quỹ trước` : undefined) : locked ? 'Đã được 3M duyệt hoặc đã làm claim: dùng Hủy' : undefined,
+                          blocked: test ? (cashLeft ? `Còn ${cashLeft} phiếu quỹ gắn hồ sơ ${claim?.code}: xóa phiếu quỹ trước` : undefined) : locked ? 'Đã được Hãng duyệt hoặc đã làm claim: dùng Hủy' : undefined,
                           onConfirm: () => {
                             const back = test && p.status === 'CLOSED' ? claim?.vendorApproved ?? 0 : 0;
                             if (p.held > 0 || back > 0) setBudget((b) => ({ ...b, committed: Math.max(0, b.committed - p.held), spent: Math.max(0, b.spent - back) }));
@@ -174,7 +185,7 @@ export function ProgramsTab() {
                             { label: 'Từ chối', icon: XCircle, disabled: !ok, onClick: () => { go('tasks'); notify('Nhập lý do từ chối ở Công việc › Chờ tôi duyệt', 'teal'); } },
                             { label: 'Sửa', icon: Pencil, disabled: !canDo('program.create'), onClick: () => openProgramForm(undefined, p.id) },
                           ] : []),
-                          ...(p.status === 'PENDING_VENDOR' ? [{ label: '3M từ chối', icon: XCircle, disabled: !canDo('program.vendorDecision'), onClick: () => release(p, 'REJECTED', `3M từ chối ${p.code}`) }] : []),
+                          ...(p.status === 'PENDING_VENDOR' ? [{ label: 'Hãng từ chối', icon: XCircle, disabled: !canDo('program.vendorDecision'), onClick: () => release(p, 'REJECTED', `Hãng từ chối ${p.code}`) }] : []),
                           ...(p.status === 'APPROVED' ? [{ label: 'Hủy', icon: XCircle, disabled: !canDo('program.create'), onClick: () => release(p, 'CANCELLED', `Đã hủy ${p.code}`) }] : []),
                           ...(test ? [{ label: 'Xóa (thử)', icon: Trash2, danger: true, onClick: askDelete }]
                             : !locked ? [{ label: 'Xóa', icon: Trash2, danger: true, disabled: !canDo('program.create'), onClick: askDelete }] : []),
@@ -196,8 +207,10 @@ export function ProgramsTab() {
 }
 
 export function ClaimsTab() {
-  const { claims: allClaims, programs, policy, customers, budget } = useApp();
-  const claims = allClaims.filter((c) => claimYear(c, programs) === budget.fiscalYear);
+  const { programs, policy, customers, budget } = useApp();
+  // v72: hồ sơ của hãng đang xem; hồ sơ năm trước chưa nộp vẫn hiện (việc chưa xong không phụ thuộc kỳ)
+  const sc = useSponsorScope();
+  const claims = sc.claims.filter((c) => { const y = claimYear(c, programs); return y === budget.fiscalYear || (y < budget.fiscalYear && !c.submitted); });
   const [filter, setFilter] = useState<string>('open');
   const [stM, setStM] = useState<ClaimView[]>([]);
   const inR = useInRange();
@@ -210,7 +223,7 @@ export function ClaimsTab() {
       const cust = customers.find((k) => k.id === c.customerId);
       const hit = !t || [c.code, c.programTitle, c.preApprovalId, cust?.name ?? '', cust?.taxCode ?? ''].some((v) => v.toLowerCase().includes(t));
       const st = stMatch(filter as ClaimView | 'ALL', stM, (f) => isView(c, f));
-      return hit && st && (dp === 'ALL' || c.dept === dp) && inR(claimDate(c));
+      return hit && st && (dp === 'ALL' || c.dept === dp) && (!c.submitted || inR(claimDate(c)));
     })
     .sort((a, b) => Number(a.submitted) - Number(b.submitted) || a.daysLeft - b.daysLeft);
   const blocked = claims.filter((c) => !c.submitted && blockersOf(c, policy.rules) > 0).length;
@@ -278,7 +291,7 @@ export function PhotoTile({ p, onVerify, onRemove, canVerify }: { p: Proof; onVe
 export function VerifyControl({ p, onVerify, short, canVerify }: { p: Proof; onVerify: (id: string, v: Verification) => void; short?: boolean; canVerify: boolean }) {
   if (p.verification === 'VERIFIED') return <CheckCircle2 className="h-4 w-4 shrink-0 text-[rgb(var(--success))]" aria-label="Đã xác minh" />;
   if (p.verification === 'REJECTED')
-    return <button disabled={!canVerify} className="text-[11px] text-[rgb(var(--muted))] hover:underline disabled:opacity-40" onClick={() => onVerify(p.id, 'PENDING')}>Khôi phục</button>;
+    return <button hidden={!canVerify} className="text-[11px] text-[rgb(var(--muted))] hover:underline disabled:opacity-40" onClick={() => onVerify(p.id, 'PENDING')}>Khôi phục</button>;
   if (!canVerify) return <span className="shrink-0 text-[11px] text-[rgb(var(--accent-fg))]">Chờ xác minh</span>;
   return (
     <span className="flex shrink-0 gap-1">
@@ -408,7 +421,7 @@ export function ClaimDrawer({ id, onClose }: { id: string; onClose: () => void }
       eyebrow={claim.code}
       badge={<Chip tone={st.tone}>{st.label}</Chip>}
       onClose={onClose}
-      actions={<button className={cn(btnGhost, btnSm, 'hover:text-[rgb(var(--danger-fg))]')} disabled={!canDo('claim.submit')} onClick={() => setConfirmDel(true)}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa hồ sơ</button>}
+      actions={<button className={cn(btnGhost, btnSm, 'hover:text-[rgb(var(--danger-fg))]')} hidden={!canDo('claim.submit')} onClick={() => setConfirmDel(true)}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa hồ sơ</button>}
       footer={
         <>
           {blockers.length > 0 && !claim.submitted && <p className="mb-3 text-xs text-[rgb(var(--danger-fg))]">Còn {blockers.length} điều kiện bắt buộc chưa đạt. Xử lý xong mới xuất được bộ hồ sơ.</p>}
@@ -563,8 +576,8 @@ export function ClaimDrawer({ id, onClose }: { id: string; onClose: () => void }
       {confirmDel && (
         <ConfirmDialog
           title="Xóa hồ sơ claim"
-          message={<>Xóa hồ sơ <b>{claim.code}</b> và toàn bộ chứng từ đã tải? Chương trình quay về trạng thái 3M đã duyệt để lập hồ sơ mới.</>}
-          blocked={claim.submitted ? 'Hồ sơ đã nộp 3M, không thể xóa. Theo dõi tiếp ở tab Đối soát.' : undefined}
+          message={<>Xóa hồ sơ <b>{claim.code}</b> và toàn bộ chứng từ đã tải? Chương trình quay về trạng thái Hãng đã duyệt.</>}
+          blocked={claim.submitted ? 'Hồ sơ đã nộp Hãng, không thể xóa' : undefined}
           onConfirm={() => {
             claim.proofs.forEach((p) => p.url && p.uploaded && URL.revokeObjectURL(p.url));
             setClaims((p) => p.filter((c) => c.id !== claim.id));
@@ -588,14 +601,16 @@ export function AccountingTab() {
   const [note, setNote] = useState('');
   const [step, setStep] = useState<'ALL' | 'VAT' | 'VENDOR' | 'CN' | 'OFFSET' | 'DONE'>('ALL');
   const canAcc = canDo('claim.accounting');
-  const yearClaims = claims.filter((c) => claimYear(c, programs) === budget.fiscalYear);
+  // v72: hồ sơ của hãng đang xem; hồ sơ năm trước chưa cấn trừ xong vẫn hiện
+  const sc = useSponsorScope();
+  const yearClaims = sc.claims.filter((c) => { const y = claimYear(c, programs); return y === budget.fiscalYear || (y < budget.fiscalYear && !c.offset); });
   const list = yearClaims.filter((c) => c.submitted).sort((a, b) => Number(!!a.offset) - Number(!!b.offset) || b.code.localeCompare(a.code));
   const update = (id: string, p: Partial<Claim>) => setClaims((all) => all.map((c) => (c.id === id ? { ...c, ...p } : c)));
 
   const open = (kind: 'approve' | 'cn' | 'mismatch', c: Claim) => {
     setModal({ kind, claim: c });
     setAmount(kind === 'cn' ? c.vendorApproved ?? c.claimed : c.claimed);
-    setCnNumber(nextCode(claims.map((x) => x.creditNote?.number ?? ''), `CN-3MVN-${todayISO().slice(0, 4)}-`, 4));
+    setCnNumber(nextCode(claims.map((x) => x.creditNote?.number ?? ''), `CN-${budget.vendorCode || 'HANG'}-${todayISO().slice(0, 4)}-`, 4));
     setNote('');
   };
 
@@ -660,12 +675,12 @@ export function AccountingTab() {
                     <span className="inline-flex items-center gap-1.5" title={c.vatNote}>
                       <Chip tone={c.vatCheck === 'MATCHED' ? 'teal' : 'red'}>{c.vatCheck === 'MATCHED' ? 'Khớp' : 'Lệch'}</Chip>
                       {/* v71 sửa lỗi: hồ sơ đã ghi "Lệch" trước đây kẹt vĩnh viễn (không nhận được Credit Note) → cho đối soát lại khi chưa có Credit Note */}
-                      {c.vatCheck === 'MISMATCH' && !c.creditNote && <button disabled={!canAcc} className={cn(btnGhost, btnSm)} onClick={() => { update(c.id, { vatCheck: undefined, vatNote: undefined }); notify(`${c.code}: mở lại đối soát VAT`, 'teal'); }}>Đối soát lại</button>}
+                      {c.vatCheck === 'MISMATCH' && !c.creditNote && <button hidden={!canAcc} className={cn(btnGhost, btnSm)} onClick={() => { update(c.id, { vatCheck: undefined, vatNote: undefined }); notify(`${c.code}: mở lại đối soát VAT`, 'teal'); }}>Đối soát lại</button>}
                     </span>
                   ) : (
                     <div className="flex gap-1">
-                      <button disabled={!canAcc} className={cn(btnBase, 'rounded-md bg-[rgb(var(--success)/0.15)] px-2 py-1 text-xs text-[rgb(var(--success-fg))]')} onClick={() => { update(c.id, { vatCheck: 'MATCHED' }); notify(`${c.code}: hóa đơn khớp`, 'teal'); }}>Khớp</button>
-                      <button disabled={!canAcc} className={cn(btnBase, 'rounded-md bg-[rgb(var(--danger)/0.15)] px-2 py-1 text-xs text-[rgb(var(--danger-fg))]')} onClick={() => open('mismatch', c)}>Lệch</button>
+                      <button hidden={!canAcc} className={cn(btnBase, 'rounded-md bg-[rgb(var(--success)/0.15)] px-2 py-1 text-xs text-[rgb(var(--success-fg))]')} onClick={() => { update(c.id, { vatCheck: 'MATCHED' }); notify(`${c.code}: hóa đơn khớp`, 'teal'); }}>Khớp</button>
+                      <button hidden={!canAcc} className={cn(btnBase, 'rounded-md bg-[rgb(var(--danger)/0.15)] px-2 py-1 text-xs text-[rgb(var(--danger-fg))]')} onClick={() => open('mismatch', c)}>Lệch</button>
                     </div>
                   )}
                 </td>
@@ -673,14 +688,14 @@ export function AccountingTab() {
                   {c.vendorApproved != null ? (
                     <span className="tabular-nums">{c.vendorApproved.toLocaleString('vi-VN')}</span>
                   ) : (
-                    <button disabled={!canAcc} className={cn(btnGhost, btnSm)} onClick={() => open('approve', c)}>Ghi nhận</button>
+                    <button hidden={!canAcc} className={cn(btnGhost, btnSm)} onClick={() => open('approve', c)}>Ghi nhận</button>
                   )}
                 </td>
                 <td className={cn(tdCls, 'whitespace-nowrap')}>
                   {c.creditNote ? (
                     <span className="font-mono text-xs">{c.creditNote.number}</span>
                   ) : (
-                    <button disabled={!canAcc || c.vendorApproved == null || c.vatCheck !== 'MATCHED'} title={c.vatCheck !== 'MATCHED' ? 'Cần đối soát VAT khớp trước' : c.vendorApproved == null ? 'Chờ Hãng duyệt' : undefined} className={cn(btnGhost, btnSm)} onClick={() => open('cn', c)}>Nhận Credit Note</button>
+                    <button hidden={!canAcc} disabled={c.vendorApproved == null || c.vatCheck !== 'MATCHED'} title={c.vatCheck !== 'MATCHED' ? 'Cần đối soát VAT khớp trước' : c.vendorApproved == null ? 'Chờ Hãng duyệt' : undefined} className={cn(btnGhost, btnSm)} onClick={() => open('cn', c)}>Nhận Credit Note</button>
                   )}
                 </td>
                 <td className={cn(tdCls, 'whitespace-nowrap tabular-nums text-[rgb(var(--fg2))]')}>{c.creditNote ? fmtDate(c.creditNote.date) : '—'}</td>
@@ -689,7 +704,7 @@ export function AccountingTab() {
                   {c.offset ? (
                     <Chip tone="teal">Đã cấn trừ</Chip>
                   ) : (
-                    <button disabled={!canAcc || !c.creditNote} className={cn(btnBase, btnSm, 'bg-[rgb(var(--accent)/0.15)] text-[rgb(var(--accent-fg))] hover:bg-[rgb(var(--accent)/0.25)]')} onClick={() => { update(c.id, { offset: true }); notify(`Đã cấn trừ ${compact(c.creditNote?.amount ?? 0)} vào công nợ phải trả Hãng`, 'teal'); }}>Cấn trừ</button>
+                    <button hidden={!canAcc} disabled={!c.creditNote} className={cn(btnBase, btnSm, 'bg-[rgb(var(--accent)/0.15)] text-[rgb(var(--accent-fg))] hover:bg-[rgb(var(--accent)/0.25)]')} onClick={() => { update(c.id, { offset: true }); notify(`Đã cấn trừ ${compact(c.creditNote?.amount ?? 0)} vào công nợ phải trả Hãng`, 'teal'); }}>Cấn trừ</button>
                   )}
                 </td>
               </tr>
@@ -707,7 +722,7 @@ export function AccountingTab() {
       {modal?.kind === 'cn' && (
         <Modal title={`Nhận Credit Note cho ${modal.claim.code}`} onClose={() => setModal(null)} footer={<><button className={btnGhost} onClick={() => setModal(null)}>Hủy</button><button className={btnPrimary} onClick={receiveCn}>Ghi nhận</button></>}>
           <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-            <Field label="Số Credit Note"><input className={cn(inputCls, 'font-mono')} value={cnNumber} onChange={(e) => setCnNumber(e.target.value)} placeholder="VD: CN-3MVN-0001" /></Field>
+            <Field label="Số Credit Note"><input className={cn(inputCls, 'font-mono')} value={cnNumber} onChange={(e) => setCnNumber(e.target.value)} /></Field>
             <Field label="Giá trị Credit Note"><MoneyInput value={amount} onChange={setAmount} /></Field>
           </div>
         </Modal>
