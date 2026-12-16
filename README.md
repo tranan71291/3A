@@ -1,5 +1,7 @@
-# 3A CRM v67 (Định mức vật tư BOM & Lệnh chuyển đổi / Tách–ghép — nhánh v67)
+# 3A CRM v68 (Tách Đề xuất mua hàng (PR) và Đơn đặt hàng (PO) — nhánh v68)
 
+> **v68 không có SQL mới**: giữ nguyên bảng `pos` và trigger `po_guard` của v66. Chỉ deploy code. Nếu chưa chạy `supabase-v66.sql` / `supabase-v67.sql` thì làm theo thứ tự bên dưới.
+>
 > **Thứ tự triển khai v67:** deploy code v67, rồi chạy `supabase-v67.sql` (Supabase › SQL Editor) — file này **cần `supabase-v66.sql` đã chạy trước** (dùng lại `has_perm`, `po_prefix`). Chạy SQL v67 trước hay sau deploy đều không chặn app cũ (bảng mới, app v66 không ghi `conversionOrders`).
 >
 > **⚠️ THỨ TỰ TRIỂN KHAI v66 (bắt buộc, nếu chưa làm):**
@@ -7,6 +9,29 @@
 > 2. **Sau đó** mới chạy `supabase-v66.sql` trong Supabase › SQL Editor.
 >
 > Chạy SQL trước khi app v66 lên mạng: app cũ tạo PO không có trạng thái sẽ bị máy chủ chặn ("po_invalid: đề xuất / PO mới phải có trạng thái") — không tạo được PO cho tới khi deploy xong v66. Muốn quay lại: xem đoạn HOÀN TÁC cuối file SQL.
+
+## Cập nhật v68 — Tách Đề xuất mua hàng (PR) và Đơn đặt hàng (PO) (16/12)
+
+Chỉ sửa giao diện và 1 luật gửi đề xuất; không đổi bảng `pos`, `po_guard`, trạng thái, lịch sử thay đổi, thẩm quyền Phòng Mua, luồng Ban Lãnh Đạo, định khoản. Mọi truy vấn chạy bằng JWT người dùng (RLS), không dùng service_role. Không đổi DATA_VERSION, route Next.js, biến môi trường.
+
+### Form "Đề xuất mua hàng" (chỉ phần người đề xuất)
+- Trường: Mục đích, Ngày cần hàng, Nhà cung cấp gợi ý (tùy chọn), Đơn bán liên quan, Dự án liên quan, Ghi chú yêu cầu kỹ thuật, danh sách mặt hàng (Mã SKU / tên + Số lượng).
+- Bỏ khối "Phòng Mua" (điều khoản thanh toán, tạm ứng %, ngày về dự kiến, so sánh báo giá) và cột "Đơn giá mua" — kể cả khi người tạo là Admin / BOD / Phòng Mua.
+- Nút: **"Lưu nháp"** và **"Gửi đề xuất"** (thay "Tạo và xử lý"). Gửi luôn vào `PENDING_PURCHASING` Chờ Phòng Mua, kể cả người có `po.manage`; muốn xử lý thì bấm "Nhận xử lý". Form chỉ mở cho đề xuất mới hoặc nháp; mở form thì thay chỗ bảng trượt (không popup chồng popup).
+- Đề xuất tự tạo từ đơn bán (phần thiếu) và từ lệnh chuyển đổi (v67) cũng không điền sẵn đơn giá mua; NCC theo danh mục SKU là gợi ý.
+
+### Bảng trượt chi tiết (`purchase-drawer.tsx`)
+- `DRAFT` / `PENDING_PURCHASING`: chỉ hiện thông tin người đề xuất (NCC gợi ý, SKU, số lượng). Phòng Mua thấy "Từ chối" và **"Nhận xử lý"**.
+- `PURCHASING_REVIEW` + quyền `po.manage`: khối **"Xử lý mua hàng (Phòng Mua)"** ngay trong bảng trượt: NCC (nhãn NCC chuẩn / đã từng đặt / NCC mới), ngày về dự kiến, điều khoản thanh toán, tạm ứng %, đơn giá mua từng dòng (thêm / bỏ dòng, "Điền theo giá vốn" nếu có quyền xem giá vốn), so sánh báo giá (≤ 3 tệp) + nhận xét, xem trước các thay đổi ghi lịch sử + lý do. "Lưu thông tin mua hàng" → rồi "Duyệt & Đặt hàng ngay" hoặc "Trình Ban Lãnh Đạo duyệt" (nút đặt hàng khóa khi còn thay đổi chưa lưu).
+- Người đề xuất không có quyền `po.manage` không thấy khối này.
+
+### Danh sách: 2 tab
+- **Đề xuất mua hàng (PR)**: Nháp, Chờ Phòng Mua, Phòng Mua đang xử lý, Chờ BOD duyệt, Từ chối, Đã hủy (chưa đặt). Lọc nhanh: Tất cả / Của tôi / Nháp / Chờ Phòng Mua / Chờ BOD duyệt / Từ chối – hủy. Nút chính **"+ Tạo đề xuất"**. Cột: Mã đề xuất, Người đề xuất, Ngày đề xuất, Ngày cần hàng (đỏ khi đã qua), Mục đích*, Đơn bán / dự án*, Mặt hàng, Nhà cung cấp, Phòng Mua phụ trách, Trạng thái, Thao tác (* cột thêm).
+- **Đơn đặt hàng (PO)**: Đã đặt hàng, Về một phần, Hoàn tất (và PO đã đặt rồi mới hủy, lọc "Đã hủy"). Giữ 4 thẻ số liệu, dải cảnh báo trễ, badge đỏ đếm đơn trễ, đơn quá ngày về lên đầu, nhập kho từng phần trong bảng trượt. Không có nút tạo ở tab này.
+- Phòng Mua đặt hàng chủ động (không qua Sales): tạo đề xuất nội bộ (Mục đích: Nhập tồn kho) → "Gửi đề xuất" → "Nhận xử lý" trong bảng trượt.
+
+### Tệp
+Sửa: `src/crm/lib/domain/purchase.ts` (SUBMIT luôn vào Chờ Phòng Mua; `applyEdit` xuất ra; `PR_TAB`, `PO_TAB`, `poStage`, lọc nhanh PR / PO), `purchase-form.tsx` (viết lại), `purchase-drawer.tsx` (khối Xử lý mua hàng), `purchase-orders.tsx` (2 tab), `App.tsx` (`poAction` nhận bản ghi vừa sửa; đề xuất tự tạo không điền đơn giá), `types.ts`. Mới: `scripts/cai-dat-v68.ps1` (cài được cho repo có main ở v63 hoặc v67).
 
 ## Cập nhật v67 — Định mức vật tư (BOM) & Lệnh chuyển đổi / Tách–ghép (16/12)
 
@@ -44,7 +69,7 @@ Không đổi định khoản (nhập kho PO vẫn không sinh bút toán như t
 
 → nhập kho từng phần `PARTIAL_RECEIVED` Về một phần → `COMPLETED` Hoàn tất (hoặc "Chốt thiếu hàng" có lý do). `REJECTED` / `CANCELLED` bắt buộc lý do.
 - "Phòng Mua hàng" = người có quyền `po.manage` (mặc định Giám đốc, Trưởng phòng, Kế toán; đổi trong Phân quyền). Quyền mới `po.request` (tạo đề xuất) mặc định mọi vai trò.
-- "Đề xuất mua hàng" trên đơn bán (phần thiếu hàng) nay tạo **đề xuất chờ Phòng Mua**, không đặt hàng ngay. Người có `po.manage` tạo thì vào thẳng bước xử lý.
+- "Đề xuất mua hàng" trên đơn bán (phần thiếu hàng) nay tạo **đề xuất chờ Phòng Mua**, không đặt hàng ngay. ~~Người có `po.manage` tạo thì vào thẳng bước xử lý.~~ (v68: mọi đề xuất gửi đi đều vào Chờ Phòng Mua, Phòng Mua bấm "Nhận xử lý".)
 - PO tạo trước v66 (không có trạng thái) giữ nguyên: tự suy Đã đặt / Về một phần / Hoàn tất / Đã hủy, sửa / hủy / mở lại như cũ.
 - Chỉ doanh nghiệp Thương mại (phân hệ "Đặt hàng & hàng về"); doanh nghiệp Sản xuất vẫn mua vật tư qua Kho vật tư.
 

@@ -1016,7 +1016,7 @@ export default function DashboardApp() {
     const d = todayISO();
     const ctx = poCtx();
     if (!ctx) return;
-    const seeCost = canAct('price.viewCost');
+    // v68: đề xuất chỉ có SKU + số lượng (NCC theo danh mục là gợi ý); đơn giá mua do Phòng Mua nhập khi "Nhận xử lý"
     const made: VendorPO[] = [];
     for (const [vendor, ls] of byVendor.entries()) {
       seq += 1;
@@ -1027,7 +1027,7 @@ export default function DashboardApp() {
         id: uid('po'), code: `PO-${prefix}-${d.slice(0, 4)}-${String(seq).padStart(4, '0')}`, vendor: vendorClean(vendor), orderDate: d, expectedDate: need || addDaysISO(d, lead), purpose: o.customerId || o.leadId ? 'MIXED' : 'STOCK',
         note: `Đề xuất từ đơn bán ${o.code} (${o.customer})`, shipments: [], createdBy: me.id,
         status: 'DRAFT', requestedBy: me.id, salesOrderId: o.id, ...(o.leadId ? { projectId: o.leadId } : {}), ...(need ? { neededBy: need } : {}),
-        lines: ls.map((x) => ({ sku: x.k.sku, qty: x.qty, unitPrice: seeCost ? x.k.costPrice || 0 : 0, allocations: o.leadId ? [{ kind: 'LEAD' as const, refId: o.leadId, qty: x.qty }] : o.customerId ? [{ kind: 'CUSTOMER' as const, refId: o.customerId, qty: x.qty }] : [] })),
+        lines: ls.map((x) => ({ sku: x.k.sku, qty: x.qty, unitPrice: 0, allocations: o.leadId ? [{ kind: 'LEAD' as const, refId: o.leadId, qty: x.qty }] : o.customerId ? [{ kind: 'CUSTOMER' as const, refId: o.customerId, qty: x.qty }] : [] })),
       };
       const r = applyPoAction(draft, { type: 'SUBMIT' }, ctx);
       if (!r.ok) return notify(r.error, 'red');
@@ -1489,7 +1489,7 @@ export default function DashboardApp() {
     const base: VendorPO = { ...draft, status: 'DRAFT', requestedBy: me.id, createdBy: me.id, shipments: [] };
     if (!submit) {
       setPos((all) => [base, ...all]);
-      notify(`Đã lưu nháp ${base.code}. Bấm "Gửi Phòng Mua" khi sẵn sàng`, 'teal');
+      notify(`Đã lưu nháp ${base.code}. Bấm "Gửi đề xuất" khi sẵn sàng`, 'teal');
       return base;
     }
     const r = applyPoAction(base, { type: 'SUBMIT' }, ctx);
@@ -1501,8 +1501,8 @@ export default function DashboardApp() {
     return r.po;
   };
 
-  const poAction: AppCtx['poAction'] = (id, act) => {
-    const po = pos.find((p) => p.id === id);
+  const poAction: AppCtx['poAction'] = (id, act, given) => {
+    const po = given?.id === id ? given : pos.find((p) => p.id === id);
     if (!po || !me) return false;
     const total = po.lines.reduce((a, l) => a + l.qty * l.unitPrice, 0);
     const bodApprovers = act.type === 'SUBMIT_BOD' ? wfFirstApprovers('PURCHASE', { requesterId: po.requestedBy ?? po.createdBy, amount: total, vals: { amount: total } }).map((u) => u.id) : undefined;
@@ -1662,7 +1662,6 @@ export default function DashboardApp() {
     if (!byVendor.size) { notify('Không có vật tư cần mua', 'orange'); return null; }
     let seq = Math.max(0, ...pos.map((p) => Number(p.code.match(/(\d+)$/)?.[1] ?? 0)));
     const d = todayISO();
-    const seeCost = canAct('price.viewCost');
     const need = so?.deliverAt?.slice(0, 10);
     const made: VendorPO[] = [];
     for (const [vendor, ls] of byVendor.entries()) {
@@ -1673,7 +1672,7 @@ export default function DashboardApp() {
         id: uid('po'), code: `PO-${prefix}-${d.slice(0, 4)}-${String(seq).padStart(4, '0')}`, vendor: vendorClean(vendor), orderDate: d, expectedDate: need || addDaysISO(d, lead), purpose: 'STOCK',
         note: `Vật tư cho lệnh chuyển đổi ${o.code} (${o.sourceSku} → ${o.targetSku})${so ? `, đơn bán ${so.code}` : ''}`, shipments: [], createdBy: me.id,
         status: 'DRAFT', requestedBy: me.id, conversionOrderId: o.id, ...(so ? { salesOrderId: so.id } : {}), ...(need ? { neededBy: need } : {}),
-        lines: ls.map((x) => ({ sku: x.k.sku, qty: x.qty, unitPrice: seeCost ? x.k.costPrice || 0 : 0, allocations: [] })),
+        lines: ls.map((x) => ({ sku: x.k.sku, qty: x.qty, unitPrice: 0, allocations: [] })),
       };
       const r = applyPoAction(draft, { type: 'SUBMIT' }, ctx);
       if (!r.ok) { notify(r.error, 'red'); return null; }

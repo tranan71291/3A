@@ -1522,7 +1522,8 @@ export type AppCtx = {
   setPurchaseCfg: Dispatch<SetStateAction<PurchaseCfg>>;
   /** v66: tạo đề xuất mua hàng (trả về PO đã tạo) và chuyển trạng thái đề xuất / PO (trả false nếu bị chặn, đã báo lỗi) */
   createPurchase: (po: VendorPO, submit: boolean) => VendorPO | null;
-  poAction: (id: string, act: PoAct) => boolean;
+  /** given: đề xuất vừa sửa trong cùng lượt bấm (state chưa kịp cập nhật), VD lưu nháp rồi gửi ngay */
+  poAction: (id: string, act: PoAct, given?: VendorPO) => boolean;
   /** v66: nhập kho nhanh từng phần (tạo 1 đợt hàng và nhập ngay) */
   receivePo: (poId: string, lines: { sku: string; qty: number }[], note?: string) => boolean;
   openPo: string | null;
