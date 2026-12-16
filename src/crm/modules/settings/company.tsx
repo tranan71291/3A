@@ -74,7 +74,7 @@ export function CompanySettings() {
                   <span className="flex flex-col items-center gap-2 text-xs text-[rgb(var(--muted))]"><ImagePlus className="h-6 w-6" aria-hidden />Tải logo, tối đa 1 MB</span>
                 )}
               </FilePicker>
-              {f.logo && <button className={cn(btnGhost, btnSm, 'mt-2')} disabled={!canEdit} onClick={() => set('logo', undefined)}><Trash2 className="h-3.5 w-3.5" aria-hidden />Gỡ logo</button>}
+              {f.logo && <button className={cn(btnGhost, btnSm, 'mt-2')} hidden={!canEdit} onClick={() => set('logo', undefined)}><Trash2 className="h-3.5 w-3.5" aria-hidden />Gỡ logo</button>}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {inp('appName', 'Tên hệ thống')}
@@ -123,7 +123,7 @@ export function CompanySettings() {
               className="flex h-20 w-52 items-center justify-center gap-2 rounded-lg border border-dashed border-[rgb(var(--line))] text-xs text-[rgb(var(--muted))]">
               <Upload className="h-4 w-4" aria-hidden />{f.stamp ? 'Đổi ảnh mộc / chữ ký' : 'Tải ảnh mộc / chữ ký'}
             </FilePicker>
-            {f.stamp && <button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => set('stamp', undefined)}>Gỡ ảnh</button>}
+            {f.stamp && <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => set('stamp', undefined)}>Gỡ ảnh</button>}
             <p className="min-w-[200px] flex-1 text-xs text-[rgb(var(--muted))]">Ảnh PNG nền trong. Chèn vào {'{{company_stamp}}'} trên bản in, không thay thế chữ ký số.</p>
           </div>
         </Panel>

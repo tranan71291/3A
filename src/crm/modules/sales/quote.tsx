@@ -1174,7 +1174,7 @@ export function TemplateManager() {
           <td className={cn(tdCls, 'tabular-nums')}>{fmtDate(x.updatedAt)}</td>
           <td className={cn(tdLast, 'whitespace-nowrap text-right')}>
             <button className={cn(btnGhost, 'mr-1 p-1.5')} onClick={() => setViewing(x)} aria-label={`Xem ${x.name}`}><Eye className="h-3.5 w-3.5" /></button>
-            <button className={cn(btnGhost, 'mr-1 p-1.5')} disabled={!canEdit} onClick={() => setEditing({ tpl: x })} aria-label={`Sửa ${x.name}`}><Pencil className="h-3.5 w-3.5" /></button>
+            <button className={cn(btnGhost, 'mr-1 p-1.5')} hidden={!canEdit} onClick={() => setEditing({ tpl: x })} aria-label={`Sửa ${x.name}`}><Pencil className="h-3.5 w-3.5" /></button>
             <RowMenu items={[
               { label: 'Nhân bản', icon: Copy, onClick: () => duplicate(x), disabled: !canEdit },
               ...(x.sourceFile ? [{ label: 'Tải file Word gốc', icon: Download, onClick: () => { const a = document.createElement('a'); a.href = x.sourceFile!.url; a.download = x.sourceFile!.name; a.click(); } }] : []),
@@ -1194,7 +1194,7 @@ export function TemplateManager() {
           <input className={cn(inputCls, 'border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 pl-9')} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm mẫu theo tên hoặc loại giao dịch…" aria-label="Tìm mẫu" />
         </div>
         <FilePicker accept=".docx" onFiles={importWord} disabled={!canEdit} className={cn(btnGhost, 'justify-center py-2')}><Upload className="h-4 w-4" aria-hidden />Tải lên file Word (.docx) mẫu</FilePicker>
-        <button className={cn(btnPrimary, 'justify-center py-2')} disabled={!canEdit} onClick={() => setEditing({})}><Plus className="h-4 w-4" aria-hidden />Thêm mẫu mới</button>
+        <button className={cn(btnPrimary, 'justify-center py-2')} hidden={!canEdit} onClick={() => setEditing({})}><Plus className="h-4 w-4" aria-hidden />Thêm mẫu mới</button>
       </div>
 
       <Collapse title="Biến mẫu được hỗ trợ" summary={`${TEMPLATE_VARS.length} biến, ${TEMPLATE_FLAGS.length} khối điều kiện`}>
@@ -1264,13 +1264,14 @@ export function SalesDocsPanel() {
   const in7 = iso(new Date(Date.now() + 7 * 864e5));
   const qMatch = (r: (typeof quoteRows)[number], k: string) => (k === 'ALL' ? true : k === 'DRAFT' ? !!r.latest.draft
     : k === 'EXPIRING' ? r.latest.status === 'SENT' && !!r.latest.validUntil && r.latest.validUntil >= todayISO() && r.latest.validUntil <= in7 : r.latest.status === k);
-  const qBase = quoteRows.filter((r) => inR(r.latest.date) && (!t || [r.latest.code, nameOfQuote(r.latest), r.lead?.code ?? ''].some((v) => v.toLowerCase().includes(t))));
+  // v72: báo giá còn chờ khách (Đã gửi) / hợp đồng chờ duyệt luôn hiện bất kể kỳ đang lọc
+  const qBase = quoteRows.filter((r) => (r.latest.status === 'SENT' || r.latest.draft || inR(r.latest.date)) && (!t || [r.latest.code, nameOfQuote(r.latest), r.lead?.code ?? ''].some((v) => v.toLowerCase().includes(t))));
   const qQuick = [{ id: 'ALL', label: 'Tất cả' }, { id: 'DRAFT', label: 'Nháp, khách lẻ' }, ...(Object.keys(QUOTE_STATUS) as QuoteStatus[]).map((s) => ({ id: s as string, label: QUOTE_STATUS[s].label })), { id: 'EXPIRING', label: 'Sắp hết hiệu lực' }];
   const qFiltered = qBase.filter((r) => qMatch(r, st)).sort((a, b) => b.latest.date.localeCompare(a.latest.date));
 
   // ---- Hợp đồng: phiên bản mới nhất mỗi hợp đồng ----
   const contracts = latestContracts(genDocs);
-  const cBase = contracts.filter((d) => inR(d.createdAt) && (!t || [d.contractCode, d.partyName, d.quoteCode].some((v) => v.toLowerCase().includes(t))));
+  const cBase = contracts.filter((d) => (d.status === 'PENDING_APPROVAL' || inR(d.createdAt)) && (!t || [d.contractCode, d.partyName, d.quoteCode].some((v) => v.toLowerCase().includes(t))));
   const cQuick = [{ id: 'ALL', label: 'Tất cả' }, ...(['PENDING_APPROVAL', 'ISSUED', 'APPROVED', 'REJECTED'] as GenDocStatus[]).map((s) => ({ id: s as string, label: GENDOC_STATUS[s].label }))];
   const cFiltered = cBase.filter((d) => st === 'ALL' || d.status === st)
     .sort((a, b) => Number(b.status === 'PENDING_APPROVAL') - Number(a.status === 'PENDING_APPROVAL') || b.createdAt.localeCompare(a.createdAt));
@@ -1295,8 +1296,8 @@ export function SalesDocsPanel() {
             <button key={k} role="radio" aria-checked={view === k} onClick={() => { setView(k); setSt('ALL'); setOpen(null); }} className={cn('rounded-md px-3.5 py-1.5 text-sm', view === k ? 'bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))] shadow-sm' : 'text-[rgb(var(--fg2))] hover:text-[rgb(var(--fg))]')}>{label}</button>
           ))}
         </div>
-        {view === 'QUOTE' && <button className={cn(btnPrimary, 'ml-auto')} disabled={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'QUOTE' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo báo giá</button>}
-        {view === 'CONTRACT' && <button className={cn(btnPrimary, 'ml-auto')} disabled={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'CONTRACT' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo hợp đồng</button>}
+        {view === 'QUOTE' && <button className={cn(btnPrimary, 'ml-auto')} hidden={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'QUOTE' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo báo giá</button>}
+        {view === 'CONTRACT' && <button className={cn(btnPrimary, 'ml-auto')} hidden={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'CONTRACT' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo hợp đồng</button>}
       </div>
 
       <QuickChips items={quick} value={st} onChange={setSt} counts={counts} red={view === 'QUOTE' ? 'EXPIRING' : 'REJECTED'} redLabel={view === 'QUOTE' ? 'báo giá sắp hết hiệu lực' : 'hợp đồng bị từ chối'} label={view === 'QUOTE' ? 'Lọc nhanh báo giá' : 'Lọc nhanh hợp đồng'} />
@@ -1419,7 +1420,7 @@ export function DocsModule() {
     <div className="space-y-4">
       {/* v59: nút chính "Tải lên" nằm cùng hàng tab (như Thêm lịch, Thêm lead…), không lẫn trong hàng lọc */}
       <Tabs tabs={[{ id: 'library', label: 'Kho tài liệu' }, { id: 'templates', label: 'Mẫu văn bản' }, { id: 'generated', label: pending ? `Báo giá & Hợp đồng (${pending})` : 'Báo giá & Hợp đồng' }]} value={tab} onChange={setTab}
-        aside={tab === 'library' ? <button className={cn(btnPrimary, btnSm)} disabled={!canDo('docs.manage')} onClick={() => setUpload(true)}><Upload className="h-3.5 w-3.5" aria-hidden />Tải lên</button> : undefined} />
+        aside={tab === 'library' ? <button className={cn(btnPrimary, btnSm)} hidden={!canDo('docs.manage')} onClick={() => setUpload(true)}><Upload className="h-3.5 w-3.5" aria-hidden />Tải lên</button> : undefined} />
       {tab === 'library' && <DocsPage upload={upload} setUpload={setUpload} />}
       {tab === 'templates' && <TemplateManager />}
       {tab === 'generated' && <SalesDocsPanel />}

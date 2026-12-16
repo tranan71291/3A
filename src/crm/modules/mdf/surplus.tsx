@@ -10,7 +10,7 @@ import type { Claim, CostLine, SurplusAllocation } from '../../lib/types';
 import { cn } from '../../lib/utils';
 
 // =====================================================================
-//  THẶNG DƯ QUỸ MDF — đối soát 2 tầng (mức 3M duyệt vs thực chi nhà cung cấp)
+//  THẶNG DƯ QUỸ MDF — đối soát 2 tầng (mức Hãng duyệt vs thực chi nhà cung cấp)
 //  Chỉ vai trò có quyền 'mdf.margin' (mặc định BOD, Kế toán) xem được số thực chi.
 // =====================================================================
 
@@ -39,7 +39,7 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
       <section className="rounded-md border border-[rgb(var(--line))] p-4">
         <h3 className="mb-2 text-sm font-semibold">Ngân sách chương trình</h3>
         <div className="grid grid-cols-2 gap-3 text-sm">
-          <div><p className="text-xs text-[rgb(var(--muted))]">3M duyệt</p><p className="mt-0.5 font-semibold tabular-nums">{vnd(f.vendorApprovedBudget)}</p></div>
+          <div><p className="text-xs text-[rgb(var(--muted))]">Hãng duyệt</p><p className="mt-0.5 font-semibold tabular-nums">{vnd(f.vendorApprovedBudget)}</p></div>
           <div><p className="text-xs text-[rgb(var(--muted))]">Số claim</p><p className="mt-0.5 font-semibold tabular-nums">{vnd(claim.claimed)}</p></div>
         </div>
       </section>
@@ -65,7 +65,7 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
       </div>
 
       <div className="mb-3 grid grid-cols-3 gap-2 text-sm">
-        <div className="rounded bg-[rgb(var(--raised))] p-2.5"><p className="text-[11px] text-[rgb(var(--muted))]">3M duyệt (nộp claim)</p><p className="font-semibold tabular-nums">{compact(f.vendorApprovedBudget)}</p></div>
+        <div className="rounded bg-[rgb(var(--raised))] p-2.5"><p className="text-[11px] text-[rgb(var(--muted))]">Hãng duyệt (nộp claim)</p><p className="font-semibold tabular-nums">{compact(f.vendorApprovedBudget)}</p></div>
         <div className="rounded bg-[rgb(var(--raised))] p-2.5"><p className="text-[11px] text-[rgb(var(--muted))]">Thực chi triển khai</p><p className="font-semibold tabular-nums">{f.hasActual ? compact(f.actualExecutionCost) : '—'}</p></div>
         <div className="rounded bg-[rgb(var(--raised))] p-2.5">
           <p className="text-[11px] text-[rgb(var(--muted))]">{f.settlement === 'LUMP_SUM' ? 'Thặng dư quỹ' : 'Hoàn lại quỹ'}</p>
@@ -79,7 +79,7 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
             <tr className="border-b border-[rgb(var(--line))] text-left">
               <th className="py-2 pl-4 pr-2 font-medium">Hạng mục chi</th>
               <th className="px-2 py-2 font-medium">Nhà cung cấp</th>
-              <th className="px-2 py-2 text-right font-medium">Mức 3M duyệt</th>
+              <th className="px-2 py-2 text-right font-medium">Mức Hãng duyệt</th>
               <th className="px-2 py-2 text-right font-medium">Thực chi NCC</th>
               <th className="px-2 py-2 text-right font-medium">Chênh lệch</th>
               <th className="py-2 pl-2 pr-4" />
@@ -94,15 +94,15 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
                 <td className="px-2 py-2 text-right tabular-nums">{compact(l.actual)}</td>
                 <td className={cn('px-2 py-2 text-right tabular-nums', l.approved - l.actual >= 0 ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--danger-fg))]')}>{l.approved - l.actual >= 0 ? '+' : ''}{compact(l.approved - l.actual)}</td>
                 <td className="whitespace-nowrap py-2 pl-2 pr-4 text-right">
-                  <button className="mr-2 text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))] disabled:opacity-40" disabled={!canEdit} onClick={() => { setDraft(l); setEditingId(l.id); }} aria-label={`Sửa ${l.item}`}><Pencil className="h-3.5 w-3.5" /></button>
-                  <button className="text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))] disabled:opacity-40" disabled={!canEdit} onClick={() => update({ costLines: lines.filter((x) => x.id !== l.id) })} aria-label={`Xóa ${l.item}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button className="mr-2 text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))] disabled:opacity-40" hidden={!canEdit} onClick={() => { setDraft(l); setEditingId(l.id); }} aria-label={`Sửa ${l.item}`}><Pencil className="h-3.5 w-3.5" /></button>
+                  <button className="text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))] disabled:opacity-40" hidden={!canEdit} onClick={() => update({ costLines: lines.filter((x) => x.id !== l.id) })} aria-label={`Xóa ${l.item}`}><Trash2 className="h-3.5 w-3.5" /></button>
                 </td>
               </tr>
             ))}
             {lines.length > 0 && (
               <tr className="font-semibold">
                 <td className="py-2 pl-4 pr-2" colSpan={2}>Tổng cộng</td>
-                <td className={cn('px-2 py-2 text-right tabular-nums', sumApproved !== f.vendorApprovedBudget && 'text-[rgb(var(--accent-fg))]')} title={sumApproved !== f.vendorApprovedBudget ? `Khác mức 3M duyệt ${vnd(f.vendorApprovedBudget)}` : undefined}>{compact(sumApproved)}</td>
+                <td className={cn('px-2 py-2 text-right tabular-nums', sumApproved !== f.vendorApprovedBudget && 'text-[rgb(var(--accent-fg))]')} title={sumApproved !== f.vendorApprovedBudget ? `Khác mức Hãng duyệt ${vnd(f.vendorApprovedBudget)}` : undefined}>{compact(sumApproved)}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{compact(f.actualExecutionCost)}</td>
                 <td className="px-2 py-2 text-right tabular-nums text-[rgb(var(--success-fg))]">{compact(sumApproved - f.actualExecutionCost)}</td>
                 <td />
@@ -120,7 +120,7 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
         <div className="mt-3 grid grid-cols-2 gap-2 rounded bg-[rgb(var(--raised))] p-3 sm:grid-cols-6">
           <input className={cn(inputCls, 'col-span-2 py-1.5 text-xs')} placeholder="Hạng mục chi" value={draft.item} onChange={(e) => setDraft({ ...draft, item: e.target.value })} />
           <input className={cn(inputCls, 'py-1.5 text-xs')} placeholder="Nhà cung cấp" value={draft.supplier} onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} />
-          <input className={cn(inputCls, 'py-1.5 text-xs tabular-nums')} inputMode="numeric" placeholder="Mức 3M duyệt" value={draft.approved ? new Intl.NumberFormat('vi-VN').format(draft.approved) : ''} onChange={(e) => setDraft({ ...draft, approved: digits(e.target.value) })} />
+          <input className={cn(inputCls, 'py-1.5 text-xs tabular-nums')} inputMode="numeric" placeholder="Mức Hãng duyệt" value={draft.approved ? new Intl.NumberFormat('vi-VN').format(draft.approved) : ''} onChange={(e) => setDraft({ ...draft, approved: digits(e.target.value) })} />
           <input className={cn(inputCls, 'py-1.5 text-xs tabular-nums')} inputMode="numeric" placeholder="Thực chi" value={draft.actual ? new Intl.NumberFormat('vi-VN').format(draft.actual) : ''} onChange={(e) => setDraft({ ...draft, actual: digits(e.target.value) })} />
           <div className="flex gap-1">
             <input className={cn(inputCls, 'min-w-0 py-1.5 text-xs')} placeholder="Số HĐ" value={draft.invoiceNo ?? ''} onChange={(e) => setDraft({ ...draft, invoiceNo: e.target.value })} />
@@ -144,9 +144,9 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
       )}
       {f.settlement === 'ACTUAL_COST' && (
         <div className="mt-3 space-y-2 text-xs text-[rgb(var(--muted))]">
-          <p>Hạng mục hoàn ứng theo chi phí thực tế: số claim tối đa bằng chi phí có hóa đơn, phần 3M duyệt chưa chi trả về quỹ, không ghi nhận lợi nhuận. Đổi hình thức quyết toán ở Cài đặt &gt; Quỹ Hãng 3M nếu hợp đồng với 3M là khoán.</p>
+          <p>Hạng mục hoàn ứng theo chi phí thực tế: số claim tối đa bằng chi phí có hóa đơn, phần Hãng duyệt chưa chi trả về quỹ, không ghi nhận lợi nhuận.</p>
           {f.hasActual && claim.claimed > f.actualExecutionCost && !claim.submitted && (
-            <button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => { update({ claimed: f.actualExecutionCost }); notify(`Đã điều chỉnh số claim ${claim.code} bằng thực chi ${compact(f.actualExecutionCost)}`, 'teal'); }}>Điều chỉnh số claim bằng thực chi</button>
+            <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => { update({ claimed: f.actualExecutionCost }); notify(`Đã điều chỉnh số claim ${claim.code} bằng thực chi ${compact(f.actualExecutionCost)}`, 'teal'); }}>Điều chỉnh số claim bằng thực chi</button>
           )}
         </div>
       )}
@@ -154,12 +154,12 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
   );
 }
 
-/** KPI "Lợi nhuận ròng từ Quỹ MDF" và biểu đồ cơ cấu: 3M cấp -> thực chi -> thặng dư giữ lại */
+/** KPI "Lợi nhuận ròng từ Quỹ MDF" và biểu đồ cơ cấu: Hãng cấp -> thực chi -> thặng dư giữ lại */
 export function MdfMarginPanel() {
   const { claims } = useApp();
   const m = marginSummary(claims);
   const data = [
-    { name: 'Tổng 3M duyệt', value: m.approved, color: C.blue },
+    { name: 'Tổng Hãng duyệt', value: m.approved, color: C.blue },
     { name: 'Thực chi sự kiện', value: m.actual, color: C.orange },
     { name: 'Thặng dư giữ lại', value: m.margin, color: C.teal },
     { name: 'Hoàn lại quỹ', value: m.returned, color: C.muted },
@@ -168,7 +168,7 @@ export function MdfMarginPanel() {
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
       <div className="space-y-3">
-        <StatCard label="Lợi nhuận quỹ" value={compact(m.margin)} icon={PiggyBank} color={C.teal} sub={`Biên thặng dư ${m.pct.toFixed(1).replace('.', ',')}% trên mức 3M duyệt, từ đầu năm`} />
+        <StatCard label="Lợi nhuận quỹ" value={compact(m.margin)} icon={PiggyBank} color={C.teal} sub={`Biên thặng dư ${m.pct.toFixed(1).replace('.', ',')}% trên mức Hãng duyệt, từ đầu năm`} />
         <div className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--surface))] p-4 text-sm">
           <p className="mb-2 text-xs font-medium text-[rgb(var(--muted))]">Phân bổ thặng dư</p>
           {[
@@ -183,7 +183,7 @@ export function MdfMarginPanel() {
           ))}
         </div>
       </div>
-      <Panel title="Cơ cấu quỹ: 3M duyệt, thực chi, thặng dư" className="xl:col-span-2">
+      <Panel title="Cơ cấu quỹ: Hãng duyệt, thực chi, thặng dư" className="xl:col-span-2">
         <div className="h-60">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>

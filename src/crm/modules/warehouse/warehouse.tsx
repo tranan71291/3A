@@ -232,7 +232,8 @@ export function VoucherList({ type }: { type: VoucherType }) {
   const meta = VOUCHER_META[type];
   const whName = (id?: string) => warehouses.find((w) => w.id === id)?.name ?? '—';
   const t = fold(q.trim());
-  const pool = stockVouchers.filter((v) => v.type === type && inR(v.date)).filter((v) => (wh === 'ALL' || v.whId === wh || v.toWhId === wh) && (!t || fold(`${v.code} ${v.partner ?? ''} ${v.ref ?? ''} ${v.note ?? ''} ${v.lines.map((l) => l.sku).join(' ')}`).includes(t)));
+  // v72: phiếu chưa xong (chờ duyệt) luôn hiện bất kể kỳ đang lọc
+  const pool = stockVouchers.filter((v) => v.type === type && (v.status === 'PENDING' || inR(v.date))).filter((v) => (wh === 'ALL' || v.whId === wh || v.toWhId === wh) && (!t || fold(`${v.code} ${v.partner ?? ''} ${v.ref ?? ''} ${v.note ?? ''} ${v.lines.map((l) => l.sku).join(' ')}`).includes(t)));
   const list = pool.filter((v) => st === 'ALL' || v.status === st).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const srt = useSort(`Voucher40.${type}`, list, { 0: (v) => v.code, 2: (v) => v.date });
   const paged = usePaged(srt.rows, 15);
@@ -253,7 +254,7 @@ export function VoucherList({ type }: { type: VoucherType }) {
             options={(Object.keys(V_STATUS) as VoucherStatus[]).map((k) => ({ value: k, label: k === 'DONE' ? meta.done : V_STATUS[k].label, count: pool.filter((v) => v.status === k).length }))} />
         </div>
         {wh !== 'ALL' && <FilterChips items={[{ key: 'wh', label: `Kho: ${warehouses.find((w) => w.id === wh)?.code ?? wh}`, onClear: () => { setWh('ALL'); paged.setPage(1); } }]} />}
-        <button className={cn(btnGhost, btnSm, 'sm:ml-auto lg:hidden')} disabled={!canDo('stock.voucher') && !canDo('stock.approve')} onClick={() => setOpen('new')}><Plus className="h-3.5 w-3.5" aria-hidden />Lập {meta.label.toLowerCase()}</button>
+        <button className={cn(btnGhost, btnSm, 'sm:ml-auto lg:hidden')} hidden={!canDo('stock.voucher') && !canDo('stock.approve')} onClick={() => setOpen('new')}><Plus className="h-3.5 w-3.5" aria-hidden />Lập {meta.label.toLowerCase()}</button>
       </div>
       {pend > 0 && <p className="flex items-center gap-2 text-sm text-[rgb(var(--fg2))]"><AlertTriangle className="h-4 w-4 text-[rgb(var(--muted))]" aria-hidden />{pend} phiếu đang chờ bạn duyệt.<button className="font-medium text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => setSt('PENDING')}>Xem</button></p>}
       <Panel>

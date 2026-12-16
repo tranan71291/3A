@@ -64,7 +64,7 @@ export function ConversionList() {
       <QuickChips items={CONV_QUICK} value={quick} onChange={(v) => { setSt(v); paged.setPage(1); }} counts={counts} label="Lọc nhanh lệnh chuyển đổi" />
 
       <FilterBar q={q} onQ={(v) => { setQ(v); paged.setPage(1); }} placeholder="Tìm mã lệnh, mã / tên sản phẩm, đơn bán…"
-        actions={<button className={cn(btnPrimary, btnSm, 'max-md:hidden')} disabled={!canCreate} onClick={() => startConversion()} title={canCreate ? undefined : 'Cần quyền lệnh chuyển đổi'}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo lệnh chuyển đổi</button>} />
+        actions={<button className={cn(btnPrimary, btnSm, 'max-md:hidden')} hidden={!canCreate} onClick={() => startConversion()} title={canCreate ? undefined : 'Cần quyền lệnh chuyển đổi'}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo lệnh chuyển đổi</button>} />
 
       <Panel>
         <div className="space-y-2 md:hidden">
@@ -99,7 +99,7 @@ export function ConversionList() {
         {!list.length && <EmptyState text={conversionOrders.length ? 'Không có lệnh khớp bộ lọc' : 'Chưa có lệnh chuyển đổi'} art={conversionOrders.length ? 'search' : 'box'} action={conversionOrders.length || !canCreate ? undefined : 'Tạo lệnh'} onAction={() => startConversion()} />}
         <Pagination paged={paged} unit="lệnh" />
       </Panel>
-      <Fab label="Tạo lệnh chuyển đổi" onClick={() => startConversion()} disabled={!canCreate} />
+      <Fab label="Tạo lệnh chuyển đổi" onClick={() => startConversion()} hidden={!canCreate} />
     </div>
   );
 }
@@ -322,7 +322,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
           {row('Số lượng', <span className="tabular-nums">{fmtN(o.qty)} {skuOf(o.targetSku)?.unit ?? ''}</span>)}
           {row('Kho thực hiện', warehouses.find((w) => w.id === o.whId)?.name ?? 'Kho tổng')}
           {row('Nhân công (cả lệnh)', <span className="tabular-nums">{vnd(o.laborCost)}</span>)}
-          {row('Đơn bán', so ? <button className="text-[rgb(var(--secondary-fg))] hover:underline disabled:no-underline" disabled={!canSee('sales')} onClick={() => openSale(so)}>{so.code}: {so.customer}</button> : '—')}
+          {row('Đơn bán', so ? <button className="text-[rgb(var(--secondary-fg))] hover:underline disabled:no-underline" hidden={!canSee('sales')} onClick={() => openSale(so)}>{so.code}: {so.customer}</button> : '—')}
           {row('Ngày tạo', fmtDT(new Date(o.createdAt).toISOString()))}
           {row('Xác nhận', o.confirmedAt ? `${fmtDT(new Date(o.confirmedAt).toISOString())}${o.confirmedBy ? `, ${userName(o.confirmedBy)}` : ''}` : '—')}
           {row('Bắt đầu', o.startedAt ? `${fmtDT(new Date(o.startedAt).toISOString())}${o.startedBy ? `, ${userName(o.startedBy)}` : ''}` : '—')}

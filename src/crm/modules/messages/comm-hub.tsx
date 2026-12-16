@@ -124,7 +124,7 @@ export function useCopilot(): (q: string) => AiMsg {
   });
 
   const mdf = (): AiMsg => {
-    if (mfg) return { id: id(), role: 'ai', text: 'Doanh nghiệp này không dùng quỹ MDF của Hãng. Bạn có thể hỏi về dòng tiền, công nợ hoặc rủi ro trễ hẹn.', chips: ['Dự báo dòng tiền 3 tháng tới'] };
+    if (!app.mdfOn) return { id: id(), role: 'ai', text: 'Tài khoản này không dùng quỹ tài trợ của Hãng. Bạn có thể hỏi về dòng tiền, công nợ hoặc rủi ro trễ hẹn.', chips: ['Dự báo dòng tiền 3 tháng tới'] };
     const fy = String(budget.fiscalYear);
     const remaining = Math.max(0, budget.total - budget.spent - budget.committed);
     const used = (code: string) => programs.filter((p) => p.type === code && p.start?.startsWith(fy) && !['REJECTED', 'CANCELLED'].includes(String(p.status))).reduce((a, p) => a + (p.held || p.requested), 0);
@@ -146,7 +146,7 @@ export function useCopilot(): (q: string) => AiMsg {
     const pace = alerts.find((a) => a.id === 'mdf-fast' || a.id === 'mdf-slow');
     return {
       id: id(), role: 'ai',
-      text: `Quỹ 3M còn khả dụng ${compact(remaining)} / ${compact(budget.total)}.${pace ? ` ${pace.title}: ${pace.detail}` : ''} Gợi ý kích cầu cho khách tăng trưởng tốt chưa nhận quỹ và các hạng mục còn dư:`,
+      text: `Quỹ ${budget.vendor} còn khả dụng ${compact(remaining)} / ${compact(budget.total)}.${pace ? ` ${pace.title}: ${pace.detail}` : ''} Gợi ý kích cầu cho khách tăng trưởng tốt chưa nhận quỹ và các hạng mục còn dư:`,
       kpis: [{ label: 'Đã tiêu', value: compact(budget.spent) }, { label: 'Đang giữ chỗ', value: compact(budget.committed) }, { label: 'Khả dụng', value: compact(remaining), tone: 'teal' }],
       items, chips: ['Khách nào sắp vượt hạn mức công nợ?', 'Dự báo doanh thu 3 tháng'],
       note: 'Mức đề xuất ≈ 3% doanh số năm của khách, tối đa 10% quỹ còn lại; hạng mục chọn theo nhóm khách (đại lý → biển hiệu / quà dealer, nhà thầu → hội thảo kỹ thuật, chủ đầu tư → mẫu thử).',
@@ -171,7 +171,7 @@ export function useCopilot(): (q: string) => AiMsg {
       ...(todo.length ? [{ title: `${todo.length} yêu cầu chờ duyệt`, detail: todo.slice(0, 3).map((x) => x.title).join(' · '), tone: 'orange' as const, action: { label: 'Mở Công việc', run: () => go('tasks') } }] : []),
       ...alerts.slice(0, 5).map((a) => ({ title: a.title, detail: a.detail, tone: toneOf(a.tone), action: a.go ? { label: a.goLabel ?? 'Xem', run: () => go(a.go!) } : undefined })),
     ],
-    chips: ['Dự án nào có rủi ro trễ SLA?', 'Gợi ý chương trình kích cầu quỹ MDF'],
+    chips: ['Dự án nào có rủi ro trễ SLA?', ...(app.mdfOn ? ['Gợi ý chương trình kích cầu quỹ MDF'] : [])],
   });
 
   return (raw: string): AiMsg => {
@@ -362,7 +362,7 @@ export function AiCopilotTab({ ask, onAsked }: { ask: string | null; onAsked: ()
     if (/cam on|thank/.test(q)) return { id, role: 'ai', text: 'Không có gì ạ. Cần gì anh/chị cứ hỏi nhé.' };
     if (/bye|tam biet|hen gap/.test(q)) return { id, role: 'ai', text: 'Chào anh/chị, hẹn gặp lại.' };
     if (/ban (la ai|ten gi|lam duoc|giup duoc|co the)/.test(q)) return { id, role: 'ai', text: 'Mình là trợ lý số liệu của CRM: xem nhanh rủi ro SLA, quỹ MDF, dòng tiền, công nợ, tóm tắt việc hôm nay và tra cứu khách hàng.', chips: AI_STARTERS.slice(0, 4) };
-    return { id, role: 'ai', text: `Chào ${app.me?.name ?? 'anh/chị'}! Mình có thể giúp gì?`, chips: AI_STARTERS.slice(0, 3) };
+    return { id, role: 'ai', text: `Chào ${app.me?.name ?? 'anh/chị'}! Mình có thể giúp gì?`, chips: AI_STARTERS.filter((x) => app.mdfOn || !/quỹ|MDF/i.test(x)).slice(0, 3) };
   };
   useEffect(() => { if (ask) { send(ask); onAsked(); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ask]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs.length]);
@@ -372,7 +372,7 @@ export function AiCopilotTab({ ask, onAsked }: { ask: string | null; onAsked: ()
         {!msgs.length && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center opacity-50">
             <Sparkles className="h-6 w-6 text-[rgb(var(--faint))]" aria-hidden />
-            <p className="max-w-[240px] text-[13px] text-[rgb(var(--faint))]">Hỏi AI về rủi ro SLA, dòng tiền quỹ MDF, thưởng đại lý, công nợ… Gõ @AI trong chat nhóm để hỏi nhanh.</p>
+            <p className="max-w-[240px] text-[13px] text-[rgb(var(--faint))]">Hỏi AI về rủi ro SLA, dòng tiền, công nợ</p>
             <p className="text-[11px] text-[rgb(var(--faint))]">{ai.available ? `Đã kết nối ${ai.label}` : 'Phân tích cục bộ (chưa kết nối AI)'}</p>
           </div>
         )}

@@ -127,7 +127,7 @@ export function DocsPage({ upload, setUpload }: { upload?: boolean; setUpload?: 
         q={q} onQ={setQ} placeholder="Tìm tên tài liệu, nội dung, từ khóa"
         status={cat} onStatus={setCat} statusLabel="Danh mục" extraActive={vis !== 'ALL_VIS' ? 1 : 0}
         statusOptions={(Object.keys(DOC_CATEGORY) as DocCategory[]).map((c) => ({ value: c, label: DOC_CATEGORY[c] }))}
-        actions={upload === undefined ? <button className={cn(btnPrimary, btnSm)} disabled={!canDo('docs.manage')} onClick={() => setUploading(true)}><Upload className="h-3.5 w-3.5" aria-hidden />Tải lên</button> : undefined}
+        actions={upload === undefined ? <button className={cn(btnPrimary, btnSm)} hidden={!canDo('docs.manage')} onClick={() => setUploading(true)}><Upload className="h-3.5 w-3.5" aria-hidden />Tải lên</button> : undefined}
         chips={<ChipFilter value={cat === 'ALL' ? 'ALL' : (cat as DocCategory)} onChange={(v) => setCat(v)} multi={catM} onMulti={setCatM} label="Danh mục" total={visible.length} options={(Object.keys(DOC_CATEGORY) as DocCategory[]).map((c) => ({ value: c, label: DOC_CATEGORY[c], short: DOC_CATEGORY_SHORT[c], count: visible.filter((d) => d.category === c).length }))} />}
       >
         <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={vis} onChange={(e) => setVis(e.target.value as 'ALL_VIS' | DocVisibility)} aria-label="Phạm vi hiển thị">

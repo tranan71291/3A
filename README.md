@@ -1,4 +1,7 @@
-# 3A CRM v71 (Giao diện mật độ cao đợt 3: Sổ quỹ, Kế toán, MDF, Báo cáo + sửa lỗi — nhánh v71)
+# 3A CRM v72 (Nhiều hãng tài trợ, ẩn theo quyền, khóa hợp đồng quá hạn, phân hệ Ngân sách MKT, mật độ cao đợt 4–6 — nhánh v72)
+
+> **Thứ tự triển khai v72:** deploy code v72, rồi chạy `supabase-v72.sql` (Supabase › SQL Editor; chạy lại nhiều lần không sao, không đổi bảng / dữ liệu). File này khóa GHI ở máy chủ khi hợp đồng bản quyền quá hạn hoặc doanh nghiệp bị tạm dừng. **Trước khi chạy:** vào 3A Console › Doanh nghiệp kiểm tra ngày hết hạn từng doanh nghiệp (mặc định 31/12/2026, VASSH 30/06/2027) và bấm **Gia hạn 12 tháng** cho doanh nghiệp còn dùng — quá ngày đó người dùng doanh nghiệp không đăng nhập / không ghi được cho tới khi 3A gia hạn.
+>
 
 > **v71 không có SQL mới.** Chế độ thử nghiệm vẫn dùng `supabase-v69.sql` (chạy 1 lần sau khi deploy nếu chưa chạy).
 >
@@ -15,6 +18,30 @@
 > 2. **Sau đó** mới chạy `supabase-v66.sql` trong Supabase › SQL Editor.
 >
 > Chạy SQL trước khi app v66 lên mạng: app cũ tạo PO không có trạng thái sẽ bị máy chủ chặn ("po_invalid: đề xuất / PO mới phải có trạng thái") — không tạo được PO cho tới khi deploy xong v66. Muốn quay lại: xem đoạn HOÀN TÁC cuối file SQL.
+
+## Cập nhật v72 — Nhiều hãng tài trợ, ẩn theo quyền, khóa hợp đồng, Ngân sách MKT, mật độ cao đợt 4–6 (17/12)
+
+**Hãng tài trợ theo doanh nghiệp (0 / 1 / nhiều hãng).** Hãng = `vendorCode` của các ngân sách đã khai (`sponsorsOf`, `sponsorScope`, `sponsorOfProgram` trong `lib/business.tsx`; không thêm danh mục riêng, không đổi phiên bản dữ liệu). Không có hãng: ẩn phân hệ quỹ và mọi thông tin quỹ ở nơi khác (`mdfOn` trong `useApp()`), riêng người có quyền cấu hình thấy tab **Hạn mức quỹ** để khai hãng đầu tiên. Từ 2 hãng: nút chuyển hãng ở đầu phân hệ (`modules/mdf/sponsor.tsx`); ngân sách, chương trình, claim, đối soát tính riêng theo hãng đang xem; chương trình mới tự gắn `sponsor`; chương trình cũ chưa gắn tính cho hãng khai đầu tiên; báo cáo quyết toán gộp mọi hãng có thêm cột Hãng. Bỏ chữ "3M" ghi cứng trên giao diện (dùng tên / mã hãng đã khai; `CN-<mã hãng>-<năm>-`).
+
+**Hạn mức quỹ theo năm** chuyển từ Cài đặt vào phân hệ Quỹ MDF/CS (tab *Hạn mức quỹ*); Cài đặt › *Quy tắc quỹ Hãng* chỉ còn tiêu chí duyệt claim.
+
+**Phân hệ Ngân sách MKT** (`mktbudget`, nhóm Marketing; `modules/marketing/mkt-budget.tsx`, thay tab Cài đặt › Ngân sách Marketing): mỗi dòng là một đề xuất hoạt động do doanh nghiệp tự chi. Luồng Đề xuất → Duyệt / Từ chối (có lý do) → ghi chi thực tế. Không tự duyệt đề xuất của mình; Giám đốc tự duyệt có nhật ký `MKT_BUDGET_SELF_APPROVE`. Dòng cũ chưa có trạng thái coi như đã duyệt. Mặc định: Giám đốc, Marketing, Trưởng phòng, Kế toán thấy; Sales không.
+
+**Sales không lập đề xuất tài trợ ở phía khách hàng.** Bỏ mục / nút *Đề xuất tài trợ* ở danh sách và hồ sơ khách; mặc định `program.create` chỉ còn Giám đốc + Marketing (doanh nghiệp đã tự sửa ma trận quyền thì giữ nguyên lựa chọn của họ). Marketing gắn khách hưởng lợi ngay trong form chương trình.
+
+**Ẩn theo quyền (mọi luồng).** Thao tác không được phép thì ẩn hẳn, không hiện mờ: `RowMenu` bỏ mục `disabled` (hết mục thì ẩn nút ⋯), `Fab` không vẽ khi `disabled` / `hidden`, 124 nút `disabled={!quyền}` đổi sang `hidden={!quyền}` (điều kiện nghiệp vụ vẫn là `disabled`; 21 chỗ tách đôi `hidden` + `disabled`), CSS `[hidden]{display:none!important}`. Ô nhập ở trang cấu hình vẫn chỉ-đọc.
+
+**Việc chưa xong hiện bất kể kỳ.** Lead chưa chốt / trượt, báo giá nháp / đã gửi, hợp đồng chờ duyệt, đơn bán chưa giao hết hoặc chưa thu đủ (kỳ chung), phiếu kho chờ duyệt, lịch chờ duyệt, chương trình quỹ năm trước chưa đóng, claim chưa nộp / chưa cấn trừ, đề xuất MKT chờ duyệt luôn nằm trong danh sách cho tới khi người có quyền chuyển trạng thái hoặc hủy.
+
+**Khóa khi hợp đồng quá hạn.** `tenantLockOf` (`lib/core.tsx`): quá ngày `contractEnd` hoặc 3A tạm dừng thì người dùng doanh nghiệp không đăng nhập được, phiên đang mở chuyển sang màn khóa; quản trị 3A không bị chặn. Console có *Gia hạn 12 tháng* (ghi nhật ký `TENANT_RENEW`). `supabase-v72.sql` chặn ghi ở máy chủ (trigger `a_tenant_lock_guard_*`), dữ liệu giữ nguyên, gia hạn là mở lại ngay.
+
+**Bảng.** Cột tên khách hàng luôn hiện đủ tên (xuống dòng, không cắt "…"). Mã, SKU, tên sản phẩm, tên đơn, khách hàng ở dòng bấm được hiện dạng liên kết: `--link` (nền sáng `#10519F`), rê chuột `--link-hover` (`#F28C28`); tiêu đề tab cùng quy tắc. Sửa gốc lỗi dòng có ô gộp (`colSpan`) bị lệch khi người dùng ẩn cột: `Table` tự co ô gộp theo số cột đang ẩn.
+
+**Mật độ cao đợt 4–6.** Bỏ hàng thẻ KPI ở Đơn hàng công trình, Phân lead xưởng, Lệnh sản xuất, Lắp đặt, Vật tư (số đếm đã có trên nút lọc; việc gấp là nhãn đỏ cạnh ô tìm); bỏ dải hướng dẫn 2 bước và các đoạn chữ hướng dẫn thừa ở Dự án, Công việc, Xưởng, Sản phẩm, Nội dung, Trang chủ, Bảng điều khiển, Cài đặt. Chưa làm trong v72: chuyển `BudgetStrip` / `ClaimTable` / các trang tổng quan ra khỏi `messages/messenger.tsx`, màu ghi cứng ở Zalo Hub / Auto Content.
+
+**Dọn tệp cũ.** Xóa `src/app/page-v25…v28.bak` và `scripts/cai-dat-v40…v71.ps1` (bộ cài mới nằm trong gói, không lưu trong repo).
+
+SQL: `supabase-v72.sql` (mới). Kiểm tra: tsc 0 lỗi mới; SQL v72 19/19 trên PostgreSQL 16 (chung với trigger v58–v69); UI v72 44/44; hồi quy UI v67 25, v69 26, v70 25, v71 35; luồng v67 89, v68 41, v69 21, v71 45; unit 80 + 90.
 
 ## Cập nhật v71 — Giao diện mật độ cao (đợt 3): Sổ quỹ, Kế toán, MDF, Báo cáo + sửa lỗi (17/12)
 

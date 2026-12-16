@@ -1088,8 +1088,7 @@ export function WsLsiTab({ blocks, focus, lsi, ro, onAdd, onRemove, onHighlight,
   const rows = [...(focus ? [{ k: focus, main: true }] : []), ...lsi.map((k) => ({ k, main: false }))];
   return (
     <section className="space-y-3 rounded-xl border border-[rgb(var(--line))] bg-[rgb(var(--surface))] p-4 text-sm">
-      <p className="text-xs text-[rgb(var(--muted))]">Đếm theo không dấu, cập nhật khi gõ. Bấm từ còn thiếu để xem đoạn nên chèn.</p>
-      <ul className="space-y-1.5">
+            <ul className="space-y-1.5">
         {rows.map(({ k, main }) => {
           const c = countOf(all, k);
           const cand = open === k ? best(k) : [];
@@ -1130,7 +1129,7 @@ export function WsHistoryTab({ versions, users, ro, onSave, onRestore, onCompare
   void users;
   return (
     <section className="space-y-3 rounded-xl border border-[rgb(var(--line))] bg-[rgb(var(--surface))] p-4 text-sm">
-      <div className="flex items-center justify-between gap-2"><p className="text-xs text-[rgb(var(--muted))]">Tự lưu mốc khi AI viết, khi Humanize, khi gửi duyệt. Tối đa {CV_MAX} mốc.</p>{!ro && <button type="button" className={cn(btnGhost, btnSm)} onClick={onSave}>Lưu mốc</button>}</div>
+      <div className="flex items-center justify-between gap-2"><p className="text-xs text-[rgb(var(--muted))]">Tối đa {CV_MAX} mốc</p>{!ro && <button type="button" className={cn(btnGhost, btnSm)} onClick={onSave}>Lưu mốc</button>}</div>
       {!versions.length && <p className="text-xs text-[rgb(var(--muted))]">Chưa có mốc nào.</p>}
       <ul className="space-y-1.5">
         {versions.map((v) => (
@@ -1199,8 +1198,8 @@ export function GhostSettingsPanel() {
         <label className="flex items-center justify-between gap-3"><span><b>Bật gợi ý viết tiếp trong Content Studio</b><span className="block text-xs text-[rgb(var(--muted))]">Ngừng gõ ở cuối đoạn khoảng 0,6 giây: AI gợi ý tối đa ~30 từ, Tab để nhận. Mỗi gợi ý tính 1 lượt; máy chủ đếm và chặn khi vượt.</span></span><Switch on={g.enabled} onChange={(v) => set({ enabled: v })} label="Bật gợi ý viết tiếp" disabled={!canQuota} /></label>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-[rgb(var(--muted))]">Giới hạn mỗi người / ngày</span>
-          {[50, 100].map((n) => <button key={n} type="button" disabled={!canQuota} onClick={() => { setCustom(false); set({ dailyLimit: n }); }} className={cn('rounded-full border px-3 py-1 text-xs', !custom && g.dailyLimit === n ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.12)] font-semibold' : 'border-[rgb(var(--line))]')}>{n} lượt</button>)}
-          <button type="button" disabled={!canQuota} onClick={() => setCustom(true)} className={cn('rounded-full border px-3 py-1 text-xs', custom ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.12)] font-semibold' : 'border-[rgb(var(--line))]')}>Số khác</button>
+          {[50, 100].map((n) => <button key={n} type="button" hidden={!canQuota} onClick={() => { setCustom(false); set({ dailyLimit: n }); }} className={cn('rounded-full border px-3 py-1 text-xs', !custom && g.dailyLimit === n ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.12)] font-semibold' : 'border-[rgb(var(--line))]')}>{n} lượt</button>)}
+          <button type="button" hidden={!canQuota} onClick={() => setCustom(true)} className={cn('rounded-full border px-3 py-1 text-xs', custom ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.12)] font-semibold' : 'border-[rgb(var(--line))]')}>Số khác</button>
           {custom && <input type="number" min={1} max={1000} disabled={!canQuota} className={cn(inputBase, 'h-8 w-24 py-0')} defaultValue={g.dailyLimit} onBlur={(e) => set({ dailyLimit: Math.max(1, Math.min(1000, Math.round(Number(e.target.value) || 50))) })} aria-label="Số lượt mỗi ngày" />}
         </div>
         <div>
@@ -1285,8 +1284,7 @@ export function VariantSettingsPanel() {
   const [add, setAdd] = useState<{ group: string; label: string; prompt: string }>({ group: 'proof', label: '', prompt: '' });
   return (
     <Panel title="Biến thể nội dung & hình ảnh (Plan, Content)">
-      <p className="mb-3 text-xs text-[rgb(var(--muted))]">Bấm ô để ẩn / hiện lựa chọn; bấm "mặc định" để đổi lựa chọn mặc định của doanh nghiệp. Mỗi doanh nghiệp (VASSH, ALUX) có cấu hình riêng.</p>
-      <div className="space-y-3">
+            <div className="space-y-3">
         {VARIANT_GROUPS.map((g) => {
           const opts = [...g.options, ...cfg.custom.filter((c) => c.group === g.id).map((c) => ({ ...c, custom: true }))];
           const defs = cfg.defaults[g.id] ?? opts.filter((o) => o.def).map((o) => o.id);

@@ -1,14 +1,14 @@
 'use client';
 
-import { CalendarDays, CheckCircle2, Factory, Package, PenTool, Pencil, Trash2, Warehouse } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Factory, PenTool, Pencil, Trash2, Warehouse } from 'lucide-react';
 import { useState } from 'react';
 import { removeWithUndo } from '../../app/context';
 import { Pagination, RowMenu, usePaged } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
 import { useInRange } from '../../components/filters';
 import { Sla } from '../../components/sla';
-import { Chip, Code, EmptyState, Field, Panel, StatCard, Table, useSticky } from '../../components/ui';
-import { btnBase, btnGhost, btnPrimary, btnSm, C, DESIGN_STATUS, DESIGN_STEPS, fmtDate, fmtDT, inputCls, jobCustName, kpiGrid, rowCls, tdCls, tdFirst, tdLast, useApp, WO_STAGE, WO_STAGES, woLate } from '../../lib/core';
+import { Chip, Code, EmptyState, Field, Panel, Table, useSticky } from '../../components/ui';
+import { btnBase, btnGhost, btnPrimary, btnSm, DESIGN_STATUS, DESIGN_STEPS, fmtDate, fmtDT, inputCls, jobCustName, rowCls, tdCls, tdFirst, tdLast, useApp, WO_STAGE, WO_STAGES, woLate } from '../../lib/core';
 import type { DesignStatus, WorkOrder, WoStage } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { InstallScheduleModal } from './install';
@@ -35,10 +35,10 @@ export function WoActionButton({ w, onSchedule }: { w: WorkOrder; onSchedule: (w
   const { canDo, installJobs } = useApp();
   const move = useWoActions();
   const ins = installJobs.find((i) => i.workOrderId === w.id);
-  if (w.stage === 'WAITING') return <button className={cn(btnGhost, btnSm, 'whitespace-nowrap')} disabled={!canDo('production.manage')} onClick={(e) => { e.stopPropagation(); move(w, 'IN_PROGRESS'); }}><Factory className="h-3.5 w-3.5" aria-hidden />Bắt đầu sản xuất</button>;
-  if (w.stage === 'IN_PROGRESS') return <button className={cn(btnBase, btnSm, 'whitespace-nowrap border border-[rgb(var(--ink)/0.12)] bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))] hover:bg-[rgb(var(--ink)/0.04)]')} disabled={!canDo('production.manage')} onClick={(e) => { e.stopPropagation(); move(w, 'DONE'); }}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Xác nhận hoàn thành</button>;
+  if (w.stage === 'WAITING') return <button className={cn(btnGhost, btnSm, 'whitespace-nowrap')} hidden={!canDo('production.manage')} onClick={(e) => { e.stopPropagation(); move(w, 'IN_PROGRESS'); }}><Factory className="h-3.5 w-3.5" aria-hidden />Bắt đầu sản xuất</button>;
+  if (w.stage === 'IN_PROGRESS') return <button className={cn(btnBase, btnSm, 'whitespace-nowrap border border-[rgb(var(--ink)/0.12)] bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))] hover:bg-[rgb(var(--ink)/0.04)]')} hidden={!canDo('production.manage')} onClick={(e) => { e.stopPropagation(); move(w, 'DONE'); }}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Xác nhận hoàn thành</button>;
   if (ins) return <span className="whitespace-nowrap text-xs text-[rgb(var(--success-fg))]">{ins.status === 'ACCEPTED' ? 'Đã lắp đặt' : `Hẹn lắp ${ins.from ? fmtDT(ins.from) : ''}`}</span>;
-  return <button className={cn(btnPrimary, btnSm, 'whitespace-nowrap')} disabled={!canDo('install.manage') && !canDo('production.manage')} onClick={(e) => { e.stopPropagation(); onSchedule(w); }}><CalendarDays className="h-3.5 w-3.5" aria-hidden />Lên lịch lắp đặt</button>;
+  return <button className={cn(btnPrimary, btnSm, 'whitespace-nowrap')} hidden={!canDo('install.manage') && !canDo('production.manage')} onClick={(e) => { e.stopPropagation(); onSchedule(w); }}><CalendarDays className="h-3.5 w-3.5" aria-hidden />Lên lịch lắp đặt</button>;
 }
 
 /** Thiết kế & bản vẽ triển khai: Đang vẽ → Chờ duyệt → Đã duyệt (ghi lịch sử, có Hoàn tác) */
@@ -168,16 +168,14 @@ export function ProductionModule() {
     .sort((a, b) => WO_STAGES.indexOf(a.stage) - WO_STAGES.indexOf(b.stage) || a.dueDate.localeCompare(b.dueDate));
   const paged = usePaged(list, 20);
   const waitInstall = workOrders.filter((w) => w.stage === 'DONE' && !installJobs.some((i) => i.workOrderId === w.id)).length;
+  const lateN = workOrders.filter(woLate).length;
   return (
     <div className="space-y-4">
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Chờ sản xuất" value={String(count('WAITING'))} icon={Package} color={C.sand} sub="Đã nhận cọc, chờ xưởng nhận" />
-        <StatCard label="Đang sản xuất" value={String(count('IN_PROGRESS'))} icon={Factory} color={C.blue} sub={`${workOrders.filter(woLate).length} lệnh trễ hạn`} />
-        <StatCard label="Hoàn thành, chờ hẹn lắp" value={String(waitInstall)} icon={CalendarDays} color={C.orange} />
-        <StatCard label="Hoàn thành trong kỳ" value={String(workOrders.filter((w) => w.stage === 'DONE' && w.doneAt && inR(new Date(w.doneAt))).length)} icon={CheckCircle2} color={C.teal} />
-      </div>
+      {/* v72: bỏ hàng thẻ KPI (trùng số đếm trên các nút giai đoạn); số lệnh trễ hạn / chờ hẹn lắp hiện thành nhãn đỏ cạnh ô tìm */}
       <div className="tb40 flex flex-col gap-2 lg:flex-row lg:items-center">
         <SearchBox value={q} onChange={setQ} placeholder="Tìm mã lệnh, khách hàng, địa chỉ" />
+        {lateN > 0 && <span className="whitespace-nowrap rounded bg-[rgb(var(--danger)/0.14)] px-2 py-1 text-xs font-semibold text-[rgb(var(--danger-fg))]" data-urgent="wo-late">{lateN} trễ hạn</span>}
+        {waitInstall > 0 && <span className="whitespace-nowrap rounded bg-[rgb(var(--accent)/0.14)] px-2 py-1 text-xs font-semibold text-[rgb(var(--accent-fg))]">{waitInstall} chờ hẹn lắp</span>}
         <div className="min-w-0 flex-1"><StagePills items={[...WO_STAGES.map((s) => ({ id: s as WoStage | 'ALL', label: WO_STAGE[s].label, short: WO_STAGE[s].short, count: count(s) })), { id: 'ALL', label: 'Tất cả', count: visible.length }]} value={st} onChange={(v) => { setSt(v); paged.setPage(1); }} /></div>
       </div>
       <Panel>

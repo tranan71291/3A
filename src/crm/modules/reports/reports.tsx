@@ -20,13 +20,13 @@ import { MarketingMetrics } from '../settings/settings';
 // PHÂN HỆ 6: BÁO CÁO (tiếp)
 // =====================================================================
 export function ReportsPage() {
-  const { company, canDo, role } = useApp();
+  const { company, canDo, role, mdfOn } = useApp();
   const mode = bizMode(company);
   const finance = canDo('cash.manage') || canDo('receipt.confirm') || canDo('claim.accounting') || role === 'BOD';
   // Tài chính: công nợ, quyết toán; chỉ số Marketing & quỹ MDF đã gộp vào Tổng quan
   const tabs: { id: ReportView; label: string }[] = [
     ...(finance ? [{ id: 'aging' as const, label: 'Công nợ & tuổi nợ' }] : []),
-    ...(finance && mode !== 'MFG' ? [{ id: 'mdf' as const, label: 'Quyết toán quỹ MDF' }] : []),
+    ...(finance && mdfOn ? [{ id: 'mdf' as const, label: 'Quyết toán quỹ MDF' }] : []),
     ...(finance && mode !== 'TRADING' ? [{ id: 'commission' as const, label: 'Quyết toán hoa hồng' }] : []),
     ...(mode !== 'TRADING' ? [{ id: 'mfg' as const, label: 'Lãi gộp đơn hàng' }] : []),
   ];
@@ -46,7 +46,7 @@ export function ReportsPage() {
 
 /** Chỉ số Marketing & ROI, hiển thị nối tiếp Quỹ MDF ở Tổng quan (gộp tab Marketing cũ của Báo cáo) */
 export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
-  const { customers, claims, programs, myLeads: leads, departments, now, mktItems, canDo } = useApp();
+  const { customers, claims, programs, myLeads: leads, departments, now, mktItems, canDo, mdfOn } = useApp();
   const [preview, setPreview] = useState(false);
   const mdfOf = (id: string) => mdfOfCustomer(id, claims, programs);
 
@@ -103,7 +103,7 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
   const roiMdf = mdfGiven ? mdfRev / mdfGiven : null;
   const roiCompare = [
     { name: 'Marketing', 'Doanh số tạo ra': mktRev, 'Chi phí': mktSpent },
-    { name: 'Quỹ 3M (MDF + CS)', 'Doanh số tạo ra': mdfRev, 'Chi phí': mdfGiven },
+    ...(mdfOn ? [{ name: 'Quỹ Hãng (MDF + CS)', 'Doanh số tạo ra': mdfRev, 'Chi phí': mdfGiven }] : []),
   ];
   const won = leads.filter((l) => l.status === 'WON');
   const lost = leads.filter((l) => l.status === 'LOST');
@@ -118,19 +118,19 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
         <button className={cn(btnGhost, btnSm)} onClick={() => setPreview(true)}><Eye className="h-3.5 w-3.5" aria-hidden />Xem trước email báo cáo tháng</button>
       </div>
 
-      {!embedded && canDo('mdf.margin') && <MdfMarginPanel />}
+      {!embedded && mdfOn && canDo('mdf.margin') && <MdfMarginPanel />}
 
       <div className={kpiGrid('lg:grid-cols-4')}>
         <StatCard label="Doanh số khách nguồn MKT" value={compact(mktRev)} sub={`${pct(mktRev, totalRev)} tổng doanh số, chi MKT ${compact(mktSpent)}`} icon={Inbox} color={C.orange} />
         <StatCard label="ROI Marketing" value={roiMkt ? `${roiMkt.toFixed(1)} lần` : '—'} icon={Megaphone} color={C.orange} />
-        <StatCard label="Doanh số khách nhận quỹ" value={compact(mdfRev)} sub={`${mdfCustomers.length} khách, quỹ đã cấp ${compact(mdfGiven)}`} icon={Coins} color={C.teal} />
-        <StatCard label="ROI quỹ 3M" value={roiMdf ? `${roiMdf.toFixed(1)} lần` : '—'} icon={TrendingUp} color={C.teal} />
+        {mdfOn && <StatCard label="Doanh số khách nhận quỹ" value={compact(mdfRev)} sub={`${mdfCustomers.length} khách, quỹ đã cấp ${compact(mdfGiven)}`} icon={Coins} color={C.teal} />}
+        {mdfOn && <StatCard label="ROI quỹ Hãng" value={roiMdf ? `${roiMdf.toFixed(1)} lần` : '—'} icon={TrendingUp} color={C.teal} />}
       </div>
 
       <MarketingMetrics leads={leads} mktRev={mktRev} />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <Panel title="ROI Marketing so với ROI quỹ Hãng 3M" className="xl:col-span-2">
+        <Panel title={mdfOn ? 'ROI Marketing so với ROI quỹ Hãng' : 'ROI Marketing'} className="xl:col-span-2">
           <div>
             <div className="h-60">
               <ResponsiveContainer width="100%" height="100%">
@@ -145,7 +145,7 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-2 text-xs text-[rgb(var(--muted))]">{roiMkt && roiMdf ? (roiMkt > roiMdf ? 'Mỗi đồng chi Marketing đang tạo doanh số cao hơn quỹ 3M.' : 'Mỗi đồng quỹ 3M đang tạo doanh số cao hơn chi phí Marketing.') : ''} Một khách có thể thuộc cả hai nhóm.</p>
+            <p className="mt-2 text-xs text-[rgb(var(--muted))]">{roiMkt && roiMdf ? (roiMkt > roiMdf ? 'Mỗi đồng chi Marketing đang tạo doanh số cao hơn quỹ Hãng' : 'Mỗi đồng quỹ Hãng đang tạo doanh số cao hơn chi phí Marketing') : ''}</p>
           </div>
         </Panel>
         <Panel title="Chốt đơn và Trượt">
@@ -247,7 +247,7 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
             </ResponsiveContainer>
           </div>
         </Panel>
-        <Panel title="MDF ROI theo khách hàng" className="xl:col-span-2">
+        {mdfOn && <Panel title="MDF ROI theo khách hàng" className="xl:col-span-2">
           <Table select={false} head={['Khách hàng', 'Nguồn', 'Hạng', <span key="m" className="block text-right">MDF đã cấp</span>, <span key="r" className="block text-right">Doanh thu mang lại</span>, <span key="x" className="block text-right">MDF ROI</span>, 'Đánh giá']} minW={720}>
             {roiRows.map(({ c, mdf, lev }) => {
               const r = roiRating(lev);
@@ -264,7 +264,7 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
               );
             })}
           </Table>
-        </Panel>
+        </Panel>}
       </div>
       {preview && <MonthlyReportModal onClose={() => setPreview(false)} />}
     </div>

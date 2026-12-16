@@ -438,7 +438,8 @@ export function StaffModule() {
     const t = q.trim().toLowerCase();
     return (!t || [a.title, a.note, a.location, customers.find((c) => c.id === a.customerId)?.name ?? ''].some((v) => v.toLowerCase().includes(t))) && (who === 'ALL' || a.userId === who) && stMatch(type as ActivityType | 'ALL', typeM, (s) => a.type === s);
   };
-  const list = mine.filter((a) => match(a) && inR(a.from.slice(0, 10))).sort((a, b) => a.from.localeCompare(b.from));
+  // v72: lịch đang chờ duyệt / chờ bổ sung luôn hiện bất kể kỳ đang lọc
+  const list = mine.filter((a) => match(a) && (a.status === 'PENDING_APPROVAL' || a.status === 'NEED_INFO' || inR(a.from.slice(0, 10)))).sort((a, b) => a.from.localeCompare(b.from));
   const live = list.filter((a) => !['CANCELLED', 'REJECTED'].includes(a.status));
   const people = users.filter((u) => scope.includes(u.id) && u.active);
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return d; });
@@ -451,7 +452,7 @@ export function StaffModule() {
         aside={<button className={cn(btnPrimary, btnSm, 'max-lg:hidden')} onClick={() => setForm({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm lịch</button>} />
 
       <FilterBar q={q} onQ={setQ} placeholder="Tìm tiêu đề, khách hàng, địa điểm…" status={type} onStatus={setType} statusLabel="Mọi loại" statusOptions={(Object.keys(ACTIVITY_TYPE) as ActivityType[]).map((t) => ({ value: t, label: ACTIVITY_TYPE[t].label }))} extraActive={who !== 'ALL' ? 1 : 0}
-        chips={<ChipFilter total={mine.filter((a) => inR(a.from.slice(0, 10))).length} value={type as ActivityType | 'ALL'} onChange={(v) => setType(v)} multi={typeM} onMulti={setTypeM} label="Loại lịch" options={(Object.keys(ACTIVITY_TYPE) as ActivityType[]).map((t) => ({ value: t, label: ACTIVITY_TYPE[t].label, short: ACTIVITY_TYPE[t].short, count: mine.filter((a) => a.type === t && inR(a.from.slice(0, 10))).length })).filter((o) => o.count > 0 || o.value === type || typeM.includes(o.value))} />}
+        chips={<ChipFilter total={mine.filter((a) => a.status === 'PENDING_APPROVAL' || a.status === 'NEED_INFO' || inR(a.from.slice(0, 10))).length} value={type as ActivityType | 'ALL'} onChange={(v) => setType(v)} multi={typeM} onMulti={setTypeM} label="Loại lịch" options={(Object.keys(ACTIVITY_TYPE) as ActivityType[]).map((t) => ({ value: t, label: ACTIVITY_TYPE[t].label, short: ACTIVITY_TYPE[t].short, count: mine.filter((a) => a.type === t && inR(a.from.slice(0, 10))).length })).filter((o) => o.count > 0 || o.value === type || typeM.includes(o.value))} />}
         actions={tab === 'list' ? <>
           {/* v59: lọc nhân sự chỉ còn trong phễu (trước đây lặp ở cả hàng công cụ) */}
           <div className="flex rounded-lg border border-[rgb(var(--line))] p-0.5" role="radiogroup" aria-label="Kiểu xem">

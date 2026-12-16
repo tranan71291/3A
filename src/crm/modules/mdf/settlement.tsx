@@ -2,18 +2,18 @@
 
 import { type ReactNode, useState } from 'react';
 import { Chip, EmptyState, Field, Panel, Table } from '../../components/ui';
-import { claimFinance } from '../../lib/business';
+import { claimFinance, sponsorOfProgram } from '../../lib/business';
 import { PO_ORDERED, poStatusOf } from '../../lib/domain/supply';
 import { btnPrimary, btnSm, CASH_ACCOUNT, fmtDate, inputCls, rowCls, SURPLUS_LABEL, tdCls, tdFirst, tdLast, useApp, vnd } from '../../lib/core';
 import type { CashAccount, Claim } from '../../lib/types';
 import { cn } from '../../lib/utils';
 
 // =====================================================================
-//  QUYẾT TOÁN QUỸ MDF (VASSH): 3M duyệt -> hóa đơn VAT đầu vào -> Credit Note -> cấn trừ PO; hạch toán thặng dư vào sổ quỹ
+//  QUYẾT TOÁN QUỸ MDF (VASSH): Hãng duyệt -> hóa đơn VAT đầu vào -> Credit Note -> cấn trừ PO; hạch toán thặng dư vào sổ quỹ
 // =====================================================================
 
 export function MdfSettlementPanel({ claim }: { claim: Claim }) {
-  const { setClaims, pos, canDo, postCash, audit, notify, cashEntries } = useApp();
+  const { setClaims, pos, canDo, postCash, audit, notify, cashEntries, programs, sponsors } = useApp();
   const [account, setAccount] = useState<CashAccount>('BANK');
   const f = claimFinance(claim);
   const can = canDo('claim.accounting');
@@ -24,13 +24,13 @@ export function MdfSettlementPanel({ claim }: { claim: Claim }) {
   const steps: { label: string; value: ReactNode; done: boolean; note?: string }[] = [
     { label: 'Tiền Hãng duyệt', value: claim.vendorApproved != null ? vnd(claim.vendorApproved) : 'Chưa duyệt', done: claim.vendorApproved != null, note: `Claim ${vnd(claim.claimed)}` },
     { label: 'Hóa đơn VAT đầu vào', value: claim.invoice ? vnd(claim.invoice.amount) : 'Chưa có', done: !!claim.invoice, note: claim.invoice ? `${claim.invoice.serial}-${claim.invoice.number}, ${claim.vatCheck === 'MATCHED' ? 'khớp' : claim.vatCheck === 'MISMATCH' ? 'lệch' : 'chưa đối soát'}` : undefined },
-    { label: 'Credit Note từ 3M', value: claim.creditNote ? vnd(claim.creditNote.amount) : 'Chưa nhận', done: !!claim.creditNote, note: claim.creditNote ? `Số ${claim.creditNote.number}, ${fmtDate(claim.creditNote.date)}` : undefined },
+    { label: 'Credit Note từ Hãng', value: claim.creditNote ? vnd(claim.creditNote.amount) : 'Chưa nhận', done: !!claim.creditNote, note: claim.creditNote ? `Số ${claim.creditNote.number}, ${fmtDate(claim.creditNote.date)}` : undefined },
     { label: 'Cấn trừ PO nhập khẩu', value: po ? po.code : claim.offset ? 'Đã cấn trừ' : 'Chưa cấn trừ', done: !!po || !!claim.offset, note: po ? `${po.vendor}, đặt ${fmtDate(po.orderDate)}` : undefined },
   ];
   const postSurplus = () => {
     if (surplus <= 0) return;
     const sourceId = claim.id;
-    postCash({ kind: 'IN', account, category: 'Thặng dư quỹ MDF', amount: surplus, partner: '3M Việt Nam', ref: claim.code, note: `Thặng dư ${claim.code} (${SURPLUS_LABEL[claim.surplusAllocation ?? 'COMPANY_PROFIT'] ?? ''})`, source: 'MDF_SURPLUS', sourceId, claimId: claim.id });
+    postCash({ kind: 'IN', account, category: 'Thặng dư quỹ MDF', amount: surplus, partner: sponsorOfProgram(claim.programId, programs, sponsors)?.name ?? 'Hãng tài trợ', ref: claim.code, note: `Thặng dư ${claim.code} (${SURPLUS_LABEL[claim.surplusAllocation ?? 'COMPANY_PROFIT'] ?? ''})`, source: 'MDF_SURPLUS', sourceId, claimId: claim.id });
     audit('MDF_SURPLUS_POST', `${claim.code}: hạch toán thặng dư ${vnd(surplus)} vào sổ quỹ`, 'WARN');
     notify(`Đã hạch toán thặng dư ${vnd(surplus)} vào sổ quỹ ${CASH_ACCOUNT[account].toLowerCase()}`, 'teal');
   };
@@ -61,7 +61,7 @@ export function MdfSettlementPanel({ claim }: { claim: Claim }) {
               : surplus > 0 && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <select className={cn(inputCls, 'w-auto py-1 text-xs')} value={account} onChange={(e) => setAccount(e.target.value as CashAccount)} aria-label="Sổ quỹ">{(Object.keys(CASH_ACCOUNT) as CashAccount[]).map((a) => <option key={a} value={a}>{CASH_ACCOUNT[a]}</option>)}</select>
-                  <button className={cn(btnPrimary, btnSm)} disabled={!can || !claim.creditNote} title={!claim.creditNote ? 'Hạch toán sau khi nhận Credit Note' : undefined} onClick={postSurplus}>Hạch toán vào sổ quỹ</button>
+                  <button className={cn(btnPrimary, btnSm)} hidden={!can} disabled={!claim.creditNote} title={!claim.creditNote ? 'Hạch toán sau khi nhận Credit Note' : undefined} onClick={postSurplus}>Hạch toán vào sổ quỹ</button>
                 </div>
               )}
           </div>
@@ -73,7 +73,9 @@ export function MdfSettlementPanel({ claim }: { claim: Claim }) {
 
 /** Bảng tổng hợp quyết toán MDF toàn bộ claim (báo cáo kế toán VASSH) */
 export function MdfSettlementReport() {
-  const { claims, pos, cashEntries, openClaim, canDo } = useApp();
+  const { claims, pos, cashEntries, openClaim, canDo, programs, sponsors } = useApp();
+  // v72: báo cáo gộp mọi hãng; doanh nghiệp có từ 2 hãng thì thêm cột Hãng
+  const multi = sponsors.length > 1;
   const rows = claims.filter((c) => c.submitted || c.vendorApproved != null || c.creditNote);
   const seeMargin = canDo('mdf.margin');
   const sum = (fn: (c: Claim) => number) => rows.reduce((s, c) => s + fn(c), 0);
@@ -83,8 +85,8 @@ export function MdfSettlementReport() {
     <Panel title="Đối soát quỹ MDF & thặng dư">
       {/* v71: mỗi trường 1 cột; dòng cộng chuyển xuống chân bảng (trước đây nằm trong thân bảng nên bị đánh STT và ô chọn) */}
       <Table id="mdf-settle" title="Đối soát quỹ MDF" select={false} minW={1180}
-        head={['Mã claim', 'Chương trình', 'Kiểu quyết toán', R('Mức 3M duyệt'), R('Thực chi NCC'), R('HĐ VAT'), ...(seeMargin ? [R('Thặng dư'), R('Biên')] : []), 'Số Credit Note', R('Giá trị CN'), 'Cấn trừ PO', ...(seeMargin ? ['Sổ quỹ'] : [])]}
-        foot={rows.length ? [`Cộng ${rows.length} claim`, '', '', R(sum((c) => c.vendorApproved ?? claimFinance(c).vendorApprovedBudget).toLocaleString('vi-VN')), R(sum((c) => claimFinance(c).actualExecutionCost).toLocaleString('vi-VN')), R(sum((c) => c.invoice?.amount ?? 0).toLocaleString('vi-VN')), ...(seeMargin ? [R(sum(surplusOf).toLocaleString('vi-VN')), ''] : []), '', R(sum((c) => c.creditNote?.amount ?? 0).toLocaleString('vi-VN')), '', ...(seeMargin ? [''] : [])] : undefined}>
+        head={['Mã claim', 'Chương trình', ...(multi ? ['Hãng'] : []), 'Kiểu quyết toán', R('Mức Hãng duyệt'), R('Thực chi NCC'), R('HĐ VAT'), ...(seeMargin ? [R('Thặng dư'), R('Biên')] : []), 'Số Credit Note', R('Giá trị CN'), 'Cấn trừ PO', ...(seeMargin ? ['Sổ quỹ'] : [])]}
+        foot={rows.length ? [`Cộng ${rows.length} claim`, '', ...(multi ? [''] : []), '', R(sum((c) => c.vendorApproved ?? claimFinance(c).vendorApprovedBudget).toLocaleString('vi-VN')), R(sum((c) => claimFinance(c).actualExecutionCost).toLocaleString('vi-VN')), R(sum((c) => c.invoice?.amount ?? 0).toLocaleString('vi-VN')), ...(seeMargin ? [R(sum(surplusOf).toLocaleString('vi-VN')), ''] : []), '', R(sum((c) => c.creditNote?.amount ?? 0).toLocaleString('vi-VN')), '', ...(seeMargin ? [''] : [])] : undefined}>
         {rows.map((c) => {
           const f = claimFinance(c);
           const posted = cashEntries.find((e) => e.source === 'MDF_SURPLUS' && e.sourceId === c.id);
@@ -95,6 +97,7 @@ export function MdfSettlementReport() {
             <tr key={c.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openClaim(c.id)}>
               <td className={tdFirst}><span className="code-chip">{c.code}</span></td>
               <td className={tdCls}><span className="block max-w-[220px] truncate" title={c.programTitle}>{c.programTitle}</span></td>
+              {multi && <td className={cn(tdCls, 'whitespace-nowrap')}>{sponsorOfProgram(c.programId, programs, sponsors)?.name ?? '—'}</td>}
               <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{f.settlement === 'LUMP_SUM' ? 'Khoán trọn gói' : 'Theo thực chi'}</td>
               <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{approved ? approved.toLocaleString('vi-VN') : '—'}</td>
               <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{f.hasActual ? f.actualExecutionCost.toLocaleString('vi-VN') : '—'}</td>

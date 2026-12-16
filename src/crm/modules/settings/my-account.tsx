@@ -5,7 +5,7 @@ import { AlertTriangle, KeyRound, Pencil, Plus, Settings, Sparkles, Trash2, Uplo
 import { Avatar, RowMenu } from '../../components/controls';
 import { CatalogTable, codeFrom, Collapse, ConfirmDialog } from '../../components/crud';
 import { Chip, Code, Field, Modal, MoneyInput, ProgressBar, SetBlock, SideCard, SideSheet, Table, useOverlay } from '../../components/ui';
-import { fundUsage } from '../../lib/business';
+import { fundUsage, sponsorCodeFrom, sponsorScope } from '../../lib/business';
 import { cloudMessage } from '../../lib/cloud';
 import { btnGhost, btnPrimary, btnSm, C, cloud, CLOUD_ON, compact, deptIcon, digits, FUND_LABEL, inputBase, inputCls, OPEN_STATUSES, POP_LABEL, progYear, ROLE_LABEL, rowCls, SETTLEMENT_LABEL, shrinkImage, tdCls, tdFirst, tdLast, tierFor, TONES, useApp, usedByType, vnd } from '../../lib/core';
 import type { Budget, BudgetCategory, ConfirmState, Department, DeptCode, FundCode, Opt, PopDocDef, SegmentDef, Settlement, TierRule, Tone, User } from '../../lib/types';
@@ -110,7 +110,7 @@ export function OrgSettings() {
       <SetBlock flush
         title="Phòng ban"
         sub={`${departments.length} phòng, ${departments.filter((d) => d.receivesLeads && d.active).length} phòng nhận lead`}
-        action={<button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => setDeptModal({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm phòng ban</button>}
+        action={<button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => setDeptModal({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm phòng ban</button>}
       >
         {/* v61: mã phòng và SLA là cột thêm (bộ chọn cột) để bảng vừa khung 1440px, không cuộn ngang */}
         <Table head={['Mã', 'Phòng ban', 'Trưởng phòng', <span key="n" className="block text-right">Nhân sự</span>, 'Nhận lead', 'SLA', <span key="l" className="block text-right">Lead đang xử lý</span>, 'Trạng thái', '']} minW={820} optional={[0, 5]} select={false}>
@@ -144,7 +144,7 @@ export function OrgSettings() {
               <option value="ALL">Mọi phòng ban</option>
               {departments.map((d) => <option key={d.code} value={d.code}>{d.short}</option>)}
             </select>
-            <button className={cn(btnPrimary, btnSm)} disabled={!canEdit} onClick={() => setUserModal({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm nhân sự</button>
+            <button className={cn(btnPrimary, btnSm)} hidden={!canEdit} onClick={() => setUserModal({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm nhân sự</button>
           </div>
         }
       >
@@ -164,7 +164,7 @@ export function OrgSettings() {
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{u.approvalLimit ? compact(u.approvalLimit) : <span className="text-[rgb(var(--muted))]">—</span>}</td>
                 <td className={cn(tdCls, 'text-[13px]', u.active && (!u.lastLoginAt || Date.now() - u.lastLoginAt > 30 * 864e5) ? 'text-[rgb(var(--warn))]' : 'text-[rgb(var(--fg2))]')}>{ago(u.lastLoginAt)}</td>
                 <td className={tdCls}>
-                  <button disabled={!canEdit || u.id === me.id} onClick={() => {
+                  <button hidden={!canEdit} disabled={u.id === me.id} onClick={() => {
                     setUsers((p) => p.map((x) => (x.id === u.id ? { ...x, active: !x.active } : x)));
                     if (CLOUD_ON && u.active) void cloud.revoke(u.email, org.id).catch((er) => notify(cloudMessage(er), 'red'));
                     notify(CLOUD_ON && !u.active ? `Đã mở ${u.name}: bấm "Đặt lại mật khẩu" để cấp lại quyền đăng nhập` : `${u.active ? 'Đã khóa' : 'Đã mở'} tài khoản ${u.name}`, u.active ? 'orange' : 'teal');
@@ -173,8 +173,8 @@ export function OrgSettings() {
                   </button>
                 </td>
                 <td className={cn(tdLast, 'whitespace-nowrap text-right')}>
-                  <button className={cn(btnGhost, 'mr-1 p-1.5')} disabled={!canEdit} onClick={() => setUserModal({ id: u.id })} aria-label={`Sửa ${u.name}`}><Pencil className="h-3.5 w-3.5" /></button>
-                  <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} disabled={!canEdit} onClick={() => askDeleteUser(u)} aria-label={`Xóa ${u.name}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button className={cn(btnGhost, 'mr-1 p-1.5')} hidden={!canEdit} onClick={() => setUserModal({ id: u.id })} aria-label={`Sửa ${u.name}`}><Pencil className="h-3.5 w-3.5" /></button>
+                  <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} hidden={!canEdit} onClick={() => askDeleteUser(u)} aria-label={`Xóa ${u.name}`}><Trash2 className="h-3.5 w-3.5" /></button>
                 </td>
               </tr>
             );
@@ -225,7 +225,7 @@ export function CategoryTable({ fund }: { fund: FundCode }) {
         fields={[
           { key: 'name', label: 'Tên hạng mục', type: 'text', wide: true },
           { key: 'amount', label: 'Ngân sách (VNĐ)', type: 'money' },
-          { key: 'settlement', label: 'Hình thức quyết toán với 3M', type: 'select', options: (Object.keys(SETTLEMENT_LABEL) as Settlement[]).map((x) => ({ value: x, label: SETTLEMENT_LABEL[x] })), hint: 'Khoán: được giữ thặng dư. Hoàn ứng: claim tối đa bằng chi phí thực tế' },
+          { key: 'settlement', label: 'Hình thức quyết toán với Hãng', type: 'select', options: (Object.keys(SETTLEMENT_LABEL) as Settlement[]).map((x) => ({ value: x, label: SETTLEMENT_LABEL[x] })), hint: 'Khoán: được giữ thặng dư. Hoàn ứng: claim tối đa bằng chi phí thực tế' },
           { key: 'color', label: 'Màu biểu đồ', type: 'color' },
           { key: 'required', label: 'Chứng từ bắt buộc khi claim', type: 'multi', options: docOpts },
         ]}
@@ -274,7 +274,7 @@ export function ClaimRulesSection({ defaultOpen = false }: { defaultOpen?: boole
   const toggleDoc = (cat: string, d: string) =>
     setCategories((cs) => cs.map((c) => (c.code === cat ? { ...c, required: c.required.includes(d) ? c.required.filter((x) => x !== d) : [...c.required, d] } : c)));
   return (
-      <Collapse defaultOpen={defaultOpen} title="Tiêu chí duyệt claim (áp dụng mọi năm)" summary={`${popDocs.length} loại chứng từ, tối thiểu ${policy.rules.minPhotos} ảnh`} action={<button className={cn(btnPrimary, btnSm)} disabled={!canEdit} onClick={savePolicy}>Lưu quy tắc</button>}>
+      <Collapse defaultOpen={defaultOpen} title="Tiêu chí duyệt claim (áp dụng mọi năm)" summary={`${popDocs.length} loại chứng từ, tối thiểu ${policy.rules.minPhotos} ảnh`} action={<button className={cn(btnPrimary, btnSm)} hidden={!canEdit} onClick={savePolicy}>Lưu quy tắc</button>}>
         {/* v61: nhãn một dòng để các ô nhập thẳng hàng; hai ô tích căn theo đáy ô nhập */}
         <div className="mb-5 grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto_auto] xl:gap-x-6">
           <Field label="Hạn nộp claim (ngày)" error={err('window')}><input className={inputCls} type="number" disabled={!canEdit} value={p.claimWindowDays} onChange={(ev) => setP({ ...p, claimWindowDays: Number(ev.target.value) })} /></Field>
@@ -325,9 +325,11 @@ export function ClaimRulesSection({ defaultOpen = false }: { defaultOpen?: boole
 
 /** Khai báo / sửa hạn mức một năm: Hãng, MDF, CS và phân bổ từng hạng mục (theo % hoặc số tiền) */
 export function BudgetYearModal({ year, initialYear, onClose }: { year?: number; initialYear?: number; onClose: () => void }) {
-  const { budgets, setBudgets, categories, programs, claims, setFiscalYear, notify, budget } = useApp();
-  const existing = budgets.find((b) => b.fiscalYear === year);
-  const latest = [...budgets].sort((a, c) => c.fiscalYear - a.fiscalYear)[0];
+  const { budgets, setBudgets, categories, programs, claims, setFiscalYear, notify, budget, sponsors, setSponsor } = useApp();
+  // v72: ngân sách theo (năm, hãng). Sửa = bản ghi của hãng đang xem; khai mới = chọn hãng đã có hoặc gõ tên hãng mới
+  const sameSponsor = (b: Budget) => sponsors.length < 2 || (b.vendorCode ?? '') === (budget.vendorCode ?? '');
+  const existing = year == null ? undefined : budgets.find((b) => b.fiscalYear === year && sameSponsor(b));
+  const latest = [...budgets].filter(sameSponsor).sort((a, c) => c.fiscalYear - a.fiscalYear)[0];
   const base = existing ?? latest ?? budget;
   const [y, setY] = useState(existing?.fiscalYear ?? initialYear ?? (latest ? latest.fiscalYear + 1 : new Date().getFullYear()));
   const [vendor, setVendor] = useState(base.vendor);
@@ -338,9 +340,12 @@ export function BudgetYearModal({ year, initialYear, onClose }: { year?: number;
   const [touched, setTouched] = useState(false);
   const fundOf = (f: FundCode) => (f === 'MDF' ? mdf : cs);
   const sumOf = (f: FundCode) => categories.filter((c) => c.fund === f).reduce((s, c) => s + (alloc[c.code] ?? 0), 0);
-  const usage = existing ? fundUsage(existing.fiscalYear, programs, claims) : { spent: 0, committed: 0 };
+  const known = sponsors.find((s) => s.name.trim().toLowerCase() === vendor.trim().toLowerCase());
+  const vCode = existing ? (existing.vendorCode || sponsorCodeFrom(vendor, sponsors.map((s) => s.code))) : known?.code ?? sponsorCodeFrom(vendor, sponsors.map((s) => s.code));
+  const sc = sponsorScope(vCode, sponsors, programs, claims);
+  const usage = existing ? fundUsage(existing.fiscalYear, sc.programs, sc.claims) : { spent: 0, committed: 0 };
   const errs: string[] = [];
-  if (!existing && budgets.some((b) => b.fiscalYear === y)) errs.push(`Năm ${y} đã được khai báo`);
+  if (!existing && budgets.some((b) => b.fiscalYear === y && b.declared !== false && (b.vendorCode ?? '') === vCode)) errs.push(`Năm ${y} của ${vendor.trim() || 'hãng này'} đã được khai báo`);
   if (y < 2000 || y > 2100) errs.push('Năm không hợp lệ');
   if (vendor.trim().length < 2) errs.push('Nhập tên Hãng tài trợ');
   if (mdf <= 0) errs.push('Nhập hạn mức quỹ MDF');
@@ -352,20 +357,24 @@ export function BudgetYearModal({ year, initialYear, onClose }: { year?: number;
   const save = () => {
     setTouched(true);
     if (errs.length) return;
-    const rec: Budget = { ...base, fiscalYear: y, vendor: vendor.trim(), mdfTotal: mdf, csTotal: cs, total: mdf + cs, allocations: alloc, periodStart: `${y}-01-01`, periodEnd: `${y}-12-31`, spent: 0, committed: 0, openingSpent: existing?.openingSpent ?? 0, note: existing?.note ?? '', declared: undefined };
-    setBudgets((list) => (existing ? list.map((b) => (b.fiscalYear === existing.fiscalYear ? rec : b)) : [...list, rec]));
-    if (!existing) setFiscalYear(y);
+    const rec: Budget = { ...base, fiscalYear: y, vendor: vendor.trim(), vendorCode: vCode, mdfTotal: mdf, csTotal: cs, total: mdf + cs, allocations: alloc, periodStart: `${y}-01-01`, periodEnd: `${y}-12-31`, spent: 0, committed: 0, openingSpent: existing?.openingSpent ?? 0, note: existing?.note ?? '', declared: undefined };
+    setBudgets((list) => (existing ? list.map((b) => (b === existing || (b.fiscalYear === existing.fiscalYear && (b.vendorCode ?? '') === (existing.vendorCode ?? '')) ? rec : b)) : [...list, rec]));
+    if (!existing) { setFiscalYear(y); setSponsor(vCode); }
     notify(existing ? `Đã cập nhật hạn mức năm ${y}` : `Đã khai báo ngân sách năm ${y}: ${compact(mdf + cs)}`, 'teal');
     onClose();
   };
 
   return (
     <Modal title={existing ? `Sửa hạn mức năm ${y}` : 'Khai báo ngân sách năm mới'} onClose={onClose} wide footer={<><span className="mr-auto self-center text-sm tabular-nums">Tổng trần <b>{vnd(mdf + cs)}</b></span><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} onClick={save}>{existing ? 'Lưu' : 'Khai báo'}</button></>}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
         <Field label="Năm tài chính"><input className={inputCls} type="number" disabled={!!existing} value={y} onChange={(e) => setY(Number(e.target.value))} /></Field>
-        <Field label="Hãng tài trợ" className="sm:col-span-3"><input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} /></Field>
-        <Field label="Hạn mức quỹ MDF" className="sm:col-span-2"><MoneyInput value={mdf} onChange={setMdf} /></Field>
-        <Field label="Hạn mức quỹ CS" className="sm:col-span-2"><MoneyInput value={cs} onChange={setCs} /></Field>
+        {/* v72: chọn hãng đã khai hoặc gõ tên hãng mới (doanh nghiệp có thể có nhiều hãng tài trợ) */}
+        <Field label="Hãng tài trợ" hint={!existing && vendor.trim().length >= 2 && !known && sponsors.length > 0 ? `Hãng mới · mã ${vCode}` : undefined}>
+          <input className={inputCls} value={vendor} list="budget-sponsors" onChange={(e) => setVendor(e.target.value)} placeholder="Tên hãng" data-sponsor-input />
+          <datalist id="budget-sponsors">{sponsors.map((s) => <option key={s.code} value={s.name} />)}</datalist>
+        </Field>
+        <Field label="Hạn mức quỹ MDF"><MoneyInput value={mdf} onChange={setMdf} /></Field>
+        <Field label="Hạn mức quỹ CS"><MoneyInput value={cs} onChange={setCs} /></Field>
       </div>
       <div className="mb-2 mt-5 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Phân bổ theo hạng mục</h3>
@@ -426,31 +435,36 @@ export function YearConfigModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function FundSettings() {
-  const { budget, budgets, setBudgets, setFiscalYear, programs, claims, canDo } = useApp();
+/** v72: tách đôi. part="limits": Hạn mức quỹ theo năm, nằm trong phân hệ Quỹ MDF/CS (tab Hạn mức quỹ). part="rules": quy tắc duyệt claim, ở lại Cài đặt */
+export function FundSettings({ part }: { part: 'limits' | 'rules' }) {
+  const { budget, budgets, setBudgets, setFiscalYear, programs, claims, canDo, sponsors, setSponsor } = useApp();
   const canEdit = canDo('settings.edit');
+  const multi = sponsors.length > 1;
+  const sameRec = (a: Budget, b: Budget) => a.fiscalYear === b.fiscalYear && (!multi || (a.vendorCode ?? '') === (b.vendorCode ?? ''));
   const [declare, setDeclare] = useState<{ year?: number } | null>(null);
   const [config, setConfig] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const rows = [...budgets].sort((a, c) => c.fiscalYear - a.fiscalYear);
+  if (part === 'rules') return <ClaimRulesSection defaultOpen />;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-fund-limits>
       {budget.declared === false && (
         <div className="flex flex-col gap-2 rounded-md border border-[rgb(var(--accent)/0.4)] bg-[rgb(var(--accent)/0.1)] px-4 py-3 sm:flex-row sm:items-center">
           <AlertTriangle className="hidden h-5 w-5 text-[rgb(var(--accent-fg))] sm:block" aria-hidden />
           <p className="flex-1 text-sm text-[rgb(var(--accent-fg))]">Năm {budget.fiscalYear} (đang chọn trên bộ lọc thời gian) chưa khai báo ngân sách Hãng.</p>
-          <button className={cn(btnPrimary, btnSm)} disabled={!canEdit} onClick={() => setDeclare({ year: budget.fiscalYear })}><Plus className="h-3.5 w-3.5" aria-hidden />Khai báo năm {budget.fiscalYear}</button>
+          <button className={cn(btnPrimary, btnSm)} hidden={!canEdit} onClick={() => setDeclare({ year: budget.fiscalYear })}><Plus className="h-3.5 w-3.5" aria-hidden />Khai báo năm {budget.fiscalYear}</button>
         </div>
       )}
-      <SetBlock title="Hạn mức quỹ theo năm" action={<button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => setDeclare({})}><Plus className="h-3.5 w-3.5" aria-hidden />Khai báo năm mới</button>} flush>
+      <SetBlock title="Hạn mức quỹ theo năm" action={<button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => setDeclare({})}><Plus className="h-3.5 w-3.5" aria-hidden />Khai báo năm mới</button>} flush>
         <Table head={['Năm', 'Hãng tài trợ', <span key="m" className="block text-right">MDF (đ)</span>, <span key="c" className="block text-right">CS (đ)</span>, <span key="t" className="block text-right">Tổng trần (đ)</span>, 'Đã dùng', 'Trạng thái', '']} minW={860} select={false}>
           {rows.map((x) => {
-            const active = x.fiscalYear === budget.fiscalYear;
-            const u = fundUsage(x.fiscalYear, programs, claims);
+            const active = sameRec(x, budget);
+            const sc = sponsorScope(x.vendorCode, sponsors, programs, claims);
+            const u = fundUsage(x.fiscalYear, sc.programs, sc.claims);
             const cap = x.mdfTotal + x.csTotal;
             const used = cap ? Math.min(100, Math.round(((u.spent + u.committed) / cap) * 100)) : 0;
             return (
-              <tr key={x.fiscalYear} className={rowCls}>
+              <tr key={`${x.fiscalYear}-${x.vendorCode}`} className={rowCls} data-budget-row={`${x.fiscalYear}:${x.vendorCode}`}>
                 <td className={tdFirst}><b className="font-medium tabular-nums">{x.fiscalYear}</b></td>
                 <td className={tdCls}><span className="block max-w-[200px] truncate" title={x.vendor}>{x.vendor}</span></td>
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{x.mdfTotal.toLocaleString('vi-VN')}</td>
@@ -459,11 +473,11 @@ export function FundSettings() {
                 <td className={tdCls}><span data-status className="flex items-center gap-2" title={`Đã chi ${vnd(u.spent)}, đang giữ ${vnd(u.committed)}`}><span className="h-1.5 w-12 overflow-hidden rounded-full bg-[rgb(var(--ink)/0.08)]"><span className="block h-full rounded-full bg-[rgb(var(--fg))]" style={{ width: `${used}%` }} /></span><span className="font-mono text-xs tabular-nums text-[rgb(var(--fg2))]">{used}%</span></span></td>
                 <td className={tdCls}><span data-status className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]"><span className={cn('h-1.5 w-1.5 rounded-full', active ? 'bg-[rgb(var(--success))]' : 'bg-[rgb(var(--ink)/0.3)]')} aria-hidden />{active ? 'Đang kích hoạt' : x.fiscalYear < budget.fiscalYear ? 'Đã qua' : 'Kế hoạch'}</span></td>
                 <td className={cn(tdLast, 'whitespace-nowrap text-right')}>
-                  <button className={cn(btnGhost, 'p-1.5')} onClick={() => { setFiscalYear(x.fiscalYear); setConfig(true); }} title="Cấu hình hạng mục & tiêu chí claim" aria-label={`Cấu hình năm ${x.fiscalYear}`}><Settings className="h-3.5 w-3.5" aria-hidden /></button>
-                  <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} disabled={!canEdit} onClick={() => setConfirm({
+                  <button className={cn(btnGhost, 'p-1.5')} onClick={() => { setSponsor(x.vendorCode); setFiscalYear(x.fiscalYear); setConfig(true); }} title="Cấu hình hạng mục & tiêu chí claim" aria-label={`Cấu hình năm ${x.fiscalYear}`}><Settings className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} hidden={!canEdit} onClick={() => setConfirm({
                     title: `Xóa ngân sách năm ${x.fiscalYear}`, message: <>Xóa khai báo ngân sách năm {x.fiscalYear}?</>,
-                    blocked: programs.some((p) => progYear(p) === x.fiscalYear) ? 'Năm này đã có chương trình / claim, giữ lại để tra cứu lịch sử.' : undefined,
-                    onConfirm: () => setBudgets((list) => list.filter((y) => y.fiscalYear !== x.fiscalYear)),
+                    blocked: sc.programs.some((p) => progYear(p) === x.fiscalYear) ? 'Năm này đã có chương trình / claim' : undefined,
+                    onConfirm: () => setBudgets((list) => list.filter((y) => !sameRec(y, x))),
                   })} aria-label={`Xóa năm ${x.fiscalYear}`}><Trash2 className="h-3.5 w-3.5" /></button>
                 </td>
               </tr>
@@ -471,8 +485,6 @@ export function FundSettings() {
           })}
         </Table>
       </SetBlock>
-      <p className="px-1 text-xs text-[rgb(var(--muted))]">Đã dùng = đã Hãng duyệt chi + đang giữ chỗ cho chương trình. Năm kích hoạt theo bộ lọc thời gian trên đầu trang.</p>
-      <ClaimRulesSection defaultOpen />
       {declare && <BudgetYearModal initialYear={declare.year} onClose={() => setDeclare(null)} />}
       {config && <YearConfigModal onClose={() => setConfig(false)} />}
       {confirm && <ConfirmDialog {...confirm} onClose={() => setConfirm(null)} />}
@@ -574,7 +586,7 @@ export function SegmentSettings() {
       <SetBlock flush
         title="Hạng khách hàng"
         sub={`${tierRules.length} hạng${mismatched.length ? `, ${mismatched.length} khách lệch hạng` : ''}`}
-        action={<button className={cn(btnGhost, btnSm)} disabled={!canEdit || !mismatched.length} onClick={() => { setCustomers((p) => p.map((c) => ({ ...c, tier: tierFor(c.ytdRevenue, tierRules) }))); notify(`Đã phân hạng lại ${mismatched.length} khách hàng`, 'teal'); }}><Zap className="h-3.5 w-3.5" aria-hidden />Áp dụng phân hạng tự động ({mismatched.length})</button>}
+        action={<button className={cn(btnGhost, btnSm)} hidden={!canEdit} disabled={!mismatched.length} onClick={() => { setCustomers((p) => p.map((c) => ({ ...c, tier: tierFor(c.ytdRevenue, tierRules) }))); notify(`Đã phân hạng lại ${mismatched.length} khách hàng`, 'teal'); }}><Zap className="h-3.5 w-3.5" aria-hidden />Áp dụng phân hạng tự động ({mismatched.length})</button>}
       >
         <CatalogTable<TierRule>
           rows={[...tierRules].sort((a, b) => b.minRevenue - a.minRevenue)}

@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, ArrowLeft, ArrowLeftRight, AtSign, Banknote, Bell, BookUser, Boxes, Briefcase, Building2, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardList, Clock, Coins, Columns3, Component as ComponentIcon, Copy, Database, Download, ExternalLink, Eye, Factory, FileCheck2, FileText, Filter, FolderOpen, HardHat, House, Inbox, Info, LayoutDashboard, LayoutTemplate, Lightbulb, Link2, Megaphone, MessageCircle, MessagesSquare, MoreVertical, Newspaper, Package, PackageMinus, PackagePlus, Paperclip, Pencil, Plane, Plus, Printer, Receipt as ReceiptIcon, RefreshCw, Rows3, Ruler, Send, Settings, ShieldCheck, Ship, ShoppingBag, SlidersHorizontal, Sparkles, SquarePlay, Star, Target, ThumbsUp, Truck, Upload, Users, Vote, Wallet, Warehouse, XCircle, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowLeftRight, AtSign, Banknote, Bell, BookUser, Boxes, Briefcase, Building2, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardList, Clock, Coins, Columns3, Component as ComponentIcon, Copy, Database, Download, ExternalLink, Eye, Factory, FileCheck2, FileText, Filter, FolderOpen, HardHat, House, Inbox, Info, LayoutDashboard, LayoutTemplate, Lightbulb, Link2, Megaphone, MessageCircle, MessagesSquare, MoreVertical, Newspaper, Package, PackageMinus, PackagePlus, Paperclip, Pencil, PiggyBank, Plane, Plus, Printer, Receipt as ReceiptIcon, RefreshCw, Rows3, Ruler, Send, Settings, ShieldCheck, Ship, ShoppingBag, SlidersHorizontal, Sparkles, SquarePlay, Star, Target, ThumbsUp, Truck, Upload, Users, Vote, Wallet, Warehouse, XCircle, Zap } from 'lucide-react';
 import { Component, Fragment, createContext, memo, type ReactNode, useContext, useDeferredValue, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type JSONContent } from '@tiptap/core';
@@ -45,7 +45,13 @@ export const LOGO_3A = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHAAAABiCA
  * có độ trong suốt `bg-[rgb(var(--accent)/0.15)]`. Đổi chế độ: <html class="light">. Thêm màu mới: thêm token ở đây.
  */
 export const THEME_CSS = `
+/* v72: nút / khối không có quyền dùng thuộc tính hidden: ẩn hẳn, thắng mọi lớp display của Tailwind */
+[hidden]{display:none!important}
+/* v72: liên kết trong bảng (mã, SKU, tên sản phẩm, tên đơn, khách hàng) và tiêu đề tab: xanh --link, rê chuột đổi sang cam nổi bật --link-hover */
+tbody tr.cursor-pointer .code-chip,button.code-chip,a.code-chip,.lk{color:rgb(var(--link));cursor:pointer}
+tbody tr.cursor-pointer .code-chip:hover,button.code-chip:hover,a.code-chip:hover,.lk:hover{color:rgb(var(--link-hover))}
 :root{
+  --link:122 173 240; --link-hover:242 140 40;
   --bg:11 13 20; --sunken:7 8 13; --surface:17 20 28; --raised:26 30 40; --line:40 45 58;
   --fg:238 240 245; --fg2:163 169 184; --muted:127 135 154; --faint:98 106 124; --ink:255 255 255;
   --primary:242 140 40; --on-primary:27 18 5; --navy:19 34 59;
@@ -58,6 +64,7 @@ export const THEME_CSS = `
   color-scheme:dark;
 }
 .light{
+  --link:16 81 159; --link-hover:242 140 40;
   --bg:245 246 248; --sunken:255 255 255; --surface:255 255 255; --raised:238 240 244; --line:228 231 236;
   --fg:17 24 39; --fg2:75 85 101; --muted:107 116 135; --faint:146 153 168; --ink:17 24 39;
   --primary:242 140 40; --on-primary:27 18 5;
@@ -200,7 +207,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export const ROLE_DESC: Record<Role, string> = {
   BOD: 'Toàn quyền cấu hình, duyệt chi quỹ, xem toàn bộ lead, doanh thu và ROI',
-  MKT_LEAD: 'Nhập lead, phân lead về phòng ban, quản lý chương trình 3M, nộp claim POP',
+  MKT_LEAD: 'Nhập lead, phân lead về phòng ban, quản lý chương trình quỹ Hãng, nộp claim POP',
   DEPT_HEAD: 'Chỉ thấy lead của phòng mình, chỉ định Sales, duyệt đề xuất quỹ theo hạn mức',
   SALES_REP: 'Chỉ thấy lead được giao, cập nhật BOQ, báo giá, tải ảnh nghiệm thu',
   ACCOUNTANT: 'Đối soát hóa đơn VAT, Credit Note và cấn trừ công nợ Hãng',
@@ -221,6 +228,7 @@ export const MODULE_LABEL: Record<Module, string> = {
   messages: 'Tin nhắn',
   zalo: 'Zalo Hub',
   marketing: 'Auto Content',
+  mktbudget: 'Ngân sách MKT',
   sales: 'Bán hàng',
   supply: 'Đặt hàng & Hàng về',
   claims: 'MDF/CS',
@@ -243,7 +251,7 @@ export const MODULE_DESC: Record<Module, string> = {
   home: 'Bảng tin nội bộ: thông báo, tin tức, sáng kiến, bình chọn, sinh nhật và việc của tôi hôm nay',
   contacts: 'Danh bạ nhân sự nội bộ và người liên hệ của khách hàng: gọi, email, chat, vCard',
   warehouse: 'Tồn kho đa kho, phiếu nhập / xuất / chuyển / kiểm kho có duyệt, thẻ kho, bảng xuất nhập tồn',
-  overview: 'Burn-rate quỹ 3M và hồ sơ hoàn ứng cần xử lý',
+  overview: 'Burn-rate quỹ Hãng và hồ sơ hoàn ứng cần xử lý',
   tasks: 'Việc cần bạn xử lý: duyệt hợp đồng, công tác, chi phí, giải phóng hàng, chỉ định lead',
   leads: 'Lead MKT đưa về, phân phòng ban và chỉ định Sales 2 bước',
   customers: 'Customer 360, lịch sử báo giá, đơn hàng Getfly và MDF ROI',
@@ -251,6 +259,7 @@ export const MODULE_DESC: Record<Module, string> = {
   messages: 'Chat nhóm dự án, tin nhắn trực tiếp, gửi file và tra cứu lịch sử trao đổi',
   zalo: 'Chat với khách qua Zalo OA và ZNS ngay trong CRM, tự liên kết hội thoại với khách hàng, đơn hàng, dự án',
   marketing: 'Plan (lịch chiến dịch & nội dung cho AI viết), Content Studio AI, Image (ảnh AI chuẩn SEO, banner), Budget (ngân sách & ROI), Automation (ZNS / Zalo / SMS / Messenger theo phân khúc)',
+  mktbudget: 'Đề xuất hoạt động Marketing do doanh nghiệp tự chi, duyệt ngân sách, ghi chi thực tế, CPL và ROI theo kênh',
   products: 'Danh mục SKU dùng chung cho bóc tách BOQ, báo giá và đặt hàng Hãng',
   sales: 'Lên đơn bán trực tiếp và đơn tự tạo khi chốt báo giá: giữ hàng, xuất kho, thu tiền hoặc ghi công nợ, đề xuất mua phần thiếu',
   supply: 'PO đặt Hãng trước 3–4 tháng, các đợt hàng về, phân bổ giữ chỗ cho dự án',
@@ -280,6 +289,7 @@ export const MODULE_ICON: Record<Module, typeof Wallet> = {
   messages: MessagesSquare,
   zalo: MessageCircle,
   marketing: Sparkles,
+  mktbudget: PiggyBank,
   sales: ShoppingBag,
   supply: Ship,
   claims: Briefcase,
@@ -304,7 +314,7 @@ export const ACTION_LABEL: Record<Action, string> = {
   'docs.manage': 'Tải lên / sửa / xóa tài liệu',
   'program.create': 'Lập / sửa / xóa đề xuất chương trình',
   'program.approveInternal': 'Duyệt đề xuất nội bộ (theo hạn mức)',
-  'program.vendorDecision': 'Ghi nhận 3M duyệt Pre-Approval',
+  'program.vendorDecision': 'Ghi nhận Hãng duyệt Pre-Approval',
   'claim.uploadPop': 'Tải chứng từ POP',
   'claim.verify': 'Xác minh chứng từ',
   'claim.submit': 'Xuất Audit Pack và nộp Hãng',
@@ -366,7 +376,7 @@ export const SOURCE_LABEL: Record<Source, string> = {
   EXHIBITION: 'Triển lãm',
   TECH_SEMINAR: 'Hội thảo kỹ thuật',
   REFERRAL: 'Giới thiệu',
-  VENDOR_REFERRAL: '3M chuyển',
+  VENDOR_REFERRAL: 'Hãng chuyển',
 };
 
 export const REGION_LABEL: Record<Region, string> = { NORTH: 'Miền Bắc', SOUTH: 'Miền Nam' };
@@ -573,8 +583,8 @@ export const QUOTE_STATUS: Record<QuoteStatus, { label: string; tone: Tone }> = 
 
 export const PROGRAM_STATUS: Record<ProgramStatus, { label: string; tone: Tone }> = {
   PENDING_INTERNAL: { label: 'Chờ duyệt nội bộ', tone: 'orange' },
-  PENDING_VENDOR: { label: 'Chờ 3M duyệt', tone: 'orange' },
-  APPROVED: { label: '3M đã duyệt', tone: 'teal' },
+  PENDING_VENDOR: { label: 'Chờ Hãng duyệt', tone: 'orange' },
+  APPROVED: { label: 'Hãng đã duyệt', tone: 'teal' },
   CLAIMING: { label: 'Đang làm claim', tone: 'blue' },
   CLOSED: { label: 'Đã quyết toán', tone: 'teal' },
   REJECTED: { label: 'Bị từ chối', tone: 'red' },
@@ -582,9 +592,9 @@ export const PROGRAM_STATUS: Record<ProgramStatus, { label: string; tone: Tone }
 };
 
 export const PP_STATUS: Record<PriceProtection['status'], { label: string; tone: Tone }> = {
-  REQUESTED: { label: 'Chờ 3M duyệt giá', tone: 'orange' },
-  APPROVED: { label: '3M đã bảo vệ giá', tone: 'teal' },
-  REJECTED: { label: '3M từ chối', tone: 'red' },
+  REQUESTED: { label: 'Chờ Hãng duyệt giá', tone: 'orange' },
+  APPROVED: { label: 'Hãng đã bảo vệ giá', tone: 'teal' },
+  REJECTED: { label: 'Hãng từ chối', tone: 'red' },
 };
 
 export const TONES: Tone[] = ['blue', 'orange', 'teal', 'muted', 'red'];
@@ -734,7 +744,7 @@ export const INITIAL_SOURCES: CustomerSource[] = [
   { id: 'MKT_EVENT', name: 'Marketing: Hội thảo, triển lãm', isMarketing: true },
   { id: 'SELF', name: 'Sales tự khai thác', isMarketing: false },
   { id: 'REFERRAL', name: 'Giới thiệu / đối tác', isMarketing: false },
-  { id: 'VENDOR', name: '3M chuyển khách', isMarketing: false },
+  { id: 'VENDOR', name: 'Hãng chuyển khách', isMarketing: false },
 ];
 
 /** Ngân sách Marketing nội bộ năm — gắn kênh để tính CPL và ROI từng kênh */
@@ -3491,6 +3501,15 @@ export const MODULE_GROUP: { title: string; list: Module[] }[] = [
 
 export const daysTo = (iso10: string) => Math.ceil((Date.parse(`${iso10}T23:59:59`) - Date.now()) / 864e5);
 
+/**
+ * v72: doanh nghiệp bị KHÓA trên nền tảng khi 3A tạm dừng hoặc hợp đồng bản quyền đã quá hạn (hết ngày contractEnd).
+ * Người dùng doanh nghiệp không vào được, 3A vẫn vào; máy chủ chặn ghi bằng supabase-v72.sql (app_tenant_locked). Dữ liệu giữ nguyên, 3A gia hạn là mở lại ngay.
+ */
+export const tenantLockOf = (reg: Pick<TenantReg, 'status' | 'contractEnd'> | undefined, today = todayISO()): 'SUSPENDED' | 'EXPIRED' | null =>
+  (!reg ? null : reg.status === 'SUSPENDED' ? 'SUSPENDED' : /^\d{4}-\d{2}-\d{2}$/.test(reg.contractEnd ?? '') && today > reg.contractEnd ? 'EXPIRED' : null);
+export const tenantLockText = (name: string, reg: Pick<TenantReg, 'status' | 'contractEnd'> | undefined) =>
+  (tenantLockOf(reg) === 'EXPIRED' ? `Hợp đồng bản quyền của ${name} đã hết hạn ngày ${fmtDate(reg!.contractEnd)}. Liên hệ 3A Group để gia hạn.` : `${name} đang tạm dừng trên nền tảng 3A Group. Liên hệ 3A Group để kích hoạt lại.`);
+
 // =====================================================================
 //  v52 3A PLATFORM › THIẾT KẾ GIAO DIỆN
 // =====================================================================
@@ -4578,7 +4597,7 @@ export const DATE_PAGES: Module[] = ['warehouse', 'overview', 'leads', 'customer
 export const NAV_GROUPS: { id: string; title: string; list: Module[] }[] = [
   { id: 'work', title: 'Làm việc', list: ['home', 'tasks', 'staff', 'messages', 'zalo', 'contacts'] },
   { id: 'sales', title: 'Bán hàng', list: ['sales', 'customers', 'projects', 'jobs', 'docs'] },
-  { id: 'mkt', title: 'Marketing', list: ['leads', 'marketing', 'claims'] },
+  { id: 'mkt', title: 'Marketing', list: ['leads', 'marketing', 'mktbudget', 'claims'] },
   { id: 'supply', title: 'Hàng hóa', list: ['products', 'warehouse', 'supply', 'production', 'install', 'inventory'] },
   { id: 'finance', title: 'Tài chính', list: ['cashbook', 'accounting', 'reports'] },
   { id: 'system', title: '', list: ['settings'] },

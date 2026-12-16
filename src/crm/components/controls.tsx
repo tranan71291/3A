@@ -92,7 +92,9 @@ export function DateRangePicker({ compact: iconOnly }: { compact?: boolean } = {
 }
 
 /** Nút "⋮" mở menu thao tác của một dòng / thẻ */
-export function RowMenu({ items, label = 'Thao tác khác', text, icon: TIcon, primary, align = 'right' }: { items: MenuItem[]; label?: string; text?: string; icon?: typeof Wallet; primary?: boolean; align?: 'left' | 'right' }) {
+export function RowMenu({ items: all, label = 'Thao tác khác', text, icon: TIcon, primary, align = 'right' }: { items: MenuItem[]; label?: string; text?: string; icon?: typeof Wallet; primary?: boolean; align?: 'left' | 'right' }) {
+  // v72: thao tác không được phép (thiếu quyền / chưa đủ điều kiện) thì ẩn hẳn, không hiện mờ; hết thao tác thì ẩn cả nút ⋯
+  const items = all.filter((i) => !i.disabled);
   const [open, setOpen] = useState(false);
   /** Vị trí menu theo màn hình (fixed): không bị bảng có thanh cuộn cắt mất; gần đáy màn hình thì mở lên trên */
   const [pos, setPos] = useState<CSSProperties>({});
@@ -113,6 +115,7 @@ export function RowMenu({ items, label = 'Thao tác khác', text, icon: TIcon, p
     setPos({ position: 'fixed', ...x, ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }), maxHeight: Math.max(160, up ? r.top - 16 : window.innerHeight - r.bottom - 16), overflowY: 'auto' });
     setOpen(true);
   };
+  if (!items.length) return null;
   return (
     <div className="relative inline-block" ref={ref} onClick={(e) => e.stopPropagation()}>
       {text ? (
@@ -191,7 +194,9 @@ export function useSelection(ids: string[]) {
 }
 
 /** Nút nổi trên mobile (ẩn từ lg) — nằm trên thanh điều hướng dưới */
-export function Fab({ label, icon: Icon = Plus, onClick, disabled }: { label: string; icon?: typeof Wallet; onClick: () => void; disabled?: boolean }) {
+export function Fab({ label, icon: Icon = Plus, onClick, disabled, hidden }: { label: string; icon?: typeof Wallet; onClick: () => void; disabled?: boolean; hidden?: boolean }) {
+  // v72: không có quyền thì ẩn nút, không hiện mờ
+  if (disabled || hidden) return null;
   return (
     <button className={cn(btnAccent, 'fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 h-14 w-14 rounded-full p-0 shadow-[var(--shadow-lg)] lg:hidden')} onClick={onClick} disabled={disabled} aria-label={label}>
       <Icon className="h-6 w-6" aria-hidden />

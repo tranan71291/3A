@@ -167,7 +167,7 @@ export function GetflySettings() {
             <div className="flex gap-2">
               <input className={inputCls} disabled={!canEdit} type={showSecret ? 'text' : 'password'} autoComplete="off" value={f.webhookSecret} onChange={(ev) => setF({ ...f, webhookSecret: ev.target.value.trim() })} />
               <button type="button" className={cn(btnGhost, 'shrink-0')} onClick={() => setShowSecret((v) => !v)}>{showSecret ? 'Ẩn' : 'Hiện'}</button>
-              <button type="button" className={cn(btnGhost, 'shrink-0')} disabled={!canEdit} onClick={genSecret}>Tạo mới</button>
+              <button type="button" className={cn(btnGhost, 'shrink-0')} hidden={!canEdit} onClick={genSecret}>Tạo mới</button>
             </div>
           </Field>
           <Field label="Mã trường Mã số thuế trên Getfly" error={err('taxCodeField')} hint="Getfly không có trường MST mặc định: tạo trường này ở Định nghĩa dữ liệu khách hàng">
@@ -187,7 +187,7 @@ export function GetflySettings() {
         </div>
         {getfly.lastTest && <p className={cn('mt-3 text-sm', getfly.lastTest.ok ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--danger-fg))]')}>{getfly.lastTest.message}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
-          <button className={btnPrimary} disabled={!canEdit || !dirty} onClick={save}>Lưu cấu hình</button>
+          <button className={btnPrimary} hidden={!canEdit} disabled={!dirty} onClick={save}>Lưu cấu hình</button>
           <button className={btnGhost} disabled={!canRun || busy !== null} onClick={test}>
             <Plug className="h-4 w-4" aria-hidden />{busy === 'test' ? 'Đang kiểm tra…' : 'Kiểm tra kết nối'}
           </button>
@@ -203,7 +203,7 @@ export function GetflySettings() {
           <p className="text-sm text-[rgb(var(--muted))]">Vào Getfly &gt; Cài đặt &gt; Tích hợp &gt; Webhook, dán URL dưới đây và bật các sự kiện đơn hàng.</p>
           <div className="mt-3 flex gap-2">
             <input className={cn(inputCls, 'font-mono text-xs')} readOnly value={canEdit ? webhookUrl : webhookUrl.replace(/token=.*/, 'token=••••••')} aria-label="URL webhook" />
-            <button className={cn(btnGhost, 'shrink-0')} disabled={!canEdit} onClick={() => navigator.clipboard?.writeText(webhookUrl).then(() => notify('Đã sao chép URL webhook', 'teal'), () => notify('Trình duyệt chặn sao chép', 'red'))}>
+            <button className={cn(btnGhost, 'shrink-0')} hidden={!canEdit} onClick={() => navigator.clipboard?.writeText(webhookUrl).then(() => notify('Đã sao chép URL webhook', 'teal'), () => notify('Trình duyệt chặn sao chép', 'red'))}>
               <Copy className="h-4 w-4" aria-hidden />Sao chép
             </button>
           </div>

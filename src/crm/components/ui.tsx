@@ -121,7 +121,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, variant = 'line'
         <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--sunken))] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
           {tabs.map((t) => (
             <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-              className={cn('whitespace-nowrap rounded px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent))]', value === t.id ? 'bg-[rgb(var(--surface))] font-semibold text-[rgb(var(--fg))] shadow-sm ring-1 ring-[rgb(var(--line))]' : 'text-[rgb(var(--muted))] hover:bg-[rgb(var(--secondary)/0.15)] hover:text-[rgb(var(--fg))]')}>
+              className={cn('whitespace-nowrap rounded px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent))]', value === t.id ? 'bg-[rgb(var(--surface))] font-semibold text-[rgb(var(--link-hover))] shadow-sm ring-1 ring-[rgb(var(--line))]' : 'text-[rgb(var(--link))] hover:bg-[rgb(var(--secondary)/0.15)] hover:text-[rgb(var(--link-hover))]')}>
               {t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-[11.5px] font-normal text-[rgb(var(--muted))]">{t.count}</span>}
             </button>
           ))}
@@ -141,7 +141,8 @@ export function Tabs<T extends string>({ tabs, value, onChange, variant = 'line'
             onClick={() => onChange(t.id)}
             className={cn(
               '-mb-px whitespace-nowrap border-b-2 px-0.5 py-2.5 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--fg)/0.5)]',
-              value === t.id ? 'border-[rgb(var(--fg))] text-[rgb(var(--fg))]' : 'border-transparent text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]',
+              // v72: tiêu đề tab theo màu liên kết (xanh), rê chuột / đang chọn là cam nổi bật
+              value === t.id ? 'border-[rgb(var(--link-hover))] font-semibold text-[rgb(var(--link-hover))]' : 'border-transparent text-[rgb(var(--link))] hover:text-[rgb(var(--link-hover))]',
             )}
           >
             {t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-[11.5px] font-normal text-[rgb(var(--muted))]">{t.count}</span>}
@@ -365,6 +366,9 @@ export function nodeText(n: ReactNode): string {
  * v48: bảng dùng chung. Ô tích chọn nhiều dòng + thanh thao tác (sao chép, xuất CSV, in, thao tác riêng), nút chọn cột hiển thị (nhớ theo trình duyệt).
  * Bảng đã có ô chọn riêng (cột đầu là ô tích) giữ nguyên cách chọn cũ. optional: cột thêm, mặc định ẩn.
  */
+/** v72: cột tên khách hàng (không bao giờ cắt chữ) và cột hiện dạng liên kết, nhận theo tiêu đề cột */
+const NAME_COL = /^(tên )?(khách hàng|khách|đại lý|đối tác|nhà cung cấp)( \/.*)?$/i;
+const LINK_COL = /^(mã(?! số thuế)|sku|số (phiếu|chứng từ|ct|hóa đơn|hđ|báo giá|hợp đồng|po|đơn)|(tên )?(sản phẩm|hàng hóa|vật tư|đơn hàng|đơn|khách hàng|khách|chương trình|dự án|lead)$|tên (hàng|đơn|chương trình))/i;
 export function Table({ head, children, minW = 760, right, sort, stack = true, stt = 0, select, bulk, id, title, optional, foot, colPick = true }: { head: ReactNode[]; children: ReactNode; minW?: number; right?: number[]; sort?: TableSort; stack?: boolean; stt?: number | false; select?: boolean; bulk?: TableBulk[]; id?: string; title?: string; optional?: number[]; /** v59: dòng tổng cuối bảng, mỗi ô đúng cột của nó (ẩn trên điện thoại) */ foot?: ReactNode[]; /** v61: false = bảng ma trận / bảng tra cứu cố định, không có nút chọn cột */ colPick?: boolean }) {
   const showStt = stt !== false && stack && head[0] !== 'STT';
   const lastH = head[head.length - 1];
@@ -415,6 +419,25 @@ export function Table({ head, children, minW = 760, right, sort, stack = true, s
   // ---- ẩn cột: tiêu đề có thêm ô STT thật; thân bảng STT là ::before (không tính nth-child)
   const vis = hidden.filter((i) => i < head.length && !(actCol && i === head.length - 1));
   const hideCss = vis.map((i) => `table[data-tid="${tid}"] > thead > tr > :nth-child(${i + 1 + (showStt ? 1 : 0) + off}), table[data-tid="${tid}"] > tfoot > tr > :nth-child(${i + 1 + (showStt ? 1 : 0) + off}), table[data-tid="${tid}"] > tbody > tr:not(:has(> td[colspan])) > :nth-child(${i + 1 + off}){display:none}`).join('');
+  // v72 (gốc rễ): dòng có ô gộp (colSpan: dòng nhóm, dòng số dư đầu kỳ…) không ăn theo CSS ẩn cột nên lệch khi người dùng ẩn cột.
+  // Sau mỗi lần vẽ, co ô gộp đúng bằng số cột đang ẩn nằm trong phạm vi của nó; ô thường thuộc cột ẩn thì ẩn theo.
+  useEffect(() => {
+    [...(ref.current?.tBodies[0]?.rows ?? [])].forEach((r) => {
+      if (![...r.cells].some((c) => c.hasAttribute('colspan'))) return;
+      let col = 0;
+      [...r.cells].slice(off).forEach((c) => {
+        const cur = c.colSpan || 1;
+        const orig = c.dataset.cs0 && c.dataset.cs1 === String(cur) ? Number(c.dataset.cs0) : cur;
+        const left = orig - vis.filter((i) => i >= col && i < col + orig).length;
+        const span = Math.max(1, left);
+        c.dataset.cs0 = String(orig);
+        c.dataset.cs1 = String(span);
+        if (c.colSpan !== span) c.colSpan = span;
+        if (c.hidden !== left <= 0) c.hidden = left <= 0;
+        col += orig;
+      });
+    });
+  });
   // ---- v59: bảng tự vừa khung (v49: không cuộn ngang ở màn ≥ 1200px). Khi tràn, các cột chữ dài (không phải cột số / thao tác)
   // co lại chia phần còn trống, chữ cắt "…", rê chuột xem đủ. Cột số, ngày, mã giữ nguyên độ rộng. Màn hẹp hơn giữ cuộn ngang như cũ.
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -449,7 +472,7 @@ export function Table({ head, children, minW = 760, right, sort, stack = true, s
     // cột co được: chữ (không phải cột số, thao tác; không chứa nhãn trạng thái / ô nhập), rộng > 120px
     const right0 = right ?? auto;
     const natW = (i: number) => Math.max(...rows.map((r) => r.cells[i + off]?.getBoundingClientRect().width ?? 0));
-    const cand = head.map((_, i) => i).filter((i) => !vis.includes(i) && !(actCol && i === head.length - 1) && !right0.includes(i)
+    const cand = head.map((_, i) => i).filter((i) => !vis.includes(i) && !(actCol && i === head.length - 1) && !right0.includes(i) && !NAME_COL.test(labels[i])
       && !rows.some((r) => r.cells[i + off]?.querySelector('[data-chip],[data-status],[data-sla],input,select')) && natW(i) > 120);
     const need = cand.reduce((s, i) => s + natW(i), 0);
     const avail = w.clientWidth - (tw0 - need) - 4;
@@ -467,7 +490,16 @@ export function Table({ head, children, minW = 760, right, sort, stack = true, s
     // v61: chữ nằm trong khối con (nút, đoạn, hàng flex ảnh + tên) cũng rút gọn bằng "…" thay vì bị cắt cụt
     return `${b},${h}{box-sizing:border-box;max-width:${fit.px[k]}px;overflow:hidden;text-overflow:ellipsis}${b} > *{max-width:100%;min-width:0}${b} > :not(.flex){overflow:hidden;text-overflow:ellipsis}${b} > * > .block{overflow:hidden;text-overflow:ellipsis}${b} > .flex > :last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}${b} .truncate{max-width:100% !important}`;
   }).join('') : '';
-  const css = hideCss + fitCss;
+  // ---- v72: theo tiêu đề cột. Cột tên khách hàng luôn hiện đủ tên (xuống dòng, không cắt "…");
+  // cột mã / SKU / tên sản phẩm / tên đơn / khách hàng ở dòng bấm được hiện dạng liên kết (xanh, rê chuột sang cam)
+  const colCss = labels.map((l, i) => {
+    if (vis.includes(i) || (actCol && i === head.length - 1)) return '';
+    const b = `table[data-tid="${tid}"] > tbody > tr:not(:has(> td[colspan])) > :nth-child(${i + 1 + off})`;
+    const lk = `table[data-tid="${tid}"] > tbody > tr.cursor-pointer:not(:has(> td[colspan])) > :nth-child(${i + 1 + off})`;
+    return (NAME_COL.test(l) ? `${b}{min-width:200px}${b},${b} *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important}` : '')
+      + (LINK_COL.test(l) ? `${lk},${lk} > :first-child:not([data-chip]):not(input){color:rgb(var(--link))!important}${lk}:hover,${lk}:hover > :first-child:not([data-chip]):not(input){color:rgb(var(--link-hover))!important}` : '');
+  }).join('');
+  const css = hideCss + fitCss + colCss;
   // ---- thao tác hàng loạt: đọc chữ của các dòng đã chọn ngay trên bảng
   const grab = (): string[][] => {
     const t = ref.current;

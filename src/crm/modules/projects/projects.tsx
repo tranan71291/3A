@@ -87,7 +87,7 @@ export function LostModal({ lead, onClose }: { lead: Lead; onClose: () => void }
 
 export function projectStatus(l: Lead, now: number | null, quotes: Quote[]): { label: string; tone: Tone } {
   if (isQuoteOverdue(l, now)) return { label: 'Quá hạn báo giá', tone: 'red' };
-  if (l.status === 'QUOTED' && l.priceProtection?.status === 'REQUESTED') return { label: 'Chờ 3M duyệt giá', tone: 'blue' };
+  if (l.status === 'QUOTED' && l.priceProtection?.status === 'REQUESTED') return { label: 'Chờ Hãng duyệt giá', tone: 'blue' };
   if (l.status === 'QUOTED') return { label: lastQuoteOf(l.id, quotes) ? 'Chờ khách phản hồi' : 'Đã gửi báo giá', tone: 'orange' };
   return LEAD_STATUS[l.status];
 }
@@ -116,16 +116,16 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
       onClose={onClose}
       actions={
         <>
-          {['ACCEPTED', 'QUOTED'].includes(l.status) && <button className={cn(btnPrimary, btnSm)} disabled={!canEdit} onClick={() => openComposer({ leadId: l.id, mode: 'QUOTE' })}><FileText className="h-3.5 w-3.5" aria-hidden />{qs.length ? 'Báo giá điều chỉnh' : 'Tạo báo giá'}</button>}
+          {['ACCEPTED', 'QUOTED'].includes(l.status) && <button className={cn(btnPrimary, btnSm)} hidden={!canEdit} onClick={() => openComposer({ leadId: l.id, mode: 'QUOTE' })}><FileText className="h-3.5 w-3.5" aria-hidden />{qs.length ? 'Báo giá điều chỉnh' : 'Tạo báo giá'}</button>}
           {l.status === 'QUOTED' && (
             <>
-              <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--success)/0.15)] text-[rgb(var(--success-fg))] hover:bg-[rgb(var(--success)/0.25)]')} disabled={!canEdit} onClick={() => openWin(l.id)}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Chốt đơn</button>
-              <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))] hover:bg-[rgb(var(--danger)/0.25)]')} disabled={!canEdit} onClick={() => onLost(l)}>Trượt</button>
+              <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--success)/0.15)] text-[rgb(var(--success-fg))] hover:bg-[rgb(var(--success)/0.25)]')} hidden={!canEdit} onClick={() => openWin(l.id)}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Chốt đơn</button>
+              <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))] hover:bg-[rgb(var(--danger)/0.25)]')} hidden={!canEdit} onClick={() => onLost(l)}>Trượt</button>
             </>
           )}
-          {l.status === 'WON' && <button className={cn(btnPrimary, btnSm)} disabled={!canEdit} onClick={() => openComposer(latestC ? { docId: latestC.id, view: true } : { leadId: l.id, quoteId: l.wonQuoteId, mode: 'CONTRACT' })}><FileText className="h-3.5 w-3.5" aria-hidden />{latestC ? 'Mở hợp đồng' : 'Tạo hợp đồng'}</button>}
-          {l.status === 'LOST' && <button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => reopenLead(l.id)}>Mở lại</button>}
-          <button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => onEdit(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa</button>
+          {l.status === 'WON' && <button className={cn(btnPrimary, btnSm)} hidden={!canEdit} onClick={() => openComposer(latestC ? { docId: latestC.id, view: true } : { leadId: l.id, quoteId: l.wonQuoteId, mode: 'CONTRACT' })}><FileText className="h-3.5 w-3.5" aria-hidden />{latestC ? 'Mở hợp đồng' : 'Tạo hợp đồng'}</button>}
+          {l.status === 'LOST' && <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => reopenLead(l.id)}>Mở lại</button>}
+          <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => onEdit(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa</button>
         </>
       }
     >
@@ -145,7 +145,7 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Bóc tách BOQ {l.boqItems?.length ? `(${compact(boqTotal(l))})` : ''}</h3>
-              <button className={cn(btnGhost, btnSm)} disabled={!canEdit || l.status === 'WON' || l.status === 'LOST'} onClick={() => onBoq(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />{l.boqItems?.length ? 'Sửa BOQ' : 'Bóc tách BOQ'}</button>
+              <button className={cn(btnGhost, btnSm)} hidden={!canEdit} disabled={l.status === 'WON' || l.status === 'LOST'} onClick={() => onBoq(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />{l.boqItems?.length ? 'Sửa BOQ' : 'Bóc tách BOQ'}</button>
             </div>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {l.boqFile ? (
@@ -189,8 +189,8 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
 
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Bảo vệ giá 3M</h3>
-              {!pp && ['ACCEPTED', 'QUOTED'].includes(l.status) && <button className={cn(btnGhost, btnSm)} disabled={!canDo('price.request')} onClick={() => onPP(l)}><BadgePercent className="h-3.5 w-3.5" aria-hidden />Đề xuất</button>}
+              <h3 className="text-sm font-semibold">Bảo vệ giá Hãng</h3>
+              {!pp && ['ACCEPTED', 'QUOTED'].includes(l.status) && <button className={cn(btnGhost, btnSm)} hidden={!canDo('price.request')} onClick={() => onPP(l)}><BadgePercent className="h-3.5 w-3.5" aria-hidden />Đề xuất</button>}
             </div>
             {pp ? (
               <div className="rounded bg-[rgb(var(--raised))] p-3 text-sm">
@@ -226,7 +226,7 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Hợp đồng</h3>
-              {l.status === 'WON' && !contracts.length && <button className={cn(btnGhost, btnSm)} disabled={!canEdit} onClick={() => openComposer({ leadId: l.id, quoteId: l.wonQuoteId, mode: 'CONTRACT' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo hợp đồng</button>}
+              {l.status === 'WON' && !contracts.length && <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => openComposer({ leadId: l.id, quoteId: l.wonQuoteId, mode: 'CONTRACT' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo hợp đồng</button>}
             </div>
             <GeneratedDocList leadId={l.id} compact />
           </section>
@@ -393,7 +393,7 @@ export function ProjectsPage() {
     const v = boqTotal(l);
     return isOpp(l)
       && (!t || [l.company, l.code, l.taxCode ?? '', l.boqNote, l.getflySync?.orderCode ?? ''].some((x) => x.toLowerCase().includes(t)))
-      && (dp === 'ALL' || l.dept === dp) && (owner === 'ALL' || l.assignee === owner) && inR(leadDate(l))
+      && (dp === 'ALL' || l.dept === dp) && (owner === 'ALL' || l.assignee === owner) && ((l.status !== 'WON' && l.status !== 'LOST') || inR(leadDate(l)))
       && (!adv.min || v >= adv.min) && (!adv.max || v <= adv.max) && (adv.boq === 'ALL' || (l.boqStatus ?? 'NOT_STARTED') === adv.boq) && (!adv.pp || !!l.priceProtection);
   });
   const list = opp.filter((l) => stMatch(stage, stageM, (s) => l.status === s)).sort((a, b) => Number(isQuoteOverdue(b, now)) - Number(isQuoteOverdue(a, now)) || a.receivedDaysAgo - b.receivedDaysAgo);
@@ -422,7 +422,7 @@ export function ProjectsPage() {
       { label: 'Chốt đơn', icon: CheckCircle2, onClick: () => openWin(l.id), disabled: !canEdit },
       { label: 'Trượt', icon: XCircle, onClick: () => setLostLead(l), disabled: !canEdit },
     ] : []),
-    ...(!l.priceProtection && ['ACCEPTED', 'QUOTED'].includes(l.status) ? [{ label: 'Đề xuất bảo vệ giá 3M', icon: BadgePercent, onClick: () => setPpLead(l), disabled: !canDo('price.request') }] : []),
+    ...(!l.priceProtection && ['ACCEPTED', 'QUOTED'].includes(l.status) ? [{ label: 'Đề xuất bảo vệ giá Hãng', icon: BadgePercent, onClick: () => setPpLead(l), disabled: !canDo('price.request') }] : []),
     ...(l.status === 'LOST' ? [{ label: 'Mở lại', icon: RefreshCw, onClick: () => reopenLead(l.id), disabled: !canEdit }] : []),
     { label: 'Xóa dự án', icon: Trash2, onClick: () => askDelete(l), danger: true, disabled: !canDo('lead.create') },
   ];
@@ -442,7 +442,7 @@ export function ProjectsPage() {
           <AlertTriangle className="hidden h-4 w-4 shrink-0 text-[rgb(var(--danger-fg))] sm:block" aria-hidden />
           <p className="flex-1 text-sm text-[rgb(var(--fg2))]">
             {overdue.length > 0 && <span>{overdue.length} dự án quá hạn nộp báo giá 24 giờ, đã báo Trưởng phòng. </span>}
-            {ppPending > 0 && <span>{ppPending} đề xuất bảo vệ giá đang chờ 3M phản hồi.</span>}
+            {ppPending > 0 && <span>{ppPending} đề xuất bảo vệ giá đang chờ Hãng phản hồi.</span>}
           </p>
         </div>
       )}
@@ -456,7 +456,7 @@ export function ProjectsPage() {
         actions={<>
           <ViewSwitch value={view} onChange={setView} options={['table', 'board', 'gantt']} />
           <RowMenu label="Xuất dữ liệu" items={[{ label: 'Xuất CSV', icon: Download, onClick: () => exportRows(list) }]} />
-          <button className={cn(btnPrimary, btnSm, 'max-lg:hidden')} disabled={!canEdit} onClick={() => openLeadForm(true)}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo dự án</button>
+          <button className={cn(btnPrimary, btnSm, 'max-lg:hidden')} hidden={!canEdit} onClick={() => openLeadForm(true)}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo dự án</button>
         </>}
       >
         <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Phụ trách">
@@ -561,7 +561,7 @@ function AiDraftList({ customer: c }: { customer: Customer }) {
             </div>
             <p className="text-right tabular-nums">{vnd(d.amount)}<span className="block text-xs text-[rgb(var(--muted))]">trước VAT</span></p>
             <div className="flex gap-1">
-              <button className={cn(btnPrimary, btnSm)} disabled={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'QUOTE', customerId: d.customerId, leadId: d.leadId, aiDraftId: d.id })}>Mở để hoàn thiện</button>
+              <button className={cn(btnPrimary, btnSm)} hidden={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'QUOTE', customerId: d.customerId, leadId: d.leadId, aiDraftId: d.id })}>Mở để hoàn thiện</button>
               <button className={cn(btnGhost, btnSm)} disabled={d.createdBy !== me.id && !canDo('project.update')} onClick={() => dismiss(d.id)}>Bỏ nháp</button>
             </div>
           </li>
@@ -605,7 +605,7 @@ export function QuoteHistory({ customer: c }: { customer: Customer }) {
               </div>
               <div className="flex gap-1">
                 <button className={cn(btnGhost, 'p-1.5')} onClick={() => openComposer({ leadId: l?.id, quoteId: q.id, mode: 'QUOTE' })} aria-label={`Xem ${q.code}`}><Eye className="h-3.5 w-3.5" /></button>
-                <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} disabled={!canEdit} onClick={() => setConfirm({ title: 'Xóa báo giá', message: <>Xóa báo giá <b>{q.code}</b>?</>, blocked: q.status === 'ACCEPTED' ? 'Báo giá đã được khách chấp nhận và gắn với đơn hàng, không thể xóa.' : undefined, onConfirm: () => { setQuotes((p) => p.filter((x) => x.id !== q.id)); notify(`Đã xóa ${q.code}`, 'orange'); } })} aria-label={`Xóa ${q.code}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                <button className={cn(btnGhost, 'p-1.5 hover:text-[rgb(var(--danger-fg))]')} hidden={!canEdit} onClick={() => setConfirm({ title: 'Xóa báo giá', message: <>Xóa báo giá <b>{q.code}</b>?</>, blocked: q.status === 'ACCEPTED' ? 'Báo giá đã được khách chấp nhận và gắn với đơn hàng, không thể xóa.' : undefined, onConfirm: () => { setQuotes((p) => p.filter((x) => x.id !== q.id)); notify(`Đã xóa ${q.code}`, 'orange'); } })} aria-label={`Xóa ${q.code}`}><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             </li>
           );

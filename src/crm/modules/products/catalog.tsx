@@ -506,7 +506,7 @@ export function SkuCatalog() {
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:border-b lg:border-[rgb(var(--line))]">
         <div className="min-w-0 flex-1">{viewTabs}</div>
         <div className="flex flex-wrap gap-2 lg:pb-1.5">
-          <button className={cn(btnGhost, btnSm, 'border-0')} disabled={!canEdit} onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" aria-hidden />Nhập Excel</button>
+          <button className={cn(btnGhost, btnSm, 'border-0')} hidden={!canEdit} onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" aria-hidden />Nhập Excel</button>
           <div className="relative" ref={expRef}>
             <button className={cn(btnGhost, btnSm, 'border-0')} onClick={() => setExpOpen((v) => !v)} aria-expanded={expOpen} aria-haspopup="menu"><Download className="h-4 w-4" aria-hidden />Xuất Excel<ChevronDown className="h-3.5 w-3.5" aria-hidden /></button>
             {expOpen && (
@@ -519,7 +519,7 @@ export function SkuCatalog() {
               </div>
             )}
           </div>
-          <button className={cn(btnPrimary, btnSm)} disabled={!canEdit} onClick={() => setModal({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm sản phẩm</button>
+          <button className={cn(btnPrimary, btnSm)} hidden={!canEdit} onClick={() => setModal({})}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm sản phẩm</button>
         </div>
       </div>
 
@@ -628,7 +628,6 @@ export function SkuCatalog() {
               </div>
               {([['onOrder', 'Đang có PO đặt Hãng'], ['hasDocs', 'Có tài liệu (catalogue, datasheet, CO/CQ)'], ['hasImage', 'Có ảnh sản phẩm']] as const).map(([k, label]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.checked })} />{label}</label>)}
             </fieldset>
-            <p className="text-xs text-[rgb(var(--muted))]">Lưu bộ lọc để dùng lại: nút ★ Bộ lọc của tôi cạnh ô tìm kiếm.</p>
           </div>
         </SideSheet>
       )}

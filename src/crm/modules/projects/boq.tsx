@@ -31,8 +31,7 @@ export function BoqEditorModal({ lead, onClose }: { lead: Lead; onClose: () => v
 
   return (
     <Modal title={`Bóc tách BOQ: ${lead.company}`} onClose={onClose} wide footer={<><span className="mr-auto self-center text-sm tabular-nums">Tổng BOQ: <b>{vnd(total)}</b> (ước tính MKT {compact(lead.boqValue)})</span><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} onClick={save}>Lưu BOQ</button></>}>
-      <p className="mb-3 text-xs text-[rgb(var(--muted))]">Mã sản phẩm nên trùng mã trên Getfly để đơn hàng đồng bộ đúng. Sau khi lưu, giá trị dự án lấy theo tổng BOQ thay cho số ước tính.</p>
-      <div className="-mx-5 overflow-x-auto">
+            <div className="-mx-5 overflow-x-auto">
         <table className="dt w-full min-w-[760px] text-sm">
           <thead className="text-xs text-[rgb(var(--muted))]">
             <tr className="border-b border-[rgb(var(--line))] text-left">

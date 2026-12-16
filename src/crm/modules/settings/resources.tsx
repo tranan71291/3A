@@ -58,7 +58,7 @@ export function ResourceSettings() {
     <div className="space-y-4">
       {/* v61: ngành dùng từ "Tài nguyên" không lặp thành "Tài nguyên & tài nguyên" */}
       <SetBlock title={t('resource').trim().toLowerCase() === 'tài nguyên' ? 'Tài nguyên' : `${t('resource')} & tài nguyên`} sub={`${resources.filter((r) => r.active).length} đang dùng · chọn ở trường "Chọn tài nguyên" trong ${t('sale').toLowerCase()}, hệ thống chặn trùng lịch`}
-        action={<button className={cn(btnGhost, btnSm)} disabled={!can || !kinds.length} onClick={() => setEdit(blank())}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm tài nguyên</button>} flush>
+        action={<button className={cn(btnGhost, btnSm)} hidden={!can} disabled={!kinds.length} onClick={() => setEdit(blank())}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm tài nguyên</button>} flush>
         {kinds.length > 1 && (
           <div className="flex gap-1 px-4 pb-3" role="radiogroup" aria-label="Loại tài nguyên">
             {[{ id: 'ALL', label: 'Tất cả' }, ...kinds].map((k) => <button key={k.id} role="radio" aria-checked={kind === k.id} className={cn('rounded-md px-2.5 py-1 text-[13px]', kind === k.id ? 'bg-[rgb(var(--fg))] text-[rgb(var(--surface))]' : 'text-[rgb(var(--fg2))] hover:bg-[rgb(var(--ink)/0.05)]')} onClick={() => setKind(k.id)}>{k.label}</button>)}
@@ -74,7 +74,7 @@ export function ResourceSettings() {
                 <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[220px] truncate" title={r.note}>{r.note || '—'}</span></td>
                 <td className={cn(tdCls, 'tabular-nums')}><span className="block max-w-[260px] truncate" title={up.map((x) => `${x.code}: ${x.text}`).join('\n')}>{up.length ? `${up[0].text}${up.length > 1 ? ` (+${up.length - 1})` : ''}` : '—'}</span></td>
                 <td className={tdCls}><Chip tone={r.active ? 'teal' : 'muted'}>{r.active ? 'Đang dùng' : 'Ngừng dùng'}</Chip></td>
-                <td className={cn(tdLast, 'text-right')}><button className={cn(btnGhost, 'p-1.5')} disabled={!can} onClick={() => setEdit({ ...r })} aria-label={`Sửa ${r.name}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button></td>
+                <td className={cn(tdLast, 'text-right')}><button className={cn(btnGhost, 'p-1.5')} hidden={!can} onClick={() => setEdit({ ...r })} aria-label={`Sửa ${r.name}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button></td>
               </tr>
             ); })}
           </Table>

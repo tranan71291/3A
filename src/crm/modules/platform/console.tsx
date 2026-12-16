@@ -6,7 +6,7 @@ import { Pagination, RowMenu, usePaged } from '../../components/controls';
 import { ConfirmDialog } from '../../components/crud';
 import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, StatCard, Table, Tabs, useSort, useSticky } from '../../components/ui';
 import { cloudMessage } from '../../lib/cloud';
-import { btnGhost, btnPrimary, btnSm, BUSINESS_PROFILE, C, CF_ENTITY, CF_FILTERABLE, CF_TYPE, cfSlug, cloud, CLOUD_ON, CONSOLE_TABS, DATA_VERSION, dataKey, daysTo, defaultTenantReg, DEMO_PASSWORD, EMAIL_RE, fmtDate, fold, headRoleFor, INITIAL_PERMS, INITIAL_SECURITY, inputBase, inputCls, iso, isPlatformEmail, kpiGrid, L_ACT, L_ALL_PAGES, L_DS, L_GRID_FINE, L_ICONSET, L_KIND, lFineH, lGridOf, lToFine, L_LATER, L_PAGES, L_PER, L_PERIOD, L_ROLES, L_STAGE, L_TONE, L_TYPES, L_VAR_KEYS, lAssignLabel, lCondOk, lDrag, lEnsureCore, lFramed, lHasData, lHex, lIsCore, lKind, lMigrate, lNewBlock, lOnTab, lOrderSm, LPageC, lRoleProfit, lRoleSees, lSaleSampleShows, lStarter, L_PAGE_ENTITY, lHealthFull, type LHealth, lListCols, lStarterEntity, lStarterForm, lStarterList, lStarterSale, lTabList, lToneCls, lType, MODULE_DESC, MODULE_GROUP, MODULE_ICON, MODULE_LABEL, MODULES, OPEN_STATUSES, orgOf, ORGS, PAY_TRIGGER, pct, PLATFORM_DOMAIN, portal, PRICE_UNIT, PROVISION_MODULES, ROLE_LABEL, ROLES, rowCls, SNAP_KEEP, SO_FILTERS, SO_HEAD_BTNS, SO_LINE_F, SO_LIST_COLS, SO_LIST_TABS, SO_PERS, SO_SEARCH, SO_SEARCH_DEF, storage, tdCls, tdFirst, tdLast, tempPassword, TENANT_PLAN, todayISO, uid, useApp, verLabel, vnd } from '../../lib/core';
+import { btnGhost, btnPrimary, btnSm, BUSINESS_PROFILE, C, CF_ENTITY, CF_FILTERABLE, CF_TYPE, cfSlug, cloud, CLOUD_ON, CONSOLE_TABS, DATA_VERSION, dataKey, daysTo, defaultTenantReg, DEMO_PASSWORD, EMAIL_RE, fmtDate, fold, headRoleFor, INITIAL_PERMS, INITIAL_SECURITY, inputBase, inputCls, iso, isPlatformEmail, kpiGrid, L_ACT, L_ALL_PAGES, L_DS, L_GRID_FINE, L_ICONSET, L_KIND, lFineH, lGridOf, lToFine, L_LATER, L_PAGES, L_PER, L_PERIOD, L_ROLES, L_STAGE, L_TONE, L_TYPES, L_VAR_KEYS, lAssignLabel, lCondOk, lDrag, lEnsureCore, lFramed, lHasData, lHex, lIsCore, lKind, lMigrate, lNewBlock, lOnTab, lOrderSm, LPageC, lRoleProfit, lRoleSees, lSaleSampleShows, lStarter, L_PAGE_ENTITY, lHealthFull, type LHealth, lListCols, lStarterEntity, lStarterForm, lStarterList, lStarterSale, lTabList, lToneCls, lType, MODULE_DESC, MODULE_GROUP, MODULE_ICON, MODULE_LABEL, MODULES, OPEN_STATUSES, orgOf, ORGS, PAY_TRIGGER, pct, PLATFORM_DOMAIN, portal, PRICE_UNIT, PROVISION_MODULES, ROLE_LABEL, ROLES, rowCls, SNAP_KEEP, SO_FILTERS, SO_HEAD_BTNS, SO_LINE_F, SO_LIST_COLS, SO_LIST_TABS, SO_PERS, SO_SEARCH, SO_SEARCH_DEF, storage, tdCls, tdFirst, tdLast, tempPassword, TENANT_PLAN, tenantLockOf, todayISO, uid, useApp, verLabel, vnd} from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
 import { AddTenantModal, OrgMark } from '../../lib/modules';
 import { hashPassword } from '../../lib/security';
@@ -1177,8 +1177,8 @@ export function ConsoleOverview() {
   const alerts: { tone: Tone; tenant: Org; text: string; tab: ConsoleTab }[] = [];
   rows.forEach(({ o, r, st, left, seatPct, backupAge }) => {
     if (r.status === 'SUSPENDED') alerts.push({ tone: 'red', tenant: o, text: 'Đang tạm dừng: người dùng không đăng nhập được', tab: 'tenants' });
-    if (left < 0) alerts.push({ tone: 'red', tenant: o, text: `Hợp đồng đã hết hạn ${-left} ngày`, tab: 'tenants' });
-    else if (left <= 60) alerts.push({ tone: 'orange', tenant: o, text: `Hợp đồng còn ${left} ngày, cần gia hạn`, tab: 'tenants' });
+    if (left < 0) alerts.push({ tone: 'red', tenant: o, text: `Hợp đồng hết hạn ${-left} ngày: đang bị khóa`, tab: 'tenants' });
+    else if (left <= 60) alerts.push({ tone: 'orange', tenant: o, text: `Hợp đồng còn ${left} ngày, hết hạn sẽ khóa`, tab: 'tenants' });
     if (seatPct >= 0.9) alerts.push({ tone: 'orange', tenant: o, text: `Đã dùng ${Math.round(seatPct * 100)}% số ghế (${st.activeUsers}/${r.seats})`, tab: 'tenants' });
     if (st.version && st.version < DATA_VERSION) alerts.push({ tone: 'orange', tenant: o, text: `Dữ liệu phiên bản ${st.version}, mới nhất ${DATA_VERSION}`, tab: 'data' });
     if (backupAge === null || backupAge > 7) alerts.push({ tone: 'muted', tenant: o, text: backupAge === null ? 'Chưa có bản sao lưu' : `Sao lưu gần nhất ${backupAge} ngày trước`, tab: 'data' });
@@ -1356,12 +1356,14 @@ export function ConsoleTenants() {
                 <td className={cn(tdCls, left < 0 ? 'text-[rgb(var(--danger-fg))]' : left <= 60 ? 'text-[rgb(var(--accent-fg))]' : 'text-[rgb(var(--fg2))]')}>{left < 0 ? `Quá ${-left} ngày` : `Còn ${left} ngày`}</td>
                 <td className={cn(tdCls, 'text-right font-mono text-xs')}>{on} / {PROVISION_MODULES.length}</td>
                 <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--muted))]')}>v{st.version || '—'} · {(st.size / 1024).toFixed(0)} KB</td>
-                <td className={tdCls}><Chip tone={r.status === 'ACTIVE' ? 'teal' : 'red'}>{r.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng'}</Chip></td>
+                <td className={tdCls} data-tenant-status={tenantLockOf(r) ?? 'ACTIVE'}><Chip tone={tenantLockOf(r) ? 'red' : 'teal'}>{tenantLockOf(r) === 'EXPIRED' ? 'Khóa: hết hạn' : r.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng'}</Chip></td>
                 <td className={tdCls} title={r.testMode && r.testModeAt ? `Bật ${fmtDate(iso(new Date(r.testModeAt)))}${r.testModeBy ? ` · ${r.testModeBy}` : ''}` : undefined}>{r.testMode ? <Chip tone="orange">Đang bật</Chip> : <span className="text-[rgb(var(--muted))]">Tắt</span>}</td>
                 <td className={cn(tdLast, 'text-right')}><span className="flex items-center justify-end gap-1">
                   <button className={cn(btnGhost, btnSm)} onClick={() => platform.switchTenant(o.id)}><LogIn className="h-3.5 w-3.5" aria-hidden />{org.id === o.id ? 'Đang mở' : 'Truy cập'}</button>
                   <RowMenu label={`Thao tác ${o.shortName}`} items={[
                     { label: 'Hợp đồng & gói', icon: Pencil, onClick: () => setEdit(r) },
+                    // v72: hợp đồng quá hạn thì doanh nghiệp bị khóa → gia hạn nhanh 12 tháng tính từ ngày hết hạn (đã quá hạn thì từ hôm nay)
+                    { label: 'Gia hạn 12 tháng', icon: CheckCircle2, onClick: () => { const from = r.contractEnd > todayISO() ? r.contractEnd : todayISO(); const d = new Date(`${from}T00:00:00`); d.setFullYear(d.getFullYear() + 1); const end = iso(d); platform.setTenantReg(o.id, { contractEnd: end }); platform.log('TENANT_RENEW', `Gia hạn hợp đồng ${o.shortName}: ${fmtDate(r.contractEnd)} → ${fmtDate(end)}`, o.id); notify(`Đã gia hạn ${o.shortName} đến ${fmtDate(end)}`, 'teal'); } },
                     { label: 'Ngành & mẫu ngành', icon: LayoutTemplate, onClick: () => setInd(o.id) },
                     { label: 'Cấp phép module', icon: SlidersHorizontal, onClick: () => platform.setConsoleTab('modules') },
                     // v69: Chế độ thử nghiệm (bản Test): Giám đốc doanh nghiệp được Sửa / Xóa tự do; máy chủ bỏ qua trigger bảo vệ cho đúng tài khoản đó
@@ -1649,12 +1651,12 @@ export function PricingSettings() {
               <input className={cn(inputCls, 'col-span-12 sm:col-span-5')} value={s.label} disabled={!canCfg} onChange={(e) => setStage(i, { label: e.target.value })} aria-label="Tên đợt" />
               <div className="relative col-span-4 sm:col-span-2"><input className={cn(inputCls, 'pr-7 text-right tabular-nums')} type="number" min={1} max={100} value={s.pct} disabled={!canCfg} onChange={(e) => setStage(i, { pct: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} aria-label="Tỷ lệ" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[rgb(var(--muted))]">%</span></div>
               <select className={cn(inputCls, 'col-span-6 sm:col-span-4')} value={s.trigger} disabled={!canCfg} onChange={(e) => setStage(i, { trigger: e.target.value as PayTrigger })} aria-label="Mốc thu">{(Object.keys(PAY_TRIGGER) as PayTrigger[]).map((k) => <option key={k} value={k}>{PAY_TRIGGER[k]}</option>)}</select>
-              <button className={cn(btnGhost, btnSm, 'col-span-2 sm:col-span-1 justify-center')} disabled={!canCfg || cfg.schedule.length <= 1} onClick={() => setCfg((c) => ({ ...c, schedule: c.schedule.filter((_, k) => k !== i) }))} aria-label="Xóa đợt"><Trash2 className="h-3.5 w-3.5" aria-hidden /></button>
+              <button className={cn(btnGhost, btnSm, 'col-span-2 sm:col-span-1 justify-center')} hidden={!canCfg} disabled={cfg.schedule.length <= 1} onClick={() => setCfg((c) => ({ ...c, schedule: c.schedule.filter((_, k) => k !== i) }))} aria-label="Xóa đợt"><Trash2 className="h-3.5 w-3.5" aria-hidden /></button>
             </li>
           ))}
         </ul>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <button className={cn(btnGhost, btnSm)} disabled={!canCfg || cfg.schedule.length >= 5} onClick={() => setCfg((c) => ({ ...c, schedule: [...c.schedule, { id: uid('ps'), label: 'Đợt giữa', pct: 0, trigger: 'DELIVERY' }] }))}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm đợt</button>
+          <button className={cn(btnGhost, btnSm)} hidden={!canCfg} disabled={cfg.schedule.length >= 5} onClick={() => setCfg((c) => ({ ...c, schedule: [...c.schedule, { id: uid('ps'), label: 'Đợt giữa', pct: 0, trigger: 'DELIVERY' }] }))}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm đợt</button>
           <span className={cn('text-sm tabular-nums', sumPct === 100 ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--danger-fg))]')}>Tổng {sumPct}%</span>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -1664,10 +1666,10 @@ export function PricingSettings() {
           <Field label="Hạn nộp tiền mặt (giờ)" hint="Quá hạn: báo đỏ ở Tổng quan và Trung tâm phê duyệt"><input className={inputCls} type="number" min={1} max={72} value={cfg.submitHours} disabled={!canCfg} onChange={(e) => setCfg({ ...cfg, submitHours: Math.max(1, Number(e.target.value) || 24) })} /></Field>
           <Field label="Số ngày sản xuất mặc định"><input className={inputCls} type="number" min={1} value={cfg.productionDays} disabled={!canCfg} onChange={(e) => setCfg({ ...cfg, productionDays: Math.max(1, Number(e.target.value) || 10) })} /></Field>
         </div>
-        <div className="mt-3 flex gap-2"><button className={btnPrimary} disabled={!canCfg} onClick={saveCfg}>Lưu cấu hình</button><button className={btnGhost} onClick={() => setCfg(mfgConfig)}>Hoàn tác</button></div>
+        <div className="mt-3 flex gap-2"><button className={btnPrimary} hidden={!canCfg} onClick={saveCfg}>Lưu cấu hình</button><button className={btnGhost} onClick={() => setCfg(mfgConfig)}>Hoàn tác</button></div>
       </Panel>
 
-      <Panel title={`Bảng đơn giá theo sản phẩm / vật liệu (${priceItems.length})`} action={<button className={cn(btnPrimary, btnSm)} disabled={!can} onClick={() => setEdit({ id: uid('pi'), code: '', name: '', category: cat !== 'ALL' ? cat : '', unit: 'M2', price: 0, cost: 0, minMeasure: 1, active: true })}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm hạng mục</button>}>
+      <Panel title={`Bảng đơn giá theo sản phẩm / vật liệu (${priceItems.length})`} action={<button className={cn(btnPrimary, btnSm)} hidden={!can} onClick={() => setEdit({ id: uid('pi'), code: '', name: '', category: cat !== 'ALL' ? cat : '', unit: 'M2', price: 0, cost: 0, minMeasure: 1, active: true })}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm hạng mục</button>}>
         <div className="mb-3 flex flex-wrap gap-2">
           <div className="relative min-w-[180px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--muted))]" aria-hidden /><input className={cn(inputCls, 'pl-9')} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm mã, tên" /></div>
           <select className={cn(inputBase, 'w-auto')} value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Nhóm"><option value="ALL">Tất cả nhóm</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select>
@@ -1686,8 +1688,8 @@ export function PricingSettings() {
                 <td className={cn(tdCls, 'tabular-nums', gm < 20 ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--success-fg))]')}>{gm.toFixed(0)}%</td>
                 <td className={cn(tdCls, 'text-xs')}>{p.unit === 'M2' || p.unit === 'MD' ? `${p.minMeasure ?? 0} ${PRICE_UNIT[p.unit].short}` : '—'}</td>
                 <td className={tdLast}><span className="flex gap-1.5">
-                  <button className={cn(btnGhost, btnSm)} disabled={!can} onClick={() => setEdit(p)} aria-label={`Sửa ${p.code}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button>
-                  <button className={cn(btnGhost, btnSm)} disabled={!can} onClick={() => setPriceItems((all) => all.map((x) => (x.id === p.id ? { ...x, active: !x.active } : x)))}>{p.active ? 'Ngừng' : 'Dùng lại'}</button>
+                  <button className={cn(btnGhost, btnSm)} hidden={!can} onClick={() => setEdit(p)} aria-label={`Sửa ${p.code}`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button className={cn(btnGhost, btnSm)} hidden={!can} onClick={() => setPriceItems((all) => all.map((x) => (x.id === p.id ? { ...x, active: !x.active } : x)))}>{p.active ? 'Ngừng' : 'Dùng lại'}</button>
                 </span></td>
               </tr>
             );

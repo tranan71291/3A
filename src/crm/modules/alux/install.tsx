@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Banknote, CalendarDays, Camera, ClipboardCheck, Download, HardHat, MapPin, Pencil, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { Banknote, CalendarDays, Camera, ClipboardCheck, Download, MapPin, Pencil, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { removeWithUndo } from '../../app/context';
 import { Pagination, RowMenu, usePaged } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
 import { useInRange } from '../../components/filters';
 import { Sla } from '../../components/sla';
-import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, StatCard, Table, useSticky } from '../../components/ui';
-import { addMonthsISO, btnBase, btnGhost, btnPrimary, btnSm, C, compact, esc, fmtDate, fmtDT, inputCls, INSTALL_VIEW, installView, jobCustName, jobPhone, kpiGrid, nextCode, pad2, rowCls, tdCls, tdFirst, tdLast, todayISO, toLocal, uid, useApp, vnd } from '../../lib/core';
+import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, useSticky } from '../../components/ui';
+import { addMonthsISO, btnBase, btnGhost, btnPrimary, btnSm, compact, esc, fmtDate, fmtDT, inputCls, INSTALL_VIEW, installView, jobCustName, jobPhone, nextCode, pad2, rowCls, tdCls, tdFirst, tdLast, todayISO, toLocal, uid, useApp, vnd } from '../../lib/core';
 import type { CompanyInfo, InstallAcceptance, InstallJob, InstallRow, InstallView, Job, Receipt, WorkOrder } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { compressImage, jobMoney } from '../../lib/workshop';
@@ -398,16 +398,10 @@ export function InstallModule() {
   const list = rows.filter((r) => (st === 'ALL' || r.view === st) && (!t || `${r.job ? jobCustName(r.job, customers) : ''} ${r.job ? jobPhone(r.job, customers) : ''} ${r.ij?.address ?? r.job?.siteAddress ?? ''}`.toLowerCase().includes(t)))
     .sort((a, b) => order.indexOf(a.view) - order.indexOf(b.view) || (a.view === 'DONE' ? b.time.localeCompare(a.time) : a.time.localeCompare(b.time)));
   const paged = usePaged(list, 20);
-  const in7 = toLocal(new Date(Date.now() + 7 * 864e5));
   const nowL = toLocal(new Date());
   return (
     <div className="space-y-4">
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Chờ hẹn lắp" value={String(count('WAIT'))} icon={CalendarDays} color={C.orange} sub="Xưởng đã hoàn thành" />
-        <StatCard label="Lịch 7 ngày tới" value={String(installJobs.filter((i) => i.status === 'SCHEDULED' && i.from >= nowL.slice(0, 10) && i.from <= in7).length)} icon={HardHat} color={C.blue} sub={`${count('IN_PROGRESS')} đang lắp đặt`} />
-        <StatCard label="Chờ thu tiền" value={String(count('WAIT_PAYMENT'))} icon={Banknote} color={C.red} sub={compact(rows.filter((r) => r.view === 'WAIT_PAYMENT' && r.job).reduce((s, r) => s + jobMoney(r.job!, receipts).receivable, 0))} />
-        <StatCard label="Hoàn tất trong kỳ" value={String(count('DONE'))} icon={ShieldCheck} color={C.teal} sub="Đã thu đủ, đang bảo hành" />
-      </div>
+      {/* v72: bỏ hàng thẻ KPI (trùng số đếm trên các nút trạng thái); số việc cần xử lý nằm ngay trên nút lọc */}
       <div className="tb40 flex flex-col gap-2 lg:flex-row lg:items-center">
         <SearchBox value={q} onChange={setQ} placeholder="Tìm khách hàng, số điện thoại, địa chỉ" />
         <div className="min-w-0 flex-1"><StagePills items={[{ id: 'ALL' as InstallView | 'ALL', label: 'Tất cả', count: rows.length }, ...order.map((v) => ({ id: v as InstallView | 'ALL', label: INSTALL_VIEW[v].label, short: INSTALL_VIEW[v].short, count:count(v) }))]} value={st} onChange={(v) => { setSt(v); paged.setPage(1); }} /></div>
@@ -436,7 +430,7 @@ export function InstallModule() {
                 <td className={tdCls}><Chip tone={INSTALL_VIEW[r.view].tone}>{INSTALL_VIEW[r.view].label}</Chip></td>
                 <td className={cn(tdLast, 'text-right')}>
                   {r.ij && <span className="inline-block align-middle" onClick={(e) => e.stopPropagation()}><RowMenu items={[{ label: 'Xem / sửa lịch lắp', icon: Pencil, onClick: () => setOpen(r.ij!.id) }, { label: 'Xóa lịch lắp', icon: Trash2, danger: true, disabled: !canDo('install.delete') || r.ij.status === 'ACCEPTED', onClick: () => removeWithUndo(setInstallJobs, r.ij!, notify, `Đã xóa ${r.ij!.code}`) }]} /></span>}
-                  {r.view === 'WAIT' && <button className={cn(btnGhost, btnSm)} disabled={!canDo('install.manage')} onClick={(e) => { e.stopPropagation(); if (r.wo) setSchedule(r.wo); }}><CalendarDays className="h-3.5 w-3.5" aria-hidden />Hẹn lắp</button>}
+                  {r.view === 'WAIT' && <button className={cn(btnGhost, btnSm)} hidden={!canDo('install.manage')} onClick={(e) => { e.stopPropagation(); if (r.wo) setSchedule(r.wo); }}><CalendarDays className="h-3.5 w-3.5" aria-hidden />Hẹn lắp</button>}
                 </td>
               </tr>
             ))}

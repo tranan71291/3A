@@ -129,9 +129,10 @@ export function AllocationPage() {
 
   const match = (l: Lead) => {
     const t = q.trim().toLowerCase();
-    return (!t || [l.company, l.code, l.taxCode ?? '', l.phone].some((v) => v.toLowerCase().includes(t))) && stMatch(st as LeadStatus | 'ALL', stM, (s) => l.status === s) && (reg === 'ALL' || l.region === reg) && (seg === 'ALL' || l.segment === seg) && inR(leadDate(l));
+    return (!t || [l.company, l.code, l.taxCode ?? '', l.phone].some((v) => v.toLowerCase().includes(t))) && stMatch(st as LeadStatus | 'ALL', stM, (s) => l.status === s) && (reg === 'ALL' || l.region === reg) && (seg === 'ALL' || l.segment === seg) && ((l.status !== 'WON' && l.status !== 'LOST') || inR(leadDate(l)));
   };
-  const scope = leads.filter((l) => inR(leadDate(l)));
+  // v72: lead chưa chốt / chưa trượt luôn tính, bất kể kỳ đang lọc
+  const scope = leads.filter((l) => (l.status !== 'WON' && l.status !== 'LOST') || inR(leadDate(l)));
   const unrouted = leads.filter((l) => (l.status === 'NEW' || l.status === 'NURTURE') && match(l));
   const late = scope.filter((l) => isAcceptLate(l, now) || isQuoteOverdue(l, now)).length;
   const depts = role === 'BOD' || role === 'MKT_LEAD' ? routableDepts : routableDepts.filter((d) => d.code === me.dept);
@@ -165,8 +166,8 @@ export function AllocationPage() {
   const sel = useSelection(tableRows.filter((l) => ['NEW', 'NURTURE', 'ROUTED'].includes(l.status)).map((l) => l.id));
   const slaCell = (l: Lead) => l.status === 'ASSIGNED' ? <SlaTimer deadline={l.slaDeadline ?? 0} now={now} /> : l.status === 'ACCEPTED' ? <QuoteTimer deadline={l.quoteDeadline} now={now} /> : <AgeBadge hours={leadAgeH(l, now)} />;
   const actionCell = (l: Lead) => l.status === 'NEW' ? <RouteMenu lead={l} />
-    : l.status === 'ROUTED' ? <button disabled={!canAssignIn(l.dept)} className={cn(btnGhost, btnSm)} onClick={() => setAssigning(l)}>Chỉ định</button>
-    : l.status === 'ASSIGNED' ? <button disabled={!canAcceptLead(l)} className={cn(btnGhost, btnSm)} onClick={() => acceptLead(l.id)}>Tiếp nhận</button>
+    : l.status === 'ROUTED' ? <button hidden={!canAssignIn(l.dept)} className={cn(btnGhost, btnSm)} onClick={() => setAssigning(l)}>Chỉ định</button>
+    : l.status === 'ASSIGNED' ? <button hidden={!canAcceptLead(l)} className={cn(btnGhost, btnSm)} onClick={() => acceptLead(l.id)}>Tiếp nhận</button>
     : null;
 
   type Col = { key: string; title: string; icon: typeof Wallet; tint: string; count: number; body: ReactNode; drop?: DeptCode };
@@ -199,8 +200,8 @@ export function AllocationPage() {
             {limit(d.code, inDept).map((l) => (
               <div key={l.id} draggable={canRoute && l.status === 'ROUTED'} onDragStart={(e) => e.dataTransfer.setData('text/plain', l.id)}>
                 <LeadCard l={l} now={now} onMenu={menuFor(l)} action={
-                  l.status === 'ROUTED' ? <button disabled={!canAssignIn(l.dept)} className={cn(btnPrimary, 'px-2.5 py-1 text-xs')} onClick={() => setAssigning(l)}>Chỉ định</button>
-                  : l.status === 'ASSIGNED' ? <button disabled={!canAcceptLead(l)} className={cn(btnGhost, btnSm)} onClick={() => acceptLead(l.id)}>Tiếp nhận</button>
+                  l.status === 'ROUTED' ? <button hidden={!canAssignIn(l.dept)} className={cn(btnPrimary, 'px-2.5 py-1 text-xs')} onClick={() => setAssigning(l)}>Chỉ định</button>
+                  : l.status === 'ASSIGNED' ? <button hidden={!canAcceptLead(l)} className={cn(btnGhost, btnSm)} onClick={() => acceptLead(l.id)}>Tiếp nhận</button>
                   : <span className="text-[11px] text-[rgb(var(--muted))]">Đang báo giá</span>
                 } />
               </div>
@@ -222,7 +223,7 @@ export function AllocationPage() {
         actions={<>
           <ViewSwitch value={view} onChange={setView} options={['table', 'board']} />
         </>}
-        chips={<ChipFilter value={st === 'ALL' ? 'ALL' : st as LeadStatus} onChange={(v) => setSt(v)} multi={stM} onMulti={setStM} total={tableRows.length} options={(['NEW', 'NURTURE', 'ROUTED', 'ASSIGNED', 'ACCEPTED'] as LeadStatus[]).map((x) => ({ value: x, label: LEAD_STATUS[x].label, short: LEAD_STATUS[x].short, count: leads.filter((l) => l.status === x && inR(leadDate(l))).length }))} />}
+        chips={<ChipFilter value={st === 'ALL' ? 'ALL' : st as LeadStatus} onChange={(v) => setSt(v)} multi={stM} onMulti={setStM} total={tableRows.length} options={(['NEW', 'NURTURE', 'ROUTED', 'ASSIGNED', 'ACCEPTED'] as LeadStatus[]).map((x) => ({ value: x, label: LEAD_STATUS[x].label, short: LEAD_STATUS[x].short, count: scope.filter((l) => l.status === x).length }))} />}
         statusOptions={(['NEW', 'NURTURE', 'ROUTED', 'ASSIGNED', 'ACCEPTED'] as LeadStatus[]).map((s) => ({ value: s, label: LEAD_STATUS[s].label }))}>
         <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={reg} onChange={(e) => setReg(e.target.value as 'ALL' | Region)} aria-label="Khu vực">
           <option value="ALL">Tất cả khu vực</option>
@@ -239,7 +240,7 @@ export function AllocationPage() {
       {view === 'table' && (
         <>
           <BulkBar count={sel.ids.length} onClear={sel.clear}>
-            {routableDepts.map((d) => <button key={d.code} className={cn(btnGhost, btnSm)} disabled={!canRoute} onClick={() => { routeLeads(sel.ids, d.code); sel.clear(); }}><ArrowRight className="h-3.5 w-3.5" aria-hidden />Phân về {d.short}</button>)}
+            {routableDepts.map((d) => <button key={d.code} className={cn(btnGhost, btnSm)} hidden={!canRoute} onClick={() => { routeLeads(sel.ids, d.code); sel.clear(); }}><ArrowRight className="h-3.5 w-3.5" aria-hidden />Phân về {d.short}</button>)}
           </BulkBar>
           <Panel>
             <Table stt={Math.max(0, paged.from - 1)} minW={1000} optional={[3]} head={[
