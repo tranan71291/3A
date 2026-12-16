@@ -7,12 +7,14 @@ import { Pagination, usePaged } from '../../components/controls';
 import { StatusBar, useInRange } from '../../components/filters';
 import { FilterChips, FilterPopover } from '../../components/kit/filter-popover';
 import { Chip, Code, EmptyState, Field, Modal, Panel, StatCard, Table, Tabs, useSort, useSticky } from '../../components/ui';
-import { addWh, btnDanger, btnGhost, btnPrimary, btnSm, C, compact, downloadBlob, esc, fmtDate, fold, inputBase, inputCls, kpiGrid, MAIN_WH, MOVE_LABEL, moveEffect, nextVoucherCode, rangeText, reservedInStock, rowCls, saleIssQ, saleRetQ, tdCls, tdFirst, tdLast, todayISO, uid, useApp, V_STATUS, VOUCHER_META, vStatusLabel, whQty } from '../../lib/core';
+import { addWh, btnDanger, btnGhost, btnPrimary, btnSm, C, compact, downloadBlob, esc, fmtDate, fold, inputBase, inputCls, kpiGrid, MAIN_WH, MOVE_LABEL, moveEffect, nextVoucherCode, rangeText, rowCls, saleIssQ, saleRetQ, tdCls, tdFirst, tdLast, todayISO, uid, useApp, V_STATUS, VOUCHER_META, vStatusLabel, whQty } from '../../lib/core';
 import { xlsxBlob } from '../../lib/csv';
+import { stockFigures } from '../../lib/domain/stock';
 import type { SkuItem, StockMove, StockVoucher, SvLine, VoucherStatus, VoucherType, WarehouseInfo, WhTab } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { docShell, printHtml } from '../sales/templates';
 import { WarehouseSettings } from '../settings/security-data';
+import { ConversionList } from './conversion';
 
 /** Áp (sign = 1) hoặc hoàn (sign = -1) một phiếu: trả về danh mục mới + bút toán thẻ kho, hoặc lỗi thiếu tồn */
 export function applyVoucher(v: StockVoucher, sign: 1 | -1, skus: SkuItem[], whs: WarehouseInfo[], by?: string): { skus: SkuItem[]; moves: Omit<StockMove, 'id'>[]; error?: string } {
@@ -44,14 +46,8 @@ export function applyVoucher(v: StockVoucher, sign: 1 | -1, skus: SkuItem[], whs
 
 export function useWarehouseData() {
   const { warehouses, reservations, stockVouchers, me, canDo } = useApp();
-  const main = warehouses.find((w) => w.main)?.id ?? MAIN_WH;
-  const reserved = (sku: string) => reservedInStock(sku, reservations);
-  /** Tồn thực tế tại kho (gồm hàng giữ chỗ ở kho tổng) */
-  const actual = (s: SkuItem, wh: string | 'ALL') => (wh === 'ALL' ? s.stock + reserved(s.sku) : whQty(s, wh, warehouses) + (wh === main ? reserved(s.sku) : 0));
-  /** Đang chờ xuất / chờ chuyển đi khỏi kho */
-  const pendingOut = (sku: string, wh: string | 'ALL') => stockVouchers.filter((v) => v.status === 'PENDING' && (v.type === 'OUT' || (v.type === 'TRANSFER' && wh !== 'ALL')) && (wh === 'ALL' || v.whId === wh)).reduce((a, v) => a + v.lines.filter((l) => l.sku === sku).reduce((b, l) => b + l.qty, 0), 0);
-  /** Khả dụng = tồn tự do − đang chờ xuất */
-  const available = (s: SkuItem, wh: string | 'ALL') => Math.max(0, (wh === 'ALL' ? s.stock : whQty(s, wh, warehouses)) - pendingOut(s.sku, wh));
+  // v64: tồn thực tế / đang chờ xuất / khả dụng tính bằng hàm thuần dùng chung với Trợ lý AI (cùng công thức như trước)
+  const { main, reserved, actual, pendingOut, available } = stockFigures({ warehouses, reservations, stockVouchers });
   const canApprove = (v: StockVoucher) => canDo('stock.approve') || [v.whId, v.toWhId].some((id) => warehouses.find((w) => w.id === id)?.managerId === me?.id);
   return { main, reserved, actual, available, pendingOut, canApprove };
 }
@@ -85,7 +81,9 @@ export function VoucherModal({ type, voucher, preset, onClose, focusReject }: { 
   if (f.saleId) f.lines.forEach((l) => { if (l.req != null && l.qty > l.req) errs.push(`${l.sku} vượt ${type === 'IN' ? 'số được trả' : 'số yêu cầu'} (${l.req})`); });
   if (type === 'TRANSFER' && (!f.toWhId || f.toWhId === f.whId)) errs.push('Chọn kho đến khác kho đi');
   if ((type === 'OUT' || type === 'TRANSFER') && !ro && !f.saleId) f.lines.forEach((l) => { const s = skuOf(l.sku); if (s && l.qty > whQty(s, f.whId, warehouses)) errs.push(`${l.sku} vượt tồn kho (${whQty(s, f.whId, warehouses)})`); });
-  const total = f.lines.reduce((a, l) => a + l.qty * (l.price ?? 0), 0);
+  /** v67: phiếu của lệnh chuyển đổi ghi giá vốn (SP nguồn / đích, vật tư): ẩn đơn giá với người không xem được giá vốn */
+  const hidePrice = !!f.convId && !canDo('price.viewCost');
+  const total = hidePrice ? 0 : f.lines.reduce((a, l) => a + l.qty * (l.price ?? 0), 0);
   const persist = (v: StockVoucher) => setStockVouchers((all) => (all.some((x) => x.id === v.id) ? all.map((x) => (x.id === v.id ? v : x)) : [v, ...all]));
   const submit = () => {
     if (errs.length) return notify(errs[0], 'red');
@@ -124,14 +122,14 @@ export function VoucherModal({ type, voucher, preset, onClose, focusReject }: { 
   };
   const print = () => {
     const wh = (id?: string) => warehouses.find((w) => w.id === id)?.name ?? '';
-    const rows = f.lines.map((l, i) => { const s = skuOf(l.sku); return `<tr><td>${i + 1}</td><td>${esc(l.sku)}</td><td>${esc(s?.name ?? '')}</td><td>${esc(s?.unit ?? '')}</td>${type === 'COUNT' ? `<td class="r">${l.system ?? ''}</td>` : ''}<td class="r">${l.qty.toLocaleString('vi-VN')}</td>${type === 'COUNT' ? `<td class="r">${l.diff ?? l.qty - (l.system ?? 0)}</td>` : `<td class="r">${(l.price ?? 0).toLocaleString('vi-VN')}</td><td class="r">${(l.qty * (l.price ?? 0)).toLocaleString('vi-VN')}</td>`}</tr>`; }).join('');
+    const rows = f.lines.map((l, i) => { const s = skuOf(l.sku); return `<tr><td>${i + 1}</td><td>${esc(l.sku)}</td><td>${esc(s?.name ?? '')}</td><td>${esc(s?.unit ?? '')}</td>${type === 'COUNT' ? `<td class="r">${l.system ?? ''}</td>` : ''}<td class="r">${l.qty.toLocaleString('vi-VN')}</td>${type === 'COUNT' ? `<td class="r">${l.diff ?? l.qty - (l.system ?? 0)}</td>` : hidePrice ? '<td class="r">—</td><td class="r">—</td>' : `<td class="r">${(l.price ?? 0).toLocaleString('vi-VN')}</td><td class="r">${(l.qty * (l.price ?? 0)).toLocaleString('vi-VN')}</td>`}</tr>`; }).join('');
     printHtml(docShell(`${f.code}`, `<h1>${esc(meta.label.toUpperCase())}</h1><p class="c">Số: <b>${esc(f.code)}</b> · Ngày ${fmtDate(f.date)}</p>
       <p><b>${esc(company.legalName || company.shortName)}</b></p>
       <p>${type === 'TRANSFER' ? `Kho đi: ${esc(wh(f.whId))} → Kho đến: ${esc(wh(f.toWhId))}` : `Kho: ${esc(wh(f.whId))}`}</p>
       <p>Lý do: ${esc(f.reason)}${f.partner ? ` · ${type === 'IN' ? 'Nhà cung cấp' : 'Khách hàng'}: ${esc(f.partner)}` : ''}${f.ref ? ` · Chứng từ gốc: ${esc(f.ref)}` : ''}</p>
       ${f.note ? `<p>Diễn giải: ${esc(f.note)}</p>` : ''}
       <table class="items"><thead><tr><th>STT</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th>${type === 'COUNT' ? '<th>Sổ sách</th><th>Thực tế</th><th>Chênh lệch</th>' : '<th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th>'}</tr></thead><tbody>${rows}</tbody></table>
-      ${type === 'COUNT' ? '' : `<p class="r"><b>Tổng cộng: ${total.toLocaleString('vi-VN')} đ</b></p>`}
+      ${type === 'COUNT' || hidePrice ? '' : `<p class="r"><b>Tổng cộng: ${total.toLocaleString('vi-VN')} đ</b></p>`}
       <table class="layout sign"><tr><td>Người lập<br><br><br>${esc(userName(f.requestedBy))}</td><td>Thủ kho<br><br><br>${esc(userName(warehouses.find((w) => w.id === f.whId)?.managerId))}</td><td>${type === 'IN' ? 'Người giao hàng' : 'Người nhận hàng'}<br><br><br></td><td>Người duyệt<br><br><br>${esc(userName(f.approvedBy))}</td></tr></table>`));
   };
   const partnerList = type === 'IN' ? Array.from(new Set(pos.map((p) => p.vendor))) : customers.map((c) => c.name);
@@ -152,7 +150,7 @@ export function VoucherModal({ type, voucher, preset, onClose, focusReject }: { 
           <Field label="Ngày chứng từ"><input type="date" className={inputCls} value={f.date} onChange={(e) => set('date', e.target.value)} /></Field>
           <Field label={type === 'TRANSFER' ? 'Kho đi' : type === 'IN' ? 'Nhập tại kho' : type === 'OUT' ? 'Xuất tại kho' : 'Kho kiểm kê'}><select className={inputCls} value={f.whId} onChange={(e) => setF((p) => ({ ...p, whId: e.target.value, lines: type === 'COUNT' ? [] : p.lines }))}>{act.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></Field>
           {type === 'TRANSFER' ? <Field label="Kho đến"><select className={inputCls} value={f.toWhId ?? ''} onChange={(e) => set('toWhId', e.target.value)}>{act.filter((w) => w.id !== f.whId).map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></Field>
-            : <Field label="Loại phiếu"><select className={inputCls} value={f.reason} onChange={(e) => set('reason', e.target.value)}>{meta.reasons.map((r) => <option key={r}>{r}</option>)}</select></Field>}
+            : <Field label="Loại phiếu"><select className={inputCls} value={f.reason} onChange={(e) => set('reason', e.target.value)}>{(meta.reasons.includes(f.reason) ? meta.reasons : [...meta.reasons, f.reason]).map((r) => <option key={r}>{r}</option>)}</select></Field>}
           <Field label="Chứng từ gốc" hint={type === 'IN' ? 'Mã PO / hóa đơn' : 'Mã đơn hàng / dự án'}><input className={inputCls} value={f.ref ?? ''} onChange={(e) => set('ref', e.target.value || undefined)} placeholder={type === 'IN' ? 'VD: PO-0012' : 'VD: DH52163'} /></Field>
           {(type === 'IN' || type === 'OUT') && <Field label={type === 'IN' && !f.saleId ? 'Nhà cung cấp' : 'Khách hàng'} className="sm:col-span-2"><input className={inputCls} list={`vp-${type}`} value={f.partner ?? ''} onChange={(e) => set('partner', e.target.value || undefined)} /><datalist id={`vp-${type}`}>{partnerList.map((p) => <option key={p} value={p} />)}</datalist></Field>}
           <Field label="Diễn giải" className={type === 'IN' || type === 'OUT' ? 'sm:col-span-2' : 'sm:col-span-4'}><input className={inputCls} value={f.note ?? ''} onChange={(e) => set('note', e.target.value || undefined)} /></Field>
@@ -188,17 +186,22 @@ export function VoucherModal({ type, voucher, preset, onClose, focusReject }: { 
                   <td className="px-3 py-2 text-right tabular-nums text-[rgb(var(--muted))]">{s ? sys.toLocaleString('vi-VN') : '—'}</td>
                   <td className="px-3 py-2 text-right"><input type="number" min={0} disabled={ro} className={cn(inputBase, 'w-24 py-1 text-right')} value={l.qty} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label={`Số lượng ${l.sku}`} /></td>
                   {type === 'COUNT' ? <td className={cn('px-3 py-2 text-right font-semibold tabular-nums', diff > 0 ? 'text-[rgb(var(--success-fg))]' : diff < 0 ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--muted))]')}>{diff > 0 ? '+' : ''}{diff.toLocaleString('vi-VN')}</td>
+                    : hidePrice ? <><td className="px-3 py-2 text-right text-[rgb(var(--muted))]">—</td><td className="px-3 py-2 text-right text-[rgb(var(--muted))]">—</td></>
                     : <><td className="px-3 py-2 text-right"><input type="number" min={0} disabled={ro} className={cn(inputBase, 'w-32 py-1 text-right')} value={l.price ?? 0} onChange={(e) => setLine(i, { price: Number(e.target.value) })} aria-label={`Đơn giá ${l.sku}`} /></td><td className="px-3 py-2 text-right tabular-nums">{(l.qty * (l.price ?? 0)).toLocaleString('vi-VN')}</td></>}
                   <td className="px-2 py-2 text-right">{!ro && !f.saleId && <button className="rounded p-1 text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))]" onClick={() => setF((p) => ({ ...p, lines: p.lines.filter((_, j) => j !== i) }))} aria-label={`Bỏ ${l.sku}`}><X className="h-4 w-4" aria-hidden /></button>}</td>
                 </tr>
               ); })}
               {!f.lines.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-sm text-[rgb(var(--muted))]">Chưa có dòng hàng. Gõ mã hoặc tên hàng ở ô phía trên.</td></tr>}
             </tbody>
-            {type !== 'COUNT' && f.lines.length > 0 && <tfoot><tr className="border-t border-[rgb(var(--line))] font-semibold"><td className="px-3 py-2" colSpan={f.saleId ? 5 : 4}>Tổng cộng ({f.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('vi-VN')} đơn vị)</td><td className="px-3 py-2 text-right tabular-nums">{total.toLocaleString('vi-VN')}</td><td /></tr></tfoot>}
+            {type !== 'COUNT' && f.lines.length > 0 && <tfoot><tr className="border-t border-[rgb(var(--line))] font-semibold"><td className="px-3 py-2" colSpan={f.saleId ? 5 : 4}>Tổng cộng ({f.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('vi-VN')} đơn vị)</td><td className="px-3 py-2 text-right tabular-nums">{hidePrice ? '—' : total.toLocaleString('vi-VN')}</td><td /></tr></tfoot>}
           </table>
         </div>
         {!ro && errs.length > 0 && f.lines.length > 0 && <p className="text-sm text-[rgb(var(--danger-fg))]">{errs.join(' · ')}</p>}
-        {voucher && voucher.status !== 'CANCELLED' && (appr || (voucher.status === 'PENDING' && voucher.requestedBy === me?.id)) && (
+        {/* v67: phiếu sinh khi hoàn thành lệnh chuyển đổi: chỉ xem, không hủy lẻ (hủy sẽ lệch giữ chỗ / giá vốn của lệnh) */}
+        {f.convId && (
+          <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">Phiếu sinh khi hoàn thành lệnh chuyển đổi <button className="font-medium text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { onClose(); app.setOpenConv(f.convId ?? null); }}>{app.conversionOrders.find((o) => o.id === f.convId)?.code ?? f.ref}</button>. Phiếu chỉ xem, không hủy lẻ từng phiếu.</p>
+        )}
+        {voucher && !f.convId && voucher.status !== 'CANCELLED' && (appr || (voucher.status === 'PENDING' && voucher.requestedBy === me?.id)) && (
           <div className="flex flex-col gap-2 rounded-md border border-[rgb(var(--danger)/0.3)] p-3 sm:flex-row sm:items-center">
             <input ref={whyRef} className={cn(inputBase, 'flex-1')} value={cancelWhy} onChange={(e) => setCancelWhy(e.target.value)} placeholder={voucher.status === 'DONE' ? 'Lý do hủy (tồn kho sẽ được hoàn lại)' : 'Lý do từ chối / hủy phiếu'} aria-label="Lý do hủy" />
             <button className={cn(btnDanger, btnSm)} onClick={cancel}>Hủy phiếu</button>
@@ -427,7 +430,7 @@ export function StockXnt() {
 }
 
 export function WarehouseModule() {
-  const { stockVouchers, warehouses, canDo, setIntent } = useApp();
+  const { stockVouchers, warehouses, canDo, setIntent, conversionOrders } = useApp();
   const [tab, setTab] = useSticky<WhTab>('WarehouseModule.tab', 'stock');
   const c = (t: VoucherType) => stockVouchers.filter((v) => v.type === t).length;
   const p = stockVouchers.filter((v) => v.status === 'PENDING').length;
@@ -436,7 +439,10 @@ export function WarehouseModule() {
     <div className="space-y-4">
       <Tabs tabs={[
         { id: 'stock' as WhTab, label: 'Tồn kho' }, { id: 'in' as WhTab, label: 'Phiếu kho', count: stockVouchers.length }, { id: 'card' as WhTab, label: 'Thẻ kho' },
-        { id: 'xnt' as WhTab, label: 'Xuất nhập tồn' }, { id: 'list' as WhTab, label: 'Danh mục kho', count: warehouses.length },
+        { id: 'xnt' as WhTab, label: 'Xuất nhập tồn' },
+        // v67: lệnh chuyển đổi / tách–ghép (số đếm = lệnh đang mở)
+        { id: 'conv' as WhTab, label: 'Chuyển đổi / Tách–ghép', count: conversionOrders.filter((o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED').length },
+        { id: 'list' as WhTab, label: 'Danh mục kho', count: warehouses.length },
       ]} value={vt ? 'in' : tab} onChange={setTab}
         aside={(canDo('stock.voucher') || canDo('stock.approve')) ? <>
           <button className={cn(btnGhost, btnSm)} onClick={() => { setTab('count'); setIntent('wh.new.COUNT'); }}><ClipboardCheck className="h-3.5 w-3.5" aria-hidden />Kiểm kho</button>
@@ -457,6 +463,7 @@ export function WarehouseModule() {
       {tab === 'count' && <VoucherList type="COUNT" />}
       {tab === 'card' && <StockCard />}
       {tab === 'xnt' && <StockXnt />}
+      {tab === 'conv' && <ConversionList />}
       {tab === 'list' && <WarehouseSettings />}
     </div>
   );

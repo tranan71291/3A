@@ -1,7 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
-import { ArrowLeftRight, Boxes, ChevronDown, Download, Eye, FileSpreadsheet, FileText, ImagePlus, Package, PackageMinus, PackagePlus, Paperclip, Pencil, Plus, RefreshCw, ScrollText, Search, SlidersHorizontal, Star, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeftRight, Boxes, ChevronDown, Download, Eye, FileSpreadsheet, FileText, ImagePlus, ListTree, Package, PackageMinus, PackagePlus, Paperclip, Pencil, Plus, RefreshCw, ScrollText, Search, SlidersHorizontal, Star, Trash2, Upload, X } from 'lucide-react';
 import { useOutsideClose } from '../../app/header';
 import { useIntent } from '../../components/command-palette';
 import { Pagination, RowMenu, usePaged } from '../../components/controls';
@@ -10,7 +10,7 @@ import { Drawer } from '../../components/drawer';
 import { FilterChips, FilterPopover } from '../../components/kit/filter-popover';
 import { StatusBar, type StatusOpt } from '../../components/kit/status-filter';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, SideSheet, Table, Tabs, useSort, useSticky } from '../../components/ui';
-import { poLineStats } from '../../lib/business';
+import { onOrderQty } from '../../lib/domain/supply';
 import { btnGhost, btnPrimary, btnSm, cfMissing, cfSet, chatFileMax, downloadBlob, fmtDate, fmtN, fmtSize, fold, inputBase, inputCls, MAIN_WH, MOVE_LABEL, reservedInStock, rowCls, shrinkImage, SKU_FILTER0, SKU_IMPORT_COLS, SKU_RE, stickyStore, STOCK_LEVEL, stockLevel, tdCls, tdFirst, tdLast, todayISO, UNITS, useApp, whQty } from '../../lib/core';
 import { downloadCsv, parseCsv, readXlsx, xlsxBlob } from '../../lib/csv';
 import type { ConfirmState, ImportRow, SkuFilter, SkuItem, StockLevel, StockMoveType, StockVoucher, VoucherType, WarehouseInfo } from '../../lib/types';
@@ -18,6 +18,7 @@ import { cn } from '../../lib/utils';
 import { DraftCatalog } from '../sales/smart-quote';
 import { useWarehouseData, VoucherModal } from '../warehouse/warehouse';
 import { EntityCfDetail, EntityCfForm, useEntityFormLayout } from '../page-builder';
+import { BomSection } from './bom-editor';
 
 export function SkuModal({ sku, onClose }: { sku?: SkuItem; onClose: () => void }) {
   const { skus, setSkus, notify, canDo, warehouses, addMoves, me } = useApp();
@@ -58,7 +59,8 @@ export function SkuModal({ sku, onClose }: { sku?: SkuItem; onClose: () => void 
     if (Object.keys(e).length) { if (e.brand || e.vatPct) setMore(true); return; }
     if (cfMiss.length) return notify(`${cfMiss[0].type === 'check' ? 'Cần tích' : 'Nhập'} ${cfMiss[0].label}`, 'red');
     const clean: SkuItem = { ...f, cf: f.cf && Object.keys(f.cf).length ? f.cf : undefined, name: f.name.trim(), brand: f.brand.trim(), category: f.category.trim(), supplier: f.supplier?.trim() || undefined, origin: f.origin?.trim() || undefined, dealerPrice: f.dealerPrice || f.basePrice, projectPrice: f.projectPrice || f.basePrice };
-    if (sku) setSkus((all) => all.map((s) => (s.sku === sku.sku ? { ...clean, stock: s.stock, whStock: s.whStock } : s)));
+    // v67: định mức vật tư sửa riêng ở phần "Định mức vật tư": giữ nguyên bản đang lưu
+    if (sku) setSkus((all) => all.map((s) => (s.sku === sku.sku ? { ...clean, stock: s.stock, whStock: s.whStock, bom: s.bom, bomAt: s.bomAt, bomBy: s.bomBy } : s)));
     else {
       const created: SkuItem = { ...clean, stock: opening, ...(opening && openWh !== main ? { whStock: { [openWh]: opening } } : {}) };
       setSkus((all) => [created, ...all]);
@@ -321,14 +323,14 @@ export function WhTransferModal({ s, onClose, onTransfer, onCard }: { s: SkuItem
 }
 
 /** Chi tiết sản phẩm (khung phải): thông tin, giá & lãi gộp, tồn theo kho, tài liệu, phát sinh gần đây */
-export function SkuDetail({ sku, onClose, onEdit, onStock, onCard }: { sku: string; onClose: () => void; onEdit: () => void; onStock: () => void; onCard: () => void }) {
+export function SkuDetail({ sku, onClose, onEdit, onStock, onCard, bomEdit }: { sku: string; onClose: () => void; onEdit: () => void; onStock: () => void; onCard: () => void; /** v67: mở thẳng phần sửa định mức */ bomEdit?: boolean }) {
   const { skus, setSkus, warehouses, canDo, moves, userName, notify, pos } = useApp();
   const { actual, available, reserved } = useWarehouseData();
   const s = skus.find((x) => x.sku === sku);
   if (!s) return null;
   const canEdit = canDo('po.manage');
   const cost = canDo('price.viewCost');
-  const onOrder = pos.filter((p) => !p.cancelled).reduce((a, p) => a + p.lines.filter((l) => l.sku === s.sku).reduce((b, l) => b + poLineStats(p, l).backorder, 0), 0);
+  const onOrder = onOrderQty(pos, s.sku);
   const L = STOCK_LEVEL[stockLevel(s.stock, s)];
   const gm = (pr: number) => (cost && pr > 0 && s.costPrice > 0 ? `${Math.round(((pr - s.costPrice) / pr) * 100)}%` : '');
   const recent = moves.filter((m) => m.sku === s.sku).slice(0, 8);
@@ -371,6 +373,8 @@ export function SkuDetail({ sku, onClose, onEdit, onStock, onCard }: { sku: stri
         </table>
         <dl className="mt-2">{row('Giữ chỗ cho dự án', fmtN(reserved(s.sku)))}{row('Đang đặt Hãng', onOrder ? fmtN(onOrder) : '—')}{row('Định mức Min / Max', `${fmtN(s.minStock)} / ${fmtN(s.maxStock)}`)}{row('Lead-time', `${s.leadTimeDays} ngày`)}</dl>
       </section>
+      {/* v67: định mức vật tư 1 cấp (dùng cho lệnh chuyển đổi / tách–ghép) */}
+      <BomSection key={`${s.sku}-${bomEdit ? 'e' : 'v'}`} s={s} startEdit={bomEdit} />
       <section>
         <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold">Tài liệu ({s.docs?.length ?? 0})</h3>{canEdit && <FilePicker multiple onFiles={addDocs} className={cn(btnGhost, btnSm)}><Paperclip className="h-3.5 w-3.5" aria-hidden />Thêm tài liệu</FilePicker>}</div>
         {s.docs?.length ? (
@@ -405,6 +409,9 @@ export function SkuCatalog() {
   const [voucher, setVoucher] = useState<{ type: VoucherType; preset: Partial<StockVoucher> } | null>(null);
   const [transfer, setTransfer] = useState<SkuItem | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
+  /** v67: mở chi tiết ở phần sửa định mức vật tư */
+  const [bomEdit, setBomEdit] = useState(false);
+  const openDetail = (sku: string, bom = false) => { setBomEdit(bom); setDetail(sku); };
   const [moreOpen, setMoreOpen] = useState(false);
   const [draft, setDraft] = useState<SkuFilter>(f);
   const [expOpen, setExpOpen] = useState(false);
@@ -420,7 +427,7 @@ export function SkuCatalog() {
   const set = <K extends keyof SkuFilter>(k: K, v: SkuFilter[K]) => { setFilter((p) => ({ ...p, [k]: v })); paged.setPage(1); };
   const curWh = warehouses.find((w) => w.id === f.wh);
   const qtyOf = (s: SkuItem) => (curWh ? whQty(s, curWh.id, warehouses) : s.stock);
-  const onOrder = (sku: string) => pos.filter((p) => !p.cancelled).reduce((a, p) => a + p.lines.filter((l) => l.sku === sku).reduce((b, l) => b + poLineStats(p, l).backorder, 0), 0);
+  const onOrder = (sku: string) => onOrderQty(pos, sku);
   const res = (s: SkuItem) => reservedInStock(s.sku, reservations);
   const level = (s: SkuItem) => stockLevel(s.stock, s);
   const base = skus.filter((s) => (view === 'ARCH' ? s.archived : !s.archived));
@@ -555,12 +562,12 @@ export function SkuCatalog() {
       </section>
 
       <Panel>
-        <Table head={['STT', 'SKU', 'Tên sản phẩm', 'Hãng', 'ĐVT', <span key="p1" className="block text-right">Giá bán lẻ</span>, <span key="p2" className="block text-right">Giá đại lý</span>, <span key="p3" className="block text-right">Giá dự án</span>, <span key="st" className="block text-right">Tồn</span>, 'Mức tồn', 'Lead-time', <span key="oo" className="block text-right">Đang về</span>, 'Tài liệu', <span key="a" className="block text-right">Thao tác</span>]} minW={1000} sort={srt.th} optional={[3, 10, 12]}>
+        <Table head={['STT', 'SKU', 'Tên sản phẩm', 'Hãng', 'ĐVT', <span key="p1" className="block text-right">Giá bán lẻ</span>, <span key="p2" className="block text-right">Giá đại lý</span>, <span key="p3" className="block text-right">Giá dự án</span>, <span key="st" className="block text-right">Tồn</span>, 'Mức tồn', 'Lead-time', <span key="oo" className="block text-right">Đang về</span>, 'Tài liệu', 'Định mức', <span key="a" className="block text-right">Thao tác</span>]} minW={1000} sort={srt.th} optional={[3, 10, 12, 13]}>
           {paged.slice.map((s, i) => (
-            <tr key={s.sku} className={cn(rowCls, 'cursor-pointer', s.archived && 'opacity-60')} onClick={() => setDetail(s.sku)}>
+            <tr key={s.sku} className={cn(rowCls, 'cursor-pointer', s.archived && 'opacity-60')} onClick={() => openDetail(s.sku)}>
               <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{(paged.page - 1) * 20 + i + 1}</td>
               <td className={tdCls}><Code>{s.sku}</Code></td>
-              <td className={tdCls}><button className="block max-w-[280px] truncate text-left font-medium hover:underline 2xl:max-w-[420px]" title={s.name} onClick={(e) => { e.stopPropagation(); setDetail(s.sku); }}>{s.name}</button></td>
+              <td className={tdCls}><button className="block max-w-[280px] truncate text-left font-medium hover:underline 2xl:max-w-[420px]" title={s.name} onClick={(e) => { e.stopPropagation(); openDetail(s.sku); }}>{s.name}</button></td>
               <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{s.brand || '—'}</td>
               <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{s.unit}</td>
               <td className={cn(tdCls, 'text-right font-medium tabular-nums')}>{fmtN(s.basePrice)}</td>
@@ -570,12 +577,14 @@ export function SkuCatalog() {
               <td className={tdCls}>{s.archived ? <Chip>Lưu trữ</Chip> : levelCell(s)}</td>
               <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{s.leadTimeDays} ngày</td>
               <td className={cn(tdCls, 'text-right tabular-nums')}>{onOrder(s.sku) > 0 ? fmtN(onOrder(s.sku)) : <span className="text-[rgb(var(--faint))]">—</span>}</td>
-              <td className={tdCls}>{s.docs?.length ? <button className="inline-flex items-center gap-1 text-[13px] text-[rgb(var(--fg2))] hover:underline" onClick={(e) => { e.stopPropagation(); setDetail(s.sku); }} title={s.docs.map((d) => d.name).join('\n')}><Paperclip className="h-3.5 w-3.5" aria-hidden />{s.docs.length}</button> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
+              <td className={tdCls}>{s.docs?.length ? <button className="inline-flex items-center gap-1 text-[13px] text-[rgb(var(--fg2))] hover:underline" onClick={(e) => { e.stopPropagation(); openDetail(s.sku); }} title={s.docs.map((d) => d.name).join('\n')}><Paperclip className="h-3.5 w-3.5" aria-hidden />{s.docs.length}</button> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
+              <td className={tdCls}>{s.bom?.length ? <button className="inline-flex items-center gap-1 text-[13px] text-[rgb(var(--fg2))] hover:underline" onClick={(e) => { e.stopPropagation(); openDetail(s.sku); }} title={s.bom.map((l) => `${l.sku} × ${l.qty}`).join('\n')}><ListTree className="h-3.5 w-3.5" aria-hidden />{s.bom.length} vật tư</button> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
               <td className={tdLast} onClick={(e) => e.stopPropagation()}>
                 <div className="flex justify-end">
                   <RowMenu label={`Thao tác ${s.sku}`} items={[
-                    { label: 'Xem chi tiết', icon: Eye, onClick: () => setDetail(s.sku) },
+                    { label: 'Xem chi tiết', icon: Eye, onClick: () => openDetail(s.sku) },
                     { label: 'Sửa', icon: Pencil, disabled: !canEdit, onClick: () => setModal({ sku: s }) },
+                    { label: 'Định mức vật tư', icon: ListTree, onClick: () => openDetail(s.sku, canEdit && !s.archived) },
                     { label: 'Lập phiếu nhập kho', icon: PackagePlus, disabled: !canVoucher || s.archived, onClick: () => setVoucher({ type: 'IN', preset: { whId: curWh?.id ?? warehouses.find((w) => w.main)?.id, lines: [{ sku: s.sku, qty: 1, price: s.costPrice }], reason: 'Mua hàng (PO Hãng)' } }) },
                     { label: 'Lập phiếu xuất kho', icon: PackageMinus, disabled: !canVoucher || s.archived, onClick: () => setVoucher({ type: 'OUT', preset: { whId: curWh?.id ?? warehouses.find((w) => w.main)?.id, lines: [{ sku: s.sku, qty: 1, price: s.basePrice }] } }) },
                     { label: 'Tồn theo kho', icon: Boxes, onClick: () => setTransfer(s) },
@@ -595,7 +604,7 @@ export function SkuCatalog() {
       {modal && <SkuModal sku={modal.sku} onClose={() => setModal(null)} />}
       {importOpen && <SkuImportModal onClose={() => setImportOpen(false)} />}
       {voucher && <VoucherModal type={voucher.type} preset={voucher.preset} onClose={() => setVoucher(null)} />}
-      {detail && <SkuDetail sku={detail} onClose={() => setDetail(null)} onEdit={() => { const s = skus.find((x) => x.sku === detail); setDetail(null); if (s) setModal({ sku: s }); }} onStock={() => { const s = skus.find((x) => x.sku === detail); setDetail(null); if (s) setTransfer(s); }} onCard={() => { stickyStore.set('WarehouseModule.tab', 'card'); stickyStore.set('StockCard.sku', detail); setDetail(null); go('warehouse'); }} />}
+      {detail && <SkuDetail sku={detail} bomEdit={bomEdit} onClose={() => setDetail(null)} onEdit={() => { const s = skus.find((x) => x.sku === detail); setDetail(null); if (s) setModal({ sku: s }); }} onStock={() => { const s = skus.find((x) => x.sku === detail); setDetail(null); if (s) setTransfer(s); }} onCard={() => { stickyStore.set('WarehouseModule.tab', 'card'); stickyStore.set('StockCard.sku', detail); setDetail(null); go('warehouse'); }} />}
       {transfer && <WhTransferModal s={skus.find((x) => x.sku === transfer.sku) ?? transfer} onClose={() => setTransfer(null)} onCard={() => { stickyStore.set('WarehouseModule.tab', 'card'); stickyStore.set('StockCard.sku', transfer.sku); setTransfer(null); go('warehouse'); }} onTransfer={(from) => { const t = transfer; setTransfer(null); setVoucher({ type: 'TRANSFER', preset: { whId: from, lines: [{ sku: t.sku, qty: 1 }] } }); }} />}
       {moreOpen && (
         <SideSheet title="Bộ lọc sản phẩm" sub="Kết hợp nhiều điều kiện; lưu lại để dùng nhanh" onClose={() => setMoreOpen(false)} footer={<><button className={btnGhost} onClick={() => setDraft(SKU_FILTER0)}>Xóa lọc</button><button className={btnPrimary} onClick={() => { setFilter(draft); setMoreOpen(false); paged.setPage(1); }}>Áp dụng</button></>}>

@@ -20,6 +20,9 @@ import { downloadCsv, xlsxBlob } from '../../lib/csv';
 import { saleCostEst, saleDirectCost, saleHeld, saleNetRevenue, salePendingQ, saleReturned, saleStage, saleStock, saleTotals } from '../../lib/getfly';
 import type { ApprovalDecision, CfVal, CompanyInfo, Customer, LBlock, LBlockCfg, LBlockType, LDevice, LIconAct, LPageCtx, PriceTier, SaleDelivery, SaleFile, SaleFilter, SaleInvBuyer, SaleInvItem, SaleLine, SaleLineKind, SaleNote, SalePay, SalePayExtra, SalePayment, SalePer, SalePick, SalesOrder, SaleStage, SaleStatus, SaleTab, SkuItem, SoStep, StockVoucher, User, VoucherStatus, WfSubject, WorkOrder } from '../../lib/types';
 import { cn, wfApprovers, wfPath } from '../../lib/utils';
+import { etaAlert, PO_INBOUND, PO_STATUS, poEta, poStatusOf } from '../../lib/domain/purchase';
+import { PoLinkList } from '../supply/purchase-drawer';
+import { ConvOrderStatus } from '../warehouse/conversion';
 import { compressImage, stockOf } from '../../lib/workshop';
 import { SearchBox } from '../alux/orders';
 import { useArItems } from '../finance/ar-aging';
@@ -1226,12 +1229,20 @@ export function SaleIssueDrawer({ o, onClose, view }: { o: SalesOrder; onClose: 
 }
 
 export function SaleStockCard({ o, compact: small, onOpen }: { o: SalesOrder; compact?: boolean; onOpen?: () => void }) {
-  const { skus, warehouses, reservations, stockMoves, salesOrders, pos, workOrders, purchaseForSale, splitSale, company, canDo } = useApp();
+  const { skus, warehouses, reservations, stockMoves, salesOrders, pos, workOrders, purchaseForSale, splitSale, company, canDo, conversionOrders, startConversion } = useApp();
   const mfg = bizMode(company) === 'MFG';
   const st = saleStock(o, { skus, warehouses, reservations, stockMoves, orders: salesOrders });
   const short = st.filter((x) => x.short > 0);
   const wh = warehouses.find((w) => w.id === o.whId);
-  const myPos = pos.filter((p) => o.poIds?.includes(p.id));
+  // v66: đề xuất / PO gắn với đơn (poIds hoặc salesOrderId trên PO); đơn đã hủy / bị từ chối không chặn đề xuất lại
+  // v67: đề xuất mua vật tư của lệnh chuyển đổi (conversionOrderId) không phải hàng của đơn: hiện trong lệnh, không tính ở đây
+  const myPos = pos.filter((p) => !p.conversionOrderId && (o.poIds?.includes(p.id) || p.salesOrderId === o.id));
+  // v67: dòng thiếu có định mức → "Tạo lệnh chuyển đổi" (khi chưa có lệnh đang mở cho đúng mã đó)
+  const convOpen = (sku: string) => conversionOrders.some((c) => c.salesOrderId === o.id && c.targetSku === sku && c.status !== 'COMPLETED' && c.status !== 'CANCELLED');
+  const convable = short.filter((x) => x.l.kind === 'SKU' && x.l.ref && skus.find((k) => k.sku === x.l.ref)?.bom?.length && !convOpen(x.l.ref)).slice(0, 3);
+  const canConv = canDo('conversion.manage');
+  const livePos = myPos.filter((p) => !['CANCELLED', 'REJECTED'].includes(poStatusOf(p)));
+  const canPropose = canDo('po.request') || canDo('po.manage');
   const wo = o.woId ? workOrders.find((w) => w.id === o.woId) : undefined;
   const open = o.status === 'PENDING';
   return (
@@ -1259,11 +1270,19 @@ export function SaleStockCard({ o, compact: small, onOpen }: { o: SalesOrder; co
       </div>
       {open && short.length > 0 && (
         <div className="mt-3 rounded-lg bg-[rgb(var(--accent)/0.08)] px-3 py-2.5 text-[13px]">
-          <p>Thiếu {short.map((x) => `${fmtN(x.short)} ${x.l.unit} ${x.l.name}`).join(', ')}.{myPos.length ? ` Đã đặt ${myPos.map((p) => p.code).join(', ')}, hàng về tự giữ cho đơn.` : ''}</p>
+          <p>Thiếu {short.map((x) => `${fmtN(x.short)} ${x.l.unit} ${x.l.name}`).join(', ')}.{livePos.length ? ` Đã đề xuất / đặt ${livePos.map((p) => p.code).join(', ')}, hàng về tự giữ cho đơn.` : ''}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {!mfg && !myPos.length && <button className={cn(btnPrimary, btnSm)} onClick={() => purchaseForSale(o.id)} disabled={!canDo('po.manage')} title={canDo('po.manage') ? 'Lập phiếu đặt hàng nhà cung cấp cho phần thiếu' : 'Cần quyền Đặt hàng Hãng'}>Tạo phiếu đặt hàng</button>}
+            {!mfg && !livePos.length && !short.every((x) => x.l.ref && convOpen(x.l.ref)) && <button className={cn(btnPrimary, btnSm)} onClick={() => purchaseForSale(o.id)} disabled={!canPropose} title={canPropose ? 'Tạo đề xuất mua hàng cho phần thiếu, gửi Phòng Mua' : 'Cần quyền Tạo đề xuất mua hàng'}>Đề xuất mua hàng</button>}
+            {!mfg && convable.map((x) => <button key={x.l.id} className={cn(btnGhost, btnSm)} disabled={!canConv} title={canConv ? `Chuyển đổi SP sẵn có (tháo / lắp vật tư theo định mức) thành ${x.l.ref}` : 'Cần quyền lệnh chuyển đổi'} onClick={() => startConversion({ salesOrderId: o.id, salesLineId: x.l.id, targetSku: x.l.ref, qty: x.short })}>Tạo lệnh chuyển đổi{convable.length > 1 ? ` ${x.l.ref}` : ''}</button>)}
             {st.some((x) => x.have > 0 && x.track) && <button className={cn(btnGhost, btnSm)} onClick={() => splitSale(o.id)}>Giao trước phần có sẵn</button>}
           </div>
+        </div>
+      )}
+      {!small && <ConvOrderStatus o={o} />}
+      {!small && myPos.length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1.5 text-[12.5px] text-[rgb(var(--muted))]">Đề xuất mua / PO cho đơn này</p>
+          <PoLinkList pos={myPos} />
         </div>
       )}
       {small && (
@@ -1841,7 +1860,7 @@ export function SaleCancelCard({ o, why, setWhy }: { o: SalesOrder; why: string;
 
 export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }: { o: SalesOrder; onBack: () => void; /** v60: reject = mở bảng duyệt ở ô ý kiến để từ chối */ onApprove: (reject?: boolean) => void; onPay: () => void; onEdit: () => void; startCancel?: boolean }) {
   const R = useSaleRights();
-  const { quotes, openComposer, setSaleStatus, confirmSalePayment, users, company, canDo, pos, stockVouchers, workOrders, go, warehouses, me, setSalesOrders, cashEntries } = useApp();
+  const { quotes, openComposer, setSaleStatus, confirmSalePayment, users, company, canDo, pos, stockVouchers, workOrders, go, warehouses, me, setSalesOrders, cashEntries, setOpenPo } = useApp();
   const { todo } = useApprovalQueue();
   const myTurn = todo.some((x) => x.key === `so-${o.id}`);
   // v61: địa điểm giao / nhận: nhận tại kho → tên kho + địa chỉ kho; giao đi → địa chỉ trên đơn
@@ -1943,7 +1962,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
     ...o.payments.map((p): Doc => ({ key: p.id, g: 'CASH', code: cashCode(p.id) ?? 'Phiếu thu', type: <span className="inline-flex items-center gap-1.5"><Banknote className="h-4 w-4 text-[rgb(var(--muted))]" aria-hidden />{p.refund ? 'Phiếu chi' : 'Phiếu thu'}</span>, date: p.date ?? iso(new Date(p.at)), amt: p.amount, note: p.note ?? (p.method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'), who: nm(p.confirmedBy ?? p.by) || undefined, st: <Chip tone={p.confirmed ? 'teal' : 'orange'}>{p.confirmed ? 'Đã xác nhận' : 'Chờ kế toán'}</Chip>, open: onPay })),
     ...(o.invReqs ?? []).map((r): Doc => ({ key: r.id, g: 'INV', code: r.no ?? 'Yêu cầu HĐ', type: <span className="inline-flex items-center gap-1.5"><ReceiptIcon className="h-4 w-4 text-[rgb(var(--muted))]" aria-hidden />Hóa đơn thuế</span>, date: iso(new Date(r.doneAt ?? r.at)), amt: r.amount, note: r.why ?? r.note, who: nm(r.doneBy ?? r.by) || undefined, st: <Chip tone={r.status === 'DONE' ? 'teal' : r.status === 'PENDING' ? 'orange' : 'muted'}>{r.status === 'DONE' ? 'Đã xuất' : r.status === 'PENDING' ? 'Chờ kế toán' : 'Trả lại'}</Chip> })),
     ...(o.issueRefs ?? []).filter((r) => r.startsWith('PX-') && !vs.some((v) => v.code === r)).map((r): Doc => ({ key: r, g: 'WH', code: r, type: 'Xuất vật tư', date: o.issuedAt ? iso(new Date(o.issuedAt)) : o.date, st: <Chip tone="teal">Đã xuất</Chip>, open: () => go('inventory') })),
-    ...pos.filter((p) => o.poIds?.includes(p.id)).map((p): Doc => ({ key: p.id, g: 'OTHER', code: p.code, type: 'Đặt hàng NCC', date: p.orderDate, note: p.vendor, st: <Chip tone="blue">Dự kiến {fmtDate(p.expectedDate)}</Chip>, open: () => go('supply') })),
+    ...pos.filter((p) => o.poIds?.includes(p.id) || p.salesOrderId === o.id).map((p): Doc => ({ key: p.id, g: 'OTHER', code: p.code, type: 'Đặt hàng NCC', date: p.orderDate, note: p.vendor, st: etaAlert(p, todayISO()) ? <Chip tone={etaAlert(p, todayISO())!.tone}>{etaAlert(p, todayISO())!.text}</Chip> : <Chip tone={PO_STATUS[poStatusOf(p)].tone}>{PO_STATUS[poStatusOf(p)].label}{poEta(p) && PO_INBOUND.includes(poStatusOf(p)) ? `, về ${fmtDate(poEta(p))}` : ''}</Chip>, open: () => { go('supply'); setOpenPo(p.id); } })),
     ...(cancel !== null && salePaid(o) > 0 ? [{ key: 'need-refund', g: 'CASH' as const, code: '—', type: <span className="inline-flex items-center gap-1.5"><Banknote className="h-4 w-4 text-[rgb(var(--muted))]" aria-hidden />Phiếu chi hoàn tiền</span>, date: todayISO(), amt: salePaid(o), note: 'Hoàn tiền khách để hủy đơn', st: <Chip tone="orange">Cần lập</Chip> }] : []),
     ...(wo ? [{ key: wo.id, g: 'OTHER' as const, code: wo.code, type: 'Lệnh sản xuất', date: wo.startDate, note: wo.title, st: <Chip tone={WO_STAGE[wo.stage].tone}>{WO_STAGE[wo.stage].label}</Chip>, open: () => go('production') }] : []),
   ].sort((a, b) => a.date.localeCompare(b.date));

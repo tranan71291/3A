@@ -95,7 +95,10 @@ export async function getWhole<T>(db: UserDb, tenant: string, id: string, signal
  * lưu lại từ v55.1 vẫn còn dòng đó. Gộp giống core.tsx (CloudSync.load): dòng từng bản ghi thắng, bản ghi chỉ có trong dòng cũ
  * thì thêm vào; dòng cũ đã đánh dấu xóa thì bỏ qua. Nhóm khác: giống listRecords.
  *  - `filter` (lọc ở cơ sở dữ liệu) chỉ áp được cho dòng từng bản ghi => với nhóm kiểu cũ phải dùng `match` (lọc trong mã,
- *    áp cho cả hai nguồn); truyền `filter` cho nhóm kiểu cũ sẽ báo lỗi để không trả thiếu / thừa bản ghi.
+ *    áp cho cả hai nguồn); truyền `filter` cho nhóm kiểu cũ mà KHÔNG có `match` sẽ báo lỗi để không trả thiếu / thừa bản ghi.
+ *  - v64: nhóm kiểu cũ được truyền CẢ `filter` và `match` (hai điều kiện phải cùng nghĩa, `filter` là bản lọc ở cơ sở dữ liệu
+ *    của `match`): dòng từng bản ghi lọc ở cơ sở dữ liệu, bản ghi trong dòng cũ lọc bằng `match`; bản ghi cũ chỉ được thêm khi
+ *    khóa của nó KHÔNG có dòng từng bản ghi (tra riêng theo khóa) — kết quả giống hệt khi đọc hết rồi lọc bằng `match`.
  *  - Mọi bản ghi trả về có `id` = giá trị khóa của nhóm (KEYED_COLLS), như listRecords.
  */
 export async function listRecordsMerged<T extends Record<string, unknown> = Record<string, unknown>>(
@@ -103,18 +106,30 @@ export async function listRecordsMerged<T extends Record<string, unknown> = Reco
   opts: { signal: AbortSignal; filter?: Filter; match?: (row: T & { id: string }) => boolean; max?: number },
 ): Promise<(T & { id: string })[]> {
   const legacyColl = LEGACY_WHOLE.includes(coll);
-  if (legacyColl && opts.filter) throw new Error(`legacy_coll_needs_match:${coll}`);
+  if (legacyColl && opts.filter && !opts.match) throw new Error(`legacy_coll_needs_match:${coll}`);
   const keyed = await listRecords<T & { id: string }>(db, tenant, coll, { signal: opts.signal, filter: opts.filter, max: opts.max });
   let rows = keyed;
   if (legacyColl) {
     const keyField = KEYED_COLLS[coll] ?? 'id';
     const legacy = await getWhole<unknown>(db, tenant, coll, opts.signal);
     if (Array.isArray(legacy)) {
-      const seen = new Set(keyed.map((r) => String(r.id)));
-      const extra = legacy
+      let candidates = legacy
         .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x))
-        .filter((x) => x[keyField] !== undefined && x[keyField] !== null && x[keyField] !== '' && !seen.has(String(x[keyField])))
+        .filter((x) => x[keyField] !== undefined && x[keyField] !== null && x[keyField] !== '')
         .map((x) => ({ ...x, id: String(x[keyField]) }) as T & { id: string });
+      let seen = new Set(keyed.map((r) => String(r.id)));
+      if (opts.filter) {
+        // Dòng từng bản ghi đã lọc ở cơ sở dữ liệu => tra riêng khóa của các bản ghi cũ còn lại (dòng mới thắng dù không khớp bộ lọc)
+        candidates = candidates.filter((x) => !seen.has(x.id) && opts.match!(x));
+        const ids = [...new Set(candidates.map((x) => x.id))];
+        const exist: string[] = [];
+        for (let i = 0; i < ids.length; i += 150) {
+          const part = ids.slice(i, i + 150);
+          exist.push(...(await listRecords<{ id: string }>(db, tenant, coll, { signal: opts.signal, columns: 'id', filter: (q) => q.in('id', part) })).map((r) => String(r.id)));
+        }
+        seen = new Set([...seen, ...exist]);
+      }
+      const extra = candidates.filter((x) => !seen.has(x.id));
       rows = [...extra, ...keyed];
     }
   }

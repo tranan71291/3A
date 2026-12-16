@@ -58,6 +58,12 @@ export interface SkillTool<I = Record<string, unknown>, O = unknown> {
   readonly timeoutMs?: number;
   /** true = khung chưa viết xong logic: lõi không đưa cho LLM, không cho gọi (bỏ cờ khi đã điền truy vấn) */
   readonly draft?: boolean;
+  /**
+   * v65 — chỉ cho tool ghi (mutates): tính CHỈ ĐỌC xem sẽ ghi gì (khách, dòng hàng, giá, số lượng…) để người dùng xác nhận
+   * đúng nội dung sẽ ghi. Trả `{ ok: false, … }` khi đầu vào không hợp lệ (không tìm thấy khách, mã hàng…): lõi đưa lỗi
+   * đó cho AI thay vì hỏi xác nhận. Không được ghi gì trong preview.
+   */
+  readonly preview?: (input: I, rt: ToolRuntime) => Promise<unknown>;
   readonly handler: (input: I, rt: ToolRuntime) => Promise<O>;
 }
 
@@ -113,8 +119,14 @@ export interface CopilotAnswer {
   provider: string;
   model: string;
   usage?: { input?: number; output?: number };
-  /** Thao tác ghi dữ liệu đang chờ người dùng bấm xác nhận (gửi lại lượt hỏi kèm confirmed = [tool]) */
-  confirm?: { tool: string; input: Record<string, unknown> }[];
+  /**
+   * Thao tác ghi dữ liệu đang chờ người dùng bấm xác nhận. v65: kèm `preview` (tool tính sẵn nội dung sẽ ghi);
+   * xác nhận = gửi lại POST /api/chat với `execute: [{ tool, input }]` (chạy đúng đầu vào đã xem, không qua AI)
+   * hoặc cách cũ `confirmed: [tool]` (AI gọi lại tool).
+   */
+  confirm?: { tool: string; input: Record<string, unknown>; preview?: unknown }[];
+  /** v65: kết quả các thao tác ghi đã chạy theo `execute` */
+  executed?: { tool: string; ok: boolean; result: unknown }[];
 }
 
 export class AiError extends Error {

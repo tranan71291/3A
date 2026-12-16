@@ -28,7 +28,7 @@ export function useIntent(key: string, fn: () => void) {
  */
 /** Danh sách lệnh dùng chung cho Spotlight và AI Copilot */
 export function useCommandItems(extra: PaletteItem[] = []): PaletteItem[] {
-  const { canSee, canDo, go, openCustomerForm, openProgramForm, openLeadForm, setIntent, company } = useApp();
+  const { canSee, canDo, go, openCustomerForm, openProgramForm, openLeadForm, setIntent, company, startConversion } = useApp();
   const mfg = bizMode(company) === 'MFG';
   const open = (m: Module, intent: string) => () => { go(m); setTimeout(() => setIntent(intent), 0); };
 
@@ -37,7 +37,9 @@ export function useCommandItems(extra: PaletteItem[] = []): PaletteItem[] {
     ...(canDo('project.update') && !mfg ? [{ id: 'a-proj', group: 'Lệnh tạo mới', label: 'Tạo dự án mới', icon: Target, run: () => openLeadForm(true) }] : []),
     ...(canDo('customer.edit') ? [{ id: 'a-cust', group: 'Lệnh tạo mới', label: 'Thêm khách hàng', icon: Users, run: () => openCustomerForm() }] : []),
     ...(canDo('program.create') && !mfg ? [{ id: 'a-prog', group: 'Lệnh tạo mới', label: 'Lập đề xuất quỹ 3M', icon: Coins, run: () => openProgramForm(), keys: 'mdf' }] : []),
-    ...(canSee('supply') && canDo('po.manage') ? [{ id: 'a-po', group: 'Lệnh tạo mới', label: 'Tạo PO mới', sub: 'Đơn đặt hàng Hãng', icon: Ship, run: open('supply', 'po.create'), keys: 'dat hang purchase order' }] : []),
+    ...(canSee('supply') && (canDo('po.request') || canDo('po.manage')) ? [{ id: 'a-po', group: 'Lệnh tạo mới', label: 'Tạo đề xuất mua hàng', sub: 'Gửi Phòng Mua, theo dõi đến khi hàng về', icon: Ship, run: open('supply', 'po.create'), keys: 'de xuat mua hang dat hang purchase order po' }] : []),
+    // v67: lệnh chuyển đổi / tách–ghép (bảng trượt dùng chung, mở ở đâu cũng được)
+    ...(canSee('warehouse') && canDo('conversion.manage') && !mfg ? [{ id: 'a-conv', group: 'Lệnh tạo mới', label: 'Tạo lệnh chuyển đổi / tách–ghép', sub: 'Tháo / lắp vật tư theo định mức để ra sản phẩm khác', icon: Package, run: () => startConversion(), keys: 'chuyen doi tach ghep bom dinh muc nang cap ha cap' }] : []),
     ...(canSee('products') && canDo('po.manage') ? [{ id: 'a-sku', group: 'Lệnh tạo mới', label: 'Thêm sản phẩm / SKU', icon: Package, run: open('products', 'sku.create') }] : []),
     ...(canSee('cashbook') ? [
       { id: 'a-in', group: 'Lệnh tạo mới', label: 'Lập phiếu thu', icon: Coins, run: open('cashbook', 'cash.in'), keys: 'thu tien' },

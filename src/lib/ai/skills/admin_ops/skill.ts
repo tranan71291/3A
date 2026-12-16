@@ -20,7 +20,8 @@ const skill: SkillManifest = {
   prompt: `Bạn hỗ trợ điều hành và hành chính.
 - Doanh thu / lợi nhuận: gọi get_revenue_report. Luôn nói rõ phạm vi (toàn công ty / phòng / cá nhân), kỳ, và "trước VAT". Lợi nhuận gộp là ước tính: nêu tỷ lệ phủ GM%.
 - Tài liệu / quy chế: gọi search_internal_documents rồi trả lời dựa trên đoạn trích, ghi tên tài liệu và phiên bản. Không có tài liệu khớp thì nói không tìm thấy.
-- Lịch hẹn: gọi add_calendar_event chỉ khi người dùng đã nói rõ tiêu đề và thời gian; quy đổi "9h sáng mai" sang YYYY-MM-DDTHH:mm theo ngày hôm nay. Trùng lịch thì nhắc.`,
+- Lịch hẹn: gọi add_calendar_event chỉ khi người dùng đã nói rõ tiêu đề và thời gian; quy đổi "9h sáng mai" sang YYYY-MM-DDTHH:mm theo ngày hôm nay. Trùng lịch thì nhắc.
+- Việc chờ duyệt ("tôi cần duyệt gì", "có gì quá hạn"): gọi get_pending_approvals. Nêu tổng số, số quá hạn, rồi liệt kê việc quá hạn trước (loại, nội dung, số tiền, người gửi, hạn). Ghi chú "duyệt thay" / "đã chuyển cấp trên" thì nói rõ. Trợ lý chỉ xem, không duyệt hộ: hướng dẫn mở Trung tâm phê duyệt để duyệt.`,
   tools: [getRevenueReport, searchInternalDocuments, addCalendarEvent, getPendingApprovals],
   knowledge: { namespaces: ['mdf_policy', 'vendor_3m', 'hr_policy', 'general'] },
 };

@@ -1,39 +1,15 @@
-import type { SkillManifest, SkillTool } from '../../core/types';
-import { TOOL_SCHEMAS } from '../../tools/schema';
+import type { SkillManifest } from '../../core/types';
+import { getCampaignRoi } from './campaigns';
+import { getContentTasks } from './tasks';
 
 /**
- * Skill Marketing Hub — KHUNG CHỜ ĐIỀN LOGIC (`draft: true` => chưa đưa cho AI; xóa cờ khi viết xong).
- * Truy vấn: rt.db (JWT người dùng) + public.records; phạm vi: scopeOf(ctx, me, ['BOD', 'MKT_LEAD']) trong core/records.ts.
+ * Skill Marketing Hub — v65: 2 công cụ đọc đã viết xong (campaigns.ts, tasks.ts), cùng hàm tính với Marketing Hub của app.
+ * Phạm vi: người xem được phân hệ Marketing; số lead / doanh thu theo "lead của tôi" như app.
  */
-
-/**
- * get_campaign_roi
- * Đọc: coll = 'campaigns' (id, code, name, channels[], start, end, budget, spent, status, manualLeads, manualRevenue)
- *      coll = 'leads'     (source, receivedDaysAgo / routedAt => thời điểm nhận, status, wonAmount)
- *      coll = 'jobs'      (leadId, wonAt, contractValue) — mô hình xưởng
- * Logic giống campaignStats() của app: lead có nguồn thuộc kênh của chiến dịch, nhận trong [start, end + 30 ngày];
- *      CPL = spent / lead; ROI = (doanh thu − spent) / spent. Theo tháng: các chiến dịch có [start, end] giao với tháng.
- */
-const getCampaignRoi: SkillTool<{ campaign_id?: string; month?: string }> = {
-  name: 'get_campaign_roi', ...TOOL_SCHEMAS.get_campaign_roi, draft: true,
-  async handler() { return { error: 'not_implemented' }; },
-};
-
-/**
- * get_content_tasks
- * Đọc: coll = 'mktTasks' (id, date, title, channel, contentType, status, ownerId, contentId, campaignId)
- *      coll = 'contents' (id, title, status DRAFT/REVIEW/APPROVED/PUBLISHED, aiJob.status) để suy trạng thái thực
- *      (giống taskStatusOf() của app). Lọc data->>date = ngày, data->>ownerId = assignee_id (SALES/nhân viên: chỉ của mình).
- */
-const getContentTasks: SkillTool<{ status?: string; assignee_id?: string; date?: string }> = {
-  name: 'get_content_tasks', ...TOOL_SCHEMAS.get_content_tasks, draft: true,
-  async handler() { return { error: 'not_implemented' }; },
-};
-
 const skill: SkillManifest = {
   id: 'marketing_hub',
   name: 'Marketing Hub',
-  version: '0.1.0',
+  version: '1.0.0',
   roles: ['BOD', 'MKT_LEAD'],
   intents: {
     description: 'Hiệu quả chiến dịch (chi phí, lead, CPL, ROI), nhiệm vụ nội dung SEO / Fanpage / Zalo',
@@ -41,7 +17,10 @@ const skill: SkillManifest = {
     keywords: ['chien dich', { k: 'roi', raw: true }, 'cpl', 'chi phi lead', { k: 'content', w: 0.6 }, 'bai viet', 'fanpage', 'seo', 'nhiem vu noi dung', 'lich noi dung', 'quang cao'],
     patterns: [/ (roi|cpl|hieu qua) .*(chien dich|quang cao) /, / (chien dich|quang cao) .*(roi|cpl|hieu qua) /],
   },
-  prompt: 'Bạn hỗ trợ Marketing đo hiệu quả chiến dịch và theo dõi việc nội dung. CPL = chi phí / số lead; ROI = (doanh thu − chi phí) / chi phí.',
+  prompt: `Bạn hỗ trợ Marketing đo hiệu quả chiến dịch và theo dõi việc nội dung.
+- Hiệu quả chiến dịch: gọi get_campaign_roi (theo mã / tên chiến dịch, hoặc theo tháng YYYY-MM; mặc định tháng này). CPL = chi phí / số lead; ROI = (doanh thu − chi phí) / chi phí. Nêu rõ đã chi so với ngân sách; ROI âm thì nói thẳng.
+- Nhiệm vụ nội dung: gọi get_content_tasks (mặc định hôm nay; hỏi "đang chờ duyệt" thì lọc status AI_DONE cả tháng). Trạng thái là trạng thái thực tế theo nội dung AI đã soạn.
+- Không bịa chiến dịch / nhiệm vụ không có trong kết quả.`,
   tools: [getCampaignRoi, getContentTasks],
 };
 export default skill;

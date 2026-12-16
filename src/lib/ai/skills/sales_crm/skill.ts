@@ -1,7 +1,9 @@
 import type { SkillManifest } from '../../core/types';
 import { getCustomer360 } from './customer360';
 import { getSalesPipeline } from './pipeline';
-import { createQuoteDraft, getProductInventory, getRecentOrders } from './scaffolds';
+import { getProductInventory } from './inventory';
+import { getRecentOrders } from './orders';
+import { createQuoteDraft } from './quote-draft';
 
 /** Skill Kinh doanh & Khách hàng (thay skill sales_pipeline cũ) */
 const skill: SkillManifest = {
@@ -19,6 +21,9 @@ const skill: SkillManifest = {
 - Câu hỏi về một khách hàng: gọi get_customer_360. Nếu kết quả "ambiguous", liệt kê ngắn các ứng viên và hỏi lại, không đoán.
 - Công nợ: luôn nêu công nợ so với hạn mức; vượt hạn mức thì cảnh báo.
 - Pipeline: gọi get_sales_pipeline; giá trị là tổng BOQ sau chiết khấu, trước VAT, không phải doanh thu đã chốt.
+- Tồn kho / giá mã hàng: gọi get_product_inventory. "Còn bao nhiêu bán được" = Khả dụng (available), không phải Thực tế. Nêu hàng đang giữ chỗ và đang đặt Hãng nếu có. Giá: nói rõ bán lẻ / đại lý / dự án; chỉ nêu giá vốn, lãi gộp khi kết quả có trường đó. Kết quả "approximate" thì hỏi lại người dùng đúng mã nào.
+- Đơn hàng gần đây của khách: lấy customer_id từ get_customer_360 trước rồi gọi get_recent_orders. Nói rõ từng loại (đơn bán, đơn Getfly, dự án đã chốt, đơn xưởng), số tiền gồm VAT hay trước VAT, còn nợ bao nhiêu.
+- Tạo nháp báo giá: chỉ khi người dùng yêu cầu rõ. Lấy customer_id từ get_customer_360, mã hàng đúng từ get_product_inventory, rồi gọi create_quote_draft. Đây là thao tác GHI: trình bày bản xem trước (bảng giá, từng dòng, tổng trước VAT, cảnh báo thiếu hàng) và chờ người dùng bấm Xác nhận; chưa xác nhận thì không nói là đã tạo. Nháp chưa phải báo giá: nhân viên mở trong Khách hàng › Báo giá để hoàn thiện và tạo báo giá (qua duyệt giá như thường).
 - Không đọc to số điện thoại / email trừ khi người dùng hỏi đúng thông tin đó.`,
   tools: [getCustomer360, getSalesPipeline, getProductInventory, getRecentOrders, createQuoteDraft],
 };

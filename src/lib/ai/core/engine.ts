@@ -18,6 +18,11 @@ export interface EngineDeps {
   maxTokens?: number;
   /** Tool ghi dữ liệu mà người dùng đã bấm xác nhận trong lượt này */
   confirmed?: readonly string[];
+  /**
+   * v65: thao tác ghi người dùng vừa bấm "Xác nhận" trên bản xem trước — chạy ĐÚNG đầu vào đã xem, không gọi AI
+   * (AI không thể đổi tham số sau khi người dùng đã duyệt). Chỉ nhận tool có `mutates`; vẫn kiểm quyền + kiểm đầu vào như thường.
+   */
+  execute?: readonly { tool: string; input: Record<string, unknown> }[];
   /** Số liệu tóm tắt app gửi kèm (đã trong phạm vi quyền người dùng) — cho câu hỏi chưa có Skill riêng (SLA, dòng tiền…) */
   appContext?: string;
 }
@@ -33,6 +38,9 @@ export async function runCopilot(deps: EngineDeps, ctx: AiContext, history: read
   const { registry, provider } = deps;
   const db = deps.db(ctx.jwt);
 
+  // v65: người dùng đã xác nhận bản xem trước => chạy đúng thao tác đó, trả kết quả, không qua AI
+  if (deps.execute?.length) return runConfirmed(deps, ctx, db, deps.execute, signal);
+
   // 1) Lọc theo vai trò / doanh nghiệp + bỏ Skill chưa có tool chạy được (v63), 2) định tuyến theo ý định
   const allowed = registry.usable(ctx);
   const { picked, confident, scores } = routeIntents(history, allowed);
@@ -45,7 +53,7 @@ export async function runCopilot(deps: EngineDeps, ctx: AiContext, history: read
 
   const messages: LlmMessage[] = history.slice(-20).map((t) => ({ role: t.role, content: t.content.slice(0, 8000) }));
   const trace: ToolCallTrace[] = [];
-  const confirm: { tool: string; input: Record<string, unknown> }[] = [];
+  const confirm: { tool: string; input: Record<string, unknown>; preview?: unknown }[] = [];
   const usage = { input: 0, output: 0 };
   let finalText = '';
 
@@ -60,8 +68,7 @@ export async function runCopilot(deps: EngineDeps, ctx: AiContext, history: read
     if (res.stop !== 'tool_use' || !calls.length) break;
 
     // Chạy song song các tool trong cùng một lượt, mỗi tool độc lập (lỗi 1 tool không làm hỏng tool khác)
-    const results = await Promise.all(calls.map((c) => execTool(deps, ctx, db, c, trace, signal)));
-    calls.forEach((c, i) => { if (results[i].type === 'tool_result' && results[i].content.includes('"needs_confirmation":true')) confirm.push({ tool: c.name, input: c.input }); });
+    const results = await Promise.all(calls.map((c) => execTool(deps, ctx, db, c, trace, signal, confirm)));
     messages.push({ role: 'user', content: results });
     if (step === (deps.maxSteps ?? 5) - 1) finalText ||= 'Câu hỏi cần quá nhiều bước tra cứu. Hãy hỏi cụ thể hơn (một chỉ số, một kỳ, một phòng ban).';
   }
@@ -69,7 +76,32 @@ export async function runCopilot(deps: EngineDeps, ctx: AiContext, history: read
   return { text: finalText, skills: active.map((s) => s.id), route: { confident, scores }, tools: trace, provider: provider.id, model: provider.model, usage, ...(confirm.length ? { confirm } : {}) };
 }
 
-async function execTool(deps: EngineDeps, ctx: AiContext, db: UserDb, call: { id: string; name: string; input: Record<string, unknown> }, trace: ToolCallTrace[], signal?: AbortSignal): Promise<LlmPart> {
+/** v65: chạy các thao tác ghi người dùng đã xác nhận (tối đa 3), trả câu trả lời dựng từ `message` của kết quả */
+async function runConfirmed(deps: EngineDeps, ctx: AiContext, db: UserDb, list: readonly { tool: string; input: Record<string, unknown> }[], signal?: AbortSignal): Promise<CopilotAnswer> {
+  const trace: ToolCallTrace[] = [];
+  const executed: { tool: string; ok: boolean; result: unknown }[] = [];
+  const lines: string[] = [];
+  for (const [i, x] of list.slice(0, 3).entries()) {
+    const r = deps.registry.resolve(x.tool, ctx);
+    if (!r || !r.tool.mutates) {
+      trace.push({ tool: x.tool, skill: r?.skill.id ?? '?', ok: false, ms: 0, error: 'not_mutating' });
+      executed.push({ tool: x.tool, ok: false, result: { error: 'forbidden', message: 'Chỉ thao tác ghi dữ liệu mới cần xác nhận / chạy trực tiếp' } });
+      lines.push('Không chạy được thao tác này (không phải thao tác ghi dữ liệu hoặc vai trò hiện tại không được dùng).');
+      continue;
+    }
+    const part = await execTool({ ...deps, confirmed: [x.tool] }, ctx, db, { id: `exec-${i}`, name: x.tool, input: x.input ?? {} }, trace, signal);
+    const content = part.type === 'tool_result' ? part.content : '';
+    let result: unknown = content;
+    try { result = JSON.parse(content); } catch { /* giữ chuỗi */ }
+    const ok = part.type === 'tool_result' && !part.isError && !(result && typeof result === 'object' && (result as { ok?: boolean }).ok === false);
+    executed.push({ tool: x.tool, ok, result });
+    const msg = result && typeof result === 'object' ? (result as { message?: string }).message : undefined;
+    lines.push(msg ?? (ok ? 'Đã thực hiện.' : 'Chưa thực hiện được thao tác.'));
+  }
+  return { text: lines.join('\n'), skills: [...new Set(trace.map((t) => t.skill).filter((s) => s !== '?'))], route: { confident: true, scores: [] }, tools: trace, provider: deps.provider.id, model: deps.provider.model, executed };
+}
+
+async function execTool(deps: EngineDeps, ctx: AiContext, db: UserDb, call: { id: string; name: string; input: Record<string, unknown> }, trace: ToolCallTrace[], signal?: AbortSignal, pending?: { tool: string; input: Record<string, unknown>; preview?: unknown }[]): Promise<LlmPart> {
   const t0 = Date.now();
   const done = (content: unknown, ok: boolean, r?: ResolvedTool, error?: string): LlmPart => {
     const ms = Date.now() - t0;
@@ -83,7 +115,12 @@ async function execTool(deps: EngineDeps, ctx: AiContext, db: UserDb, call: { id
   // Phòng thủ lớp 2: kiểm lại quyền ngay trước khi chạy, kể cả khi LLM "bịa" tên tool không được cấp
   const r = deps.registry.resolve(call.name, ctx);
   if (!r) return done({ error: 'forbidden', message: 'Công cụ không tồn tại hoặc vai trò hiện tại không được dùng.' }, false, undefined, 'forbidden');
-  if (r.tool.mutates && !deps.confirmed?.includes(call.name)) return done({ needs_confirmation: true, message: 'Thao tác ghi dữ liệu: hỏi người dùng xác nhận trước.' }, false, r, 'needs_confirmation');
+  const needsConfirm = !!r.tool.mutates && !deps.confirmed?.includes(call.name);
+  // v65: tool ghi có bản xem trước thì kiểm đầu vào + tính xem trước trước khi hỏi xác nhận; tool cũ giữ hành vi cũ
+  if (needsConfirm && !r.tool.preview) {
+    pending?.push({ tool: call.name, input: call.input });
+    return done({ needs_confirmation: true, message: 'Thao tác ghi dữ liệu: hỏi người dùng xác nhận trước.' }, false, r, 'needs_confirmation');
+  }
 
   const v = validateInput(r.tool.input, call.input);
   if (!v.ok) return done({ error: 'invalid_input', details: v.errors }, false, r, 'invalid_input');
@@ -91,12 +128,20 @@ async function execTool(deps: EngineDeps, ctx: AiContext, db: UserDb, call: { id
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), r.tool.timeoutMs ?? 10_000);
   signal?.addEventListener('abort', () => ac.abort(), { once: true });
+  const rt = {
+    ctx, db, signal: ac.signal,
+    kb: deps.kb(ctx, db, r.skill.knowledge?.namespaces ?? []),
+    log: (msg: string, extra?: Record<string, unknown>) => console.info(`[ai:${ctx.requestId}] ${r.skill.id}: ${msg}`, extra ?? {}),
+  };
   try {
-    const out = await r.tool.handler(v.value, {
-      ctx, db, signal: ac.signal,
-      kb: deps.kb(ctx, db, r.skill.knowledge?.namespaces ?? []),
-      log: (msg, extra) => console.info(`[ai:${ctx.requestId}] ${r.skill.id}: ${msg}`, extra ?? {}),
-    });
+    if (needsConfirm && r.tool.preview) {
+      const pv = await r.tool.preview(v.value, rt);
+      // Đầu vào sai (không thấy khách / mã hàng…): trả lỗi cho AI, không hỏi xác nhận
+      if (pv && typeof pv === 'object' && (pv as { ok?: boolean }).ok === false) return done(pv, true, r);
+      pending?.push({ tool: call.name, input: v.value, preview: pv });
+      return done({ needs_confirmation: true, preview: pv, message: 'CHƯA ghi gì. Trình bày ngắn gọn bản xem trước này cho người dùng và nhờ họ bấm Xác nhận trên thẻ xác nhận (hoặc trả lời đồng ý). Không nói là đã tạo / đã ghi.' }, false, r, 'needs_confirmation');
+    }
+    const out = await r.tool.handler(v.value, rt);
     return done(out ?? { result: null }, true, r);
   } catch (e) {
     const msg = ac.signal.aborted ? 'timeout' : e instanceof Error ? e.message : 'tool_failed';

@@ -7,10 +7,11 @@ import { ChipFilter, FilterBar, stMatch } from '../../components/filters';
 import { Sla } from '../../components/sla';
 import { Chip, EmptyState, Field, Modal, Panel, Table, Tabs, useSticky, ViewSwitch } from '../../components/ui';
 import { latestContracts } from '../../lib/business';
-import { ACTIVITY_TYPE, btnBase, btnGhost, btnPrimary, btnSm, cfMissing, compact, CONTENT_STATUS, dayStart, DECISION_LABEL, EXPENSE_STATUS, fmtDate, fmtDT, fmtN, groupOf, HS_CLICHES_DEFAULT, HUB_GROUP, HUB_KIND, HUB_SHORT, HUB_SLA, inputBase, inputCls, jobCustName, LEAVE_KIND, needsApproval, openContentReview, platformOfContent, POP_LABEL, progName, PROGRAM_STATUS, rowCls, SALE_PAY, saleGoods, SOURCE_LABEL, stCompanyOf, tdCls, tdFirst, tdLast, todayISO, useApp, vnd, VOUCHER_META, WF_DEFAULTS, wfFormVals, wsPushVersion } from '../../lib/core';
+import { ACTIVITY_TYPE, btnBase, btnGhost, btnPrimary, btnSm, cfMissing, compact, CONTENT_STATUS, dayStart, DECISION_LABEL, EXPENSE_STATUS, fmtDate, fmtDT, fmtN, groupOf, HS_CLICHES_DEFAULT, HUB_GROUP, HUB_KIND, HUB_SHORT, HUB_SLA, inputBase, inputCls, jobCustName, LEAVE_KIND, needsApproval, openContentReview, platformOfContent, POP_LABEL, progName, PROGRAM_STATUS, rowCls, SALE_PAY, saleGoods, SOURCE_LABEL, stCompanyOf, tdCls, tdFirst, tdLast, todayISO, useApp, vnd, VOUCHER_META, WF_DEFAULTS, wsPushVersion } from '../../lib/core';
+import { approvalCandidates, type ApprovalCandidate, type ApprovalFlow } from '../../lib/domain/approvals';
 import { saleTotals } from '../../lib/getfly';
-import type { Activity, ApprovalDecision, ApprovalKind, DeptCode, DesignStatus, GeneratedDoc, HubGroup, HubItem, Lead, MineItem, MktContent, Module, Receipt, SaleStatus, StockReservation, User, Verification, WfSubject } from '../../lib/types';
-import { cn, wfCan, wfPath } from '../../lib/utils';
+import type { Activity, ApprovalDecision, ApprovalKind, DeptCode, DesignStatus, GeneratedDoc, HubGroup, HubItem, Lead, MineItem, MktContent, Module, Receipt, SaleStatus, StockReservation, User, Verification } from '../../lib/types';
+import { cn } from '../../lib/utils';
 import { advanceCash, expenseCash, receiptCash } from '../../lib/workshop';
 import { contentToArticle, getPlatform } from '../marketing/content-studio';
 import { wsMakeVersion } from '../marketing/content-workspace';
@@ -45,19 +46,15 @@ export function useApprovalQueue() {
   };
   const leadOf = (id?: string) => leads.find((l) => l.id === id);
   const deptOfDoc = (d: GeneratedDoc) => leadOf(d.leadId)?.dept ?? customers.find((c) => c.id === d.customerId)?.dept;
-  const wctx = app.wfCtx();
-  /** Bước hiện tại của yêu cầu theo quy trình (fixed: quy trình có trạng thái nghiệp vụ riêng cho từng bước) */
-  const flowOf = (key: string, refId: string, s: WfSubject, startedAt: number, fixed?: number) => {
-    const def = app.wfDef(key);
-    const run = fixed === undefined ? app.wfRuns.find((r) => r.key === key && r.refId === refId && r.status === 'PENDING') : undefined;
-    const steps = run?.steps ?? (def ? wfPath(def, s) : []);
-    const idx = fixed ?? (run ? run.decisions.filter((d) => d.decision === 'APPROVED').length : 0);
-    const step = steps[Math.min(idx, steps.length - 1)];
-    const at = run?.decisions[run.decisions.length - 1]?.at ?? startedAt;
-    const can = step ? wfCan(step, s, wctx, at) : { ok: false, escalated: false, who: [] as User[], onBehalf: undefined as string | undefined, self: undefined as boolean | undefined };
-    return { def, steps, idx, step, at, can, key, refId, s };
-  };
-  type Flow = ReturnType<typeof flowOf>;
+  // v64: việc nào đang chờ tôi duyệt và ở bước nào do hàm thuần approvalCandidates (lib/domain/approvals.ts) quyết định —
+  // Trợ lý AI dùng chung hàm này nên hai bên không lệch. Phần dưới giữ nguyên câu chữ, nút duyệt / từ chối của từng loại.
+  const cands = approvalCandidates(
+    { quotes, leads, customers, genDocs, activities, users, programs, claims, reservations, contents: app.contents, receipts, jobs, stockVouchers: app.stockVouchers, salesOrders: app.salesOrders, workOrders: app.workOrders, wfRuns: app.wfRuns, pos: app.pos },
+    { me, role, wctx: app.wfCtx(), wfDef: app.wfDef, canDo, canRelease },
+  );
+  const byKey = new Map(cands.map((c) => [`${c.src}:${c.key}`, c]));
+  const pick = <S extends ApprovalCandidate['src']>(src: S, key: string) => byKey.get(`${src}:${key}`) as Extract<ApprovalCandidate, { src: S }> | undefined;
+  type Flow = ApprovalFlow;
   const stepSub = (f: Flow) => (f.steps.length > 1 ? ` · bước ${Math.min(f.idx, f.steps.length - 1) + 1}/${f.steps.length}: ${f.step?.name ?? ''}` : '');
   const flagOf = (f: Flow, other?: string) => (f.can.onBehalf ? `Duyệt thay ${userName(f.can.onBehalf)}` : f.can.escalated ? 'Quá hạn, đã chuyển cấp trên' : f.can.self ? 'Tự duyệt (Giám đốc duy nhất)' : other);
   /** Nút duyệt / từ chối / yêu cầu bổ sung đi qua bộ máy quy trình */
@@ -74,13 +71,9 @@ export function useApprovalQueue() {
 
   // ---- Giá báo giá (bản đã điều chỉnh thì rời hàng chờ) ----
   for (const q of quotes) {
-    const a = q.approval;
-    if (!a || a.status !== 'PENDING' || q.status === 'REVISED' || q.status === 'REJECTED') continue;
-    const l = leadOf(q.leadId);
-    const dept = l?.dept ?? customers.find((c) => c.id === q.customerId)?.dept;
-    const s: WfSubject = { requesterId: a.requestedBy, dept, amount: q.amount, vals: { gm: q.gmPct ?? null, amount: q.amount, maxDisc: Math.max(0, ...q.lines.map((x) => x.discountPct)) } };
-    const f = flowOf('QUOTE', q.id, s, a.requestedAt);
-    if (!f.can.ok) continue;
+    const cq = pick('QUOTE', `q-${q.id}`);
+    if (!cq) continue;
+    const { a, l, dept, f } = cq;
     const name = q.quoteForm?.party.name ?? l?.company ?? customers.find((c) => c.id === q.customerId)?.name ?? '';
     const title = `${q.code} v${q.version}: ${name}`;
     const set = (st: ApprovalDecision, note?: string) => setQuotes((p) => p.map((x) => (x.id === q.id ? { ...x, approval: { ...a, status: st, decidedBy: me.id, decidedAt: Date.now(), note } } : x)));
@@ -97,10 +90,9 @@ export function useApprovalQueue() {
   }
   // ---- Hợp đồng ----
   for (const d of latestContracts(genDocs)) {
-    if (d.status !== 'PENDING_APPROVAL') continue;
-    const s: WfSubject = { requesterId: d.createdBy, dept: deptOfDoc(d), amount: d.total, vals: { amount: d.total, special: d.special.length } };
-    const f = flowOf('CONTRACT', d.id, s, d.submittedAt ?? dayStart(d.createdAt));
-    if (!f.can.ok) continue;
+    const cd = pick('CONTRACT', `c-${d.id}`);
+    if (!cd) continue;
+    const { f } = cd;
     const title = `${d.contractCode} v${d.version ?? 1}: ${d.partyName}`;
     const set = (p: Partial<GeneratedDoc>) => setGenDocs((all) => all.map((x) => (x.id === d.id ? { ...x, ...p } : x)));
     todo.push({
@@ -114,12 +106,9 @@ export function useApprovalQueue() {
   }
   // ---- Lịch công tác / nghỉ / giải trình ----
   for (const a of activities) {
-    if (a.status !== 'PENDING_APPROVAL') continue;
-    const owner = userOf(a.userId);
-    const days = Math.max(1, Math.ceil((Date.parse(a.to) - Date.parse(a.from)) / 864e5));
-    const s: WfSubject = { requesterId: a.userId, dept: owner?.dept, amount: a.cost || undefined, vals: { amount: a.cost, days } };
-    const f = flowOf('ACTIVITY', a.id, s, a.submittedAt ?? dayStart(a.createdAt));
-    if (!f.can.ok) continue;
+    const ca = pick('ACTIVITY', `a-${a.id}`);
+    if (!ca) continue;
+    const { owner, f } = ca;
     const what = a.type === 'LEAVE' ? LEAVE_KIND[a.leaveKind ?? 'LEAVE'] : ACTIVITY_TYPE[a.type].label;
     const cust = customers.find((c) => c.id === a.customerId);
     const title = `${owner?.name ?? ''}: ${what}`;
@@ -139,13 +128,9 @@ export function useApprovalQueue() {
   }
   // ---- Chứng từ chi phí công tác: bước 1 Trưởng phòng, bước 2 Kế toán (trạng thái nghiệp vụ riêng) ----
   for (const a of activities) {
-    if (a.expenseStatus !== 'SUBMITTED' && a.expenseStatus !== 'HEAD_APPROVED') continue;
-    const owner = userOf(a.userId);
-    const total = (a.expenses ?? []).reduce((s, x) => s + x.amount, 0);
-    const s: WfSubject = { requesterId: a.userId, dept: owner?.dept, amount: total, vals: { amount: total } };
-    const stage = a.expenseStatus === 'SUBMITTED' ? 0 : 1;
-    const f = flowOf('EXPENSE', a.id, s, a.expenseSubmittedAt ?? dayStart(a.to), stage);
-    if (!f.can.ok) continue;
+    const ce = pick('EXPENSE', `e-${a.id}`);
+    if (!ce) continue;
+    const { owner, total, stage, f } = ce;
     const acc = stage === 1;
     const title = `${owner?.name ?? ''}: chi phí ${a.title}`;
     const set = (p: Partial<Activity>) => setActivities((all) => all.map((x) => (x.id === a.id ? { ...x, ...p } : x)));
@@ -159,10 +144,9 @@ export function useApprovalQueue() {
   }
   // ---- Đề xuất chi quỹ MDF ----
   for (const p of programs) {
-    if (p.status !== 'PENDING_INTERNAL') continue;
-    const s: WfSubject = { requesterId: p.requestedBy, dept: p.dept, amount: p.held, vals: { amount: p.held } };
-    const f = flowOf('PROGRAM', p.id, s, p.requestedAt ?? dayStart(p.start) - 14 * 864e5);
-    if (!f.can.ok) continue;
+    const cp = pick('PROGRAM', `p-${p.id}`);
+    if (!cp) continue;
+    const { f } = cp;
     const title = `${p.code}: ${p.title}`;
     todo.push({
       key: `p-${p.id}`, kind: 'PROGRAM', refId: p.id, title, sub: `${progName(p.type)}, giữ chỗ quỹ ${compact(p.held)} (đề xuất ${compact(p.requested)}, Hãng tài trợ ${p.sharePct}%), ${fmtDate(p.start)}${stepSub(f)}`,
@@ -178,10 +162,10 @@ export function useApprovalQueue() {
     const pendingProofs = c.proofs.filter((x) => x.verification === 'PENDING');
     const title = `${c.code}: ${c.programTitle}`;
     const prog = programs.find((x) => x.id === c.programId);
-    const s: WfSubject = { requesterId: prog?.requestedBy, dept: c.dept, amount: c.claimed, vals: { amount: c.claimed } };
     if (!c.submitted && pendingProofs.length) {
-      const f = flowOf('CLAIM', c.id, s, Date.now() - (30 - Math.min(30, c.daysLeft)) * 864e5, 0);
-      if (!f.can.ok) continue;
+      const cpop = pick('CLAIM_POP', `pop-${c.id}`);
+      if (!cpop) continue;
+      const { f } = cpop;
       const setP = (v: Verification) => setClaims((all) => all.map((x) => (x.id === c.id ? { ...x, proofs: x.proofs.map((pf) => (pf.verification === 'PENDING' ? { ...pf, verification: v } : pf)) } : x)));
       todo.push({
         key: `pop-${c.id}`, kind: 'CLAIM', refId: c.id, title, sub: `Thẩm định ${pendingProofs.length} chứng từ POP (${pendingProofs.map((x) => POP_LABEL[x.type] ?? x.type).join(', ')}), claim ${compact(c.claimed)}`,
@@ -192,8 +176,9 @@ export function useApprovalQueue() {
         view: () => openClaim(c.id),
       });
     } else if (c.submitted && !c.vatCheck && c.invoice) {
-      const f = flowOf('CLAIM', c.id, s, dayStart(c.invoice.date), 1);
-      if (!f.can.ok) continue;
+      const cvat = pick('CLAIM_VAT', `vat-${c.id}`);
+      if (!cvat) continue;
+      const { f } = cvat;
       todo.push({
         key: `vat-${c.id}`, kind: 'CLAIM', refId: c.id, title, sub: `Đối soát hóa đơn ${c.invoice.serial}-${c.invoice.number}, ${compact(c.invoice.amount)} so với claim ${compact(c.claimed)}`,
         requesterId: prog?.requestedBy, deptCode: c.dept, requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.CLAIM, amount: c.invoice.amount,
@@ -206,7 +191,7 @@ export function useApprovalQueue() {
   }
   // ---- Phân lead: Trưởng phòng chỉ định Sales ----
   for (const l of leads) {
-    if (l.status !== 'ROUTED' || !(role === 'BOD' || (role === 'DEPT_HEAD' && l.dept === me.dept)) || !canDo('lead.assign')) continue;
+    if (!pick('LEAD_ASSIGN', `l-${l.id}`)) continue;
     const reps = users.filter((u) => u.active && u.role === 'SALES_REP' && u.dept === l.dept);
     const title = `${l.code}: ${l.company}`;
     todo.push({
@@ -230,7 +215,7 @@ export function useApprovalQueue() {
   }
   // ---- Giải phóng hàng giữ chỗ (mở hộp quyết định) ----
   for (const r of reservations) {
-    if (r.status !== 'PENDING_RELEASE' || !canRelease(r)) continue;
+    if (!pick('STOCK', `s-${r.id}`)) continue;
     todo.push({
       key: `s-${r.id}`, kind: 'STOCK', refId: r.id, title: `${r.qty.toLocaleString('vi-VN')} ${r.sku} đang giữ chỗ`, sub: r.releaseRequest?.reason ?? 'Dự án trượt, chờ quyết định',
       requesterId: r.releaseRequest?.by, requestedAt: r.releaseRequest?.at ? Date.parse(r.releaseRequest.at) || Date.now() : Date.now(), slaMin: HUB_SLA.STOCK,
@@ -239,11 +224,9 @@ export function useApprovalQueue() {
   }
   // ---- Nội dung marketing (người viết không tự duyệt) ----
   for (const c of app.contents) {
-    if (c.status !== 'REVIEW' || c.aiJob?.status === 'QUEUED' || c.aiJob?.status === 'RUNNING') continue;
-    const requester = c.submittedBy ?? c.aiJob?.by ?? c.ownerId;
-    const s: WfSubject = { requesterId: requester, vals: {} };
-    const f = flowOf('CONTENT', c.id, s, c.submittedAt ?? c.aiJob?.at ?? c.updatedAt);
-    if (!f.can.ok) continue;
+    const cc = pick('CONTENT', `ct-${c.id}`);
+    if (!cc) continue;
+    const { requester, f } = cc;
     const title = `Nội dung: ${c.title}`;
     const setC = (p: Partial<MktContent>) => app.setContents((all) => all.map((x) => (x.id === c.id ? { ...x, ...p, updatedAt: Date.now() } : x)));
     const plat = getPlatform(c.platform ?? platformOfContent(c));
@@ -270,8 +253,9 @@ export function useApprovalQueue() {
     const patch = (p: Partial<Receipt>) => setReceipts((all) => all.map((x) => (x.id === r.id ? { ...x, ...p } : x)));
     const how = r.method === 'CASH' ? 'tiền mặt' : 'chuyển khoản';
     if (r.status === 'SUBMITTED') {
-      const f = flowOf('RECEIPT', r.id, { requesterId: r.collectedBy, amount: r.amount, vals: { amount: r.amount } }, r.submittedAt ?? r.collectedAt, 0);
-      if (!f.can.ok) continue;
+      const crc = pick('RECEIPT', `rc-${r.id}`);
+      if (!crc) continue;
+      const { f } = crc;
       todo.push({
         key: `rc-${r.id}`, kind: 'RECEIPT', refId: r.id, title, sub: `${how}, ${userName(r.collectedBy)} thu${r.note ? `, ${r.note}` : ''}`,
         requesterId: r.collectedBy, requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.RECEIPT, amount: r.amount,
@@ -280,7 +264,7 @@ export function useApprovalQueue() {
         reject: (n) => { patch({ status: 'REJECTED', rejectNote: n }); done('RECEIPT', r.id, title, r.collectedBy, 'REJECTED', n, r.amount, `Đã từ chối ${r.code}`); },
         view: job ? () => openJob(job.id) : undefined,
       });
-    } else if (r.status === 'HOLDING' && r.collectedBy === me.id) {
+    } else if (pick('CASH', `cash-${r.id}`)) {
       todo.push({
         key: `cash-${r.id}`, kind: 'CASH', refId: r.id, title, sub: `Bạn đang giữ ${vnd(r.amount)} tiền mặt, nộp về kế toán trong ${mfgConfig.submitHours} giờ`,
         requesterId: r.collectedBy, requestedAt: r.collectedAt, slaMin: mfgConfig.submitHours * 60, amount: r.amount, approveLabel: 'Đã nộp kế toán', nextStep: 'Kế toán đếm tiền và xác nhận',
@@ -291,11 +275,9 @@ export function useApprovalQueue() {
   }
   // ---- v48: Phiếu kho chờ duyệt ----
   for (const v of app.stockVouchers) {
-    if (v.status !== 'PENDING') continue;
-    const amount = v.lines.reduce((s, l) => s + l.qty * (l.price ?? 0), 0);
-    const s: WfSubject = { requesterId: v.requestedBy, whId: v.whId, amount: amount || undefined, vals: { amount } };
-    const f = flowOf('VOUCHER', v.id, s, v.createdAt);
-    if (!f.can.ok) continue;
+    const cv = pick('VOUCHER', `sv-${v.id}`);
+    if (!cv) continue;
+    const { amount, f } = cv;
     const meta = VOUCHER_META[v.type];
     const title = `${v.code}: ${v.saleId ? (v.type === 'IN' ? `nhập trả đơn ${v.ref ?? ''}` : `xuất cho đơn ${v.ref ?? ''}`) : meta.label.toLowerCase()}, ${app.warehouses.find((w) => w.id === v.whId)?.name ?? ''}`;
     todo.push({
@@ -313,11 +295,10 @@ export function useApprovalQueue() {
     const t = saleTotals(o).grand;
     const cust = customers.find((c) => c.id === o.customerId);
     const title = `${o.code}: ${o.customer}`;
-    if (o.approval?.status === 'PENDING' && !o.approval.self) {
-      const s: WfSubject = { requesterId: o.approval.requestedBy ?? o.by, dept: cust?.dept, amount: t, vals: { amount: t, maxDisc: Math.max(0, ...o.lines.map((l) => l.discountPct)) } };
-      const f = flowOf('SALE', o.id, s, o.approval.requestedAt);
-      if (f.can.ok) {
-        const ap = o.approval;
+    const cso = pick('SALE', `so-${o.id}`);
+    if (cso) {
+      const { f, ap } = cso;
+      {
         const setA = (st: ApprovalDecision, n?: string) => app.setSalesOrders((all) => all.map((x) => (x.id === o.id ? { ...x, approval: { ...ap, status: st, decidedBy: me.id, decidedAt: Date.now(), note: n }, ...(st === 'REJECTED' ? { status: 'CANCELLED' as SaleStatus, cancelReason: `Không duyệt: ${n}`, cancelledAt: Date.now() } : {}) } : x)));
         todo.push({
           key: `so-${o.id}`, kind: 'SALE', refId: o.id, title, sub: `${fmtN(t)} sau VAT, ${SALE_PAY[o.pay]}${o.creditDays ? ` ${o.creditDays} ngày` : ''}${stepSub(f)}`, reason: ap.reasons.join('; '),
@@ -330,10 +311,10 @@ export function useApprovalQueue() {
         });
       }
     }
-    if (o.status === 'PENDING' && o.issueRequest && o.approval?.status !== 'PENDING') {
-      const s: WfSubject = { requesterId: o.issueRequest.by, whId: o.whId, amount: t, vals: { amount: t } };
-      const f = flowOf('VOUCHER', `issue-${o.id}`, s, o.issueRequest.at);
-      if (f.can.ok) todo.push({
+    const csi = o.status === 'PENDING' && o.issueRequest ? pick('SALE_ISSUE', `si-${o.id}`) : undefined;
+    if (o.status === 'PENDING' && o.issueRequest && csi) {
+      const { f } = csi;
+      todo.push({
         key: `si-${o.id}`, kind: 'VOUCHER', refId: o.id, title: `Xuất kho ${title}`, sub: `${o.lines.length} dòng: ${saleGoods(o)}${stepSub(f)}`, requesterId: o.issueRequest.by, deptCode: cust?.dept,
         requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.VOUCHER, amount: t, flagged: flagOf(f), approveLabel: 'Duyệt xuất kho', nextStep: 'Lập phiếu xuất kho, trừ tồn',
         ...actsOf({ ...f, refId: `issue-${o.id}` }, 'VOUCHER', `Xuất kho ${title}`,
@@ -343,9 +324,9 @@ export function useApprovalQueue() {
       });
     }
     for (const p of o.payments.filter((x) => !x.confirmed)) {
-      const s: WfSubject = { requesterId: p.by, amount: p.amount, vals: { amount: p.amount } };
-      const f = flowOf('SALE_PAY', p.id, s, p.at, 0);
-      if (!f.can.ok) continue;
+      const csp = pick('SALE_PAY', `sp-${p.id}`);
+      if (!csp) continue;
+      const { f } = csp;
       todo.push({
         key: `sp-${p.id}`, kind: 'SALE_PAY', refId: p.id, title: `${o.code}: ${vnd(p.amount)}`, sub: `${p.method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'}, ${userName(p.by)} ghi nhận, khách ${o.customer}`, requesterId: p.by,
         requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.SALE_PAY, amount: p.amount, flagged: flagOf(f, p.method === 'BANK' ? 'Đối chiếu sao kê' : undefined), approveLabel: 'Xác nhận đã nhận', nextStep: 'Vào sổ quỹ, giảm công nợ',
@@ -358,11 +339,9 @@ export function useApprovalQueue() {
   // ---- v48: Báo giá xưởng lãi gộp thấp ----
   for (const j of jobs) {
     const q = j.quotes[j.quotes.length - 1];
-    const ap = q?.approval;
-    if (!q || ap?.status !== 'PENDING') continue;
-    const s: WfSubject = { requesterId: ap.requestedBy, dept: j.dept, amount: q.total, vals: { gm: ap.gm ?? null, amount: q.total } };
-    const f = flowOf('JOB_QUOTE', q.id, s, ap.requestedAt);
-    if (!f.can.ok) continue;
+    const cjq = q ? pick('JOB_QUOTE', `jq-${q.id}`) : undefined;
+    if (!q || !cjq) continue;
+    const { ap, f } = cjq;
     const title = `${j.code} v${q.version}: ${jobCustName(j, customers)}`;
     const setQ = (st: ApprovalDecision, n?: string) => app.setJobs((all) => all.map((x) => (x.id === j.id ? { ...x, quotes: x.quotes.map((y) => (y.id === q.id ? { ...y, approval: { ...ap, status: st, decidedBy: me.id, decidedAt: Date.now(), note: n } } : y)) } : x)));
     todo.push({
@@ -378,9 +357,9 @@ export function useApprovalQueue() {
   // ---- v48: Bản vẽ triển khai chờ duyệt ----
   for (const w of app.workOrders) {
     if (w.design?.status !== 'REVIEW') continue;
-    const s: WfSubject = { requesterId: w.design.by, vals: {} };
-    const f = flowOf('DESIGN', w.id, s, w.design.at ?? Date.now());
-    if (!f.can.ok) continue;
+    const cdw = pick('DESIGN', `dw-${w.id}`);
+    if (!cdw) continue;
+    const { f } = cdw;
     const title = `${w.code}: bản vẽ ${w.title}`;
     const setD = (status: DesignStatus, n?: string) => app.setWorkOrders((all) => all.map((x) => (x.id === w.id ? { ...x, design: { ...x.design, status, by: me.id, at: Date.now(), note: n ?? x.design?.note } } : x)));
     todo.push({
@@ -392,19 +371,31 @@ export function useApprovalQueue() {
       view: () => app.go('production'),
     });
   }
+  // ---- v66: Đơn mua vượt thẩm quyền Phòng Mua ----
+  for (const po of app.pos) {
+    const cp = pick('PURCHASE', `pur-${po.id}`);
+    if (!cp) continue;
+    const { f, total } = cp;
+    const title = `${po.code}: ${po.vendor}`;
+    const req = po.requestedBy ?? po.createdBy;
+    todo.push({
+      key: `pur-${po.id}`, kind: 'PURCHASE', refId: po.id, title, sub: `${fmtN(total)} đ · ${po.lines.length} mặt hàng${po.etaOriginal ? `, về ${fmtDate(po.etaOriginal)}` : ''}${po.routing?.by ? `, Phòng Mua trình: ${userName(po.routing.by)}` : ''}${stepSub(f)}`,
+      reason: po.routing?.reasons.join('; '), requesterId: req, requestedAt: f.at, slaMin: f.step?.slaMin ?? HUB_SLA.PURCHASE, amount: total,
+      flagged: flagOf(f), approveLabel: 'Duyệt & đặt hàng', nextStep: f.idx < f.steps.length - 1 ? `Chuyển ${f.steps[f.idx + 1].name}` : 'Phòng Mua đặt hàng, theo dõi ngày về',
+      ...actsOf(f, 'PURCHASE', title,
+        () => { if (app.poAction(po.id, { type: 'BOD_APPROVE' })) logDecision({ kind: 'PURCHASE', refId: po.id, title, requesterId: req, decision: 'APPROVED', amount: total }); },
+        (n) => { if (app.poAction(po.id, { type: 'BOD_REJECT', reason: n })) logDecision({ kind: 'PURCHASE', refId: po.id, title, requesterId: req, decision: 'REJECTED', note: n, amount: total }); },
+        (n) => { if (app.poAction(po.id, { type: 'BOD_RETURN', reason: n })) logDecision({ kind: 'PURCHASE', refId: po.id, title, requesterId: req, decision: 'NEED_INFO', note: n, amount: total }); }),
+      view: () => { app.go('supply'); app.setOpenPo(po.id); },
+    });
+  }
   // ---- v48: Đề nghị tự tạo ----
   for (const r of app.wfRuns) {
-    if (r.status !== 'PENDING' || WF_DEFAULTS.some((d) => d.key === r.key)) continue;
-    const def = app.wfDef(r.key);
-    if (!def) continue;
-    const s: WfSubject = { requesterId: r.requesterId, dept: r.dept, amount: r.amount, vals: wfFormVals(def, r.form ?? {}) };
-    const idx = r.decisions.filter((d) => d.decision === 'APPROVED').length;
-    const step = r.steps[Math.min(idx, r.steps.length - 1)];
+    const cwr = pick('REQUEST', `wr-${r.id}`);
+    if (!cwr) continue;
+    const { def, f } = cwr;
+    const { idx, step, at } = f;
     if (!step) continue;
-    const at = r.decisions[r.decisions.length - 1]?.at ?? r.startedAt;
-    const can = wfCan(step, s, wctx, at);
-    if (!can.ok) continue;
-    const f: Flow = { def, steps: r.steps, idx, step, at, can, key: r.key, refId: r.id, s };
     const title = `${r.code ?? ''}: ${r.title ?? def.name}`;
     todo.push({
       key: `wr-${r.id}`, kind: 'REQUEST', refId: r.id, title, sub: `${def.name}${r.amount ? `, ${vnd(r.amount)}` : ''}${stepSub(f)}`, requesterId: r.requesterId, deptCode: r.dept as DeptCode | undefined,
@@ -465,6 +456,13 @@ export function useApprovalQueue() {
       key: `jq-${q.id}`, kind: 'JOB_QUOTE', title: `${j.code} v${q.version}: ${jobCustName(j, customers)}`, sub: q.approval!.reasons.join('; '), status: q.approval!.status, requestedAt: q.approval!.requestedAt, slaMin: HUB_SLA.JOB_QUOTE,
       deciderId: q.approval!.decidedBy, note: q.approval!.note, view: () => openJob(j.id),
     }))),
+    // v66: đơn mua đã trình Ban Lãnh Đạo mà tôi đề xuất hoặc tôi (Phòng Mua) trình
+    ...app.pos.filter((p) => p.routing && ((p.requestedBy ?? p.createdBy) === me.id || p.routing.by === me.id)).map((p): MineItem => ({
+      key: `pur-${p.id}`, kind: 'PURCHASE', title: `${p.code}: ${p.vendor}`, sub: p.routing!.reasons.join('; '),
+      status: p.status === 'PENDING_BOD' ? 'PENDING' : p.status === 'REJECTED' ? 'REJECTED' : p.status === 'PURCHASING_REVIEW' && p.returnReason ? 'NEED_INFO' : p.status === 'CANCELLED' ? 'REJECTED' : 'APPROVED',
+      requestedAt: p.routing!.at, slaMin: HUB_SLA.PURCHASE, deciderId: p.approvedBy ?? p.rejectedBy ?? lastLog(p.id)?.deciderId, note: p.rejectReason ?? p.returnReason ?? p.cancelReason,
+      view: () => { app.go('supply'); app.setOpenPo(p.id); },
+    })),
     ...app.wfRuns.filter((r) => r.requesterId === me.id && !WF_DEFAULTS.some((d) => d.key === r.key)).map((r): MineItem => ({
       key: `wr-${r.id}`, kind: 'REQUEST', title: `${r.code ?? ''}: ${r.title ?? ''}`, sub: `${app.wfDef(r.key)?.name ?? ''}${r.amount ? `, ${vnd(r.amount)}` : ''}`,
       status: r.status === 'PENDING' ? 'PENDING' : r.status === 'APPROVED' ? 'APPROVED' : r.status === 'NEED_INFO' ? 'NEED_INFO' : 'REJECTED', requestedAt: r.startedAt, slaMin: r.steps[0]?.slaMin ?? HUB_SLA.REQUEST,

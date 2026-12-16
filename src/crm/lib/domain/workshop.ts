@@ -4,7 +4,7 @@
  * Chuyển nguyên văn từ lib/workshop.tsx và core.tsx (v61). lib/workshop.tsx, core.tsx xuất lại, chỗ gọi cũ giữ nguyên.
  * Thay đổi duy nhất: jobDetailOf nhận thêm tham số định dạng (mặc định như cũ) để máy chủ in giờ theo giờ Việt Nam.
  */
-import type { InstallJob, InvMove, Job, JobLine, JobLostReason, JobStage, PayTrigger, PriceItem, Receipt, Tone, WoStage, WorkOrder } from '../types';
+import type { DesignStatus, InstallJob, InstallView, InvMove, Job, JobLine, JobLostReason, JobStage, PayTrigger, PriceItem, Receipt, Role, Tone, WoStage, WorkOrder } from '../types';
 import { compact, fmtDT } from './format';
 
 export const JOB_LOST: Record<JobLostReason, string> = { PRICE: 'Giá cao', COMPETITOR: 'Chọn đơn vị khác', POSTPONED: 'Khách hoãn công trình', NO_RESPONSE: 'Khách không phản hồi', OTHER: 'Khác' };
@@ -92,3 +92,43 @@ export function stockOf(itemId: string, moves: InvMove[], until?: string) {
   }
   return { qty: Math.round(qty * 1000) / 1000, value: Math.max(0, Math.round(value)), avg: qty > 0 ? value / qty : 0 };
 }
+
+/**
+ * v64: phạm vi xem đơn xưởng (biểu thức của useJobScope trong modules/alux/orders.tsx, chuyển nguyên văn thành hàm thuần):
+ * BOD / Kế toán / MKT xem hết; Trưởng phòng xem phòng mình; nhân viên xem đơn mình phụ trách hoặc đội lắp
+ */
+export const jobInScope = (role: Role, me: { id: string }, installJobs: InstallJob[]) => (j: Job) => role === 'BOD' || role === 'ACCOUNTANT' || role === 'MKT_LEAD' || role === 'DEPT_HEAD' || j.ownerId === me.id || j.createdBy === me.id
+    || installJobs.some((i) => i.jobId === j.id && (i.leaderId === me.id || i.team.includes(me.id)));
+
+/** v64: nhãn giai đoạn đơn xưởng (chuyển nguyên văn từ core.tsx v63) */
+export const JOB_STAGE: Record<JobStage, { label: string; short: string; color: string; tone: Tone }> = {
+  SURVEY: { label: 'Đang chờ khảo sát', short: 'Chờ khảo sát', color: '#8B5CF6', tone: 'blue' },
+  QUOTED: { label: 'Đã báo giá, chờ chốt', short: 'Đã báo giá', color: '#1F74D4', tone: 'blue' },
+  PRODUCTION: { label: 'Sản xuất', short: 'Sản xuất', color: '#F28C33', tone: 'orange' },
+  INSTALL: { label: 'Lắp đặt', short: 'Lắp đặt', color: '#06B6D4', tone: 'orange' },
+  WAIT_PAYMENT: { label: 'Đã nghiệm thu, chờ thu tiền', short: 'Chờ thu tiền', color: '#EF4444', tone: 'red' },
+  DONE: { label: 'Hoàn tất, đang bảo hành', short: 'Hoàn tất', color: '#00B894', tone: 'teal' },
+  LOST: { label: 'Trượt', short: 'Trượt', color: '#94A3B8', tone: 'muted' },
+};
+
+/** v65: trạng thái lắp đặt và bản vẽ (chuyển nguyên văn từ core.tsx v64) */
+export const INSTALL_VIEW: Record<InstallView, { label: string; short?: string; tone: Tone }> = {
+  WAIT: { label: 'Chờ hẹn lắp', tone: 'orange' },
+  SCHEDULED: { label: 'Đã hẹn lắp', tone: 'blue' },
+  IN_PROGRESS: { label: 'Đang lắp đặt', tone: 'orange' },
+  WAIT_PAYMENT: { label: 'Đã nghiệm thu, chờ thu tiền', short: 'Chờ thu tiền', tone: 'red' },
+  DONE: { label: 'Hoàn tất, bảo hành', short: 'Bảo hành', tone: 'teal' },
+};
+
+export const installView = (i: InstallJob, job: Job | undefined, receipts: Receipt[]): InstallView => {
+  if (i.status !== 'ACCEPTED') return i.status;
+  if (!job) return 'DONE';
+  const m = jobMoney(job, receipts);
+  return m.confirmed >= m.value ? 'DONE' : 'WAIT_PAYMENT';
+};
+
+export const DESIGN_STATUS: Record<DesignStatus, { label: string; tone: Tone; next?: string }> = {
+  DRAFTING: { label: 'Đang triển khai bản vẽ', tone: 'orange', next: 'Gửi duyệt bản vẽ' },
+  REVIEW: { label: 'Chờ duyệt bản vẽ', tone: 'blue', next: 'Duyệt bản vẽ' },
+  APPROVED: { label: 'Bản vẽ đã duyệt', tone: 'teal' },
+};

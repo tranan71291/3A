@@ -51,6 +51,10 @@ export type Action =
   | 'claim.uploadPop' | 'claim.verify' | 'claim.submit' | 'claim.accounting'
   | 'project.update' | 'price.request' | 'price.decide' | 'settings.edit'
   | 'mdf.margin' | 'po.manage' | 'stock.deliver' | 'stock.release'
+  // v66: tạo đề xuất mua hàng (Phòng Mua = po.manage)
+  | 'po.request'
+  // v67: tạo / xác nhận / hủy lệnh chuyển đổi (hoàn thành do Thủ kho)
+  | 'conversion.manage'
   | 'price.viewCost' | 'contract.approve' | 'template.manage' | 'activity.approve'
   | 'quote.approve' | 'production.manage' | 'install.manage' | 'data.backup' | 'security.manage'
   | 'job.manage' | 'receipt.confirm' | 'priceList.manage' | 'stock.manage' | 'cash.manage' | 'feed.moderate' | 'feed.poll' | 'stock.voucher' | 'stock.approve' | 'zalo.reply' | 'zalo.assign' | 'mkt.manage'
@@ -82,7 +86,63 @@ export type SkuItem = { sku: string; name: string; brand: string; category: stri
   /** v28b: thông tin bổ sung (tùy chọn) */
   vatPct?: number; supplier?: string; origin?: string; image?: string;
   /** v29: tài liệu sản phẩm (catalogue, datasheet, CO/CQ) */
-  docs?: ChatFile[] };
+  docs?: ChatFile[];
+  /** v67: định mức vật tư 1 cấp (vật tư cấu thành trực tiếp cho 1 đơn vị sản phẩm), người / lúc sửa gần nhất */
+  bom?: BomLine[]; bomAt?: number; bomBy?: string };
+
+/** v67: một dòng định mức: mã vật tư (SKU trong danh mục) và số lượng cho 1 đơn vị sản phẩm */
+export type BomLine = { sku: string; qty: number; note?: string };
+
+// ---------------- v67: Lệnh chuyển đổi / tách–ghép sản phẩm ----------------
+/** Thao tác trên lệnh (lib/domain/conversion.ts kiểm tra trạng thái, quyền; App áp vào tồn kho / phiếu kho / giữ chỗ) */
+export type ConvAct =
+  | { type: 'CONFIRM'; createPr: boolean }
+  | { type: 'CREATE_PR' }
+  | { type: 'TOP_UP' }
+  | { type: 'START' }
+  | { type: 'COMPLETE'; surplus: { sku: string; actual: number; cls: ConvSurplusClass }[]; usedWhId?: string }
+  | { type: 'CANCEL'; reason: string }
+  | { type: 'DELETE' }
+  | { type: 'UPDATE_COST' };
+
+export type ConvStatus = 'DRAFT' | 'WAITING_MATERIAL' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+/** Nhóm chênh lệch: thừa (nhập lại sau khi tháo), thiếu – đủ tồn (lấy từ kho), thiếu – không đủ tồn (phần thiếu đề xuất mua), không đổi */
+export type ConvGroup = 'SURPLUS' | 'FROM_STOCK' | 'PURCHASE' | 'SAME';
+
+/** Phân loại vật tư thừa khi hoàn thành: nhập lại hàng mới / nhập kho hàng tháo máy / hao hụt (không cộng tồn) */
+export type ConvSurplusClass = 'NEW' | 'USED' | 'SCRAP';
+
+/** Một dòng vật tư của lệnh: SL theo định mức nguồn / đích (cho 1 SP), chênh lệch cả lệnh (× N), khả dụng lúc tính, lấy từ kho, cần mua */
+export type ConvLine = { sku: string; srcQty: number; tgtQty: number; delta: number; available: number; qtyFromStock: number; qtyToPurchase: number; group: ConvGroup; unitCost: number };
+
+export type ConversionOrder = {
+  id: string; code: string; status: ConvStatus;
+  /** Kho thực hiện = kho tổng (giữ chỗ chỉ có ở kho tổng) */
+  whId: string;
+  sourceSku: string; targetSku: string; qty: number;
+  /** Chi phí nhân công cả lệnh (đ) */
+  laborCost: number; note?: string;
+  /** Tạo từ đơn bán: dòng hàng thiếu cần bù */
+  salesOrderId?: string; salesLineId?: string;
+  /** Bản chốt lúc xác nhận lệnh (nháp: tính trực tiếp theo tồn hiện tại) */
+  lines: ConvLine[];
+  /** Giá vốn dự kiến (theo giá vốn chuẩn từng mã lúc chốt) */
+  sourceUnitCost: number; targetUnitCost: number;
+  /** Đề xuất mua hàng sinh từ lệnh */
+  prIds?: string[];
+  requestedBy: string; createdAt: number;
+  confirmedAt?: number; confirmedBy?: string; startedAt?: number; startedBy?: string; readyAt?: number;
+  completion?: {
+    at: number; by: string; targetUnitCost: number; scrapValue: number; usedWhId?: string; voucherIds: string[];
+    surplus: { sku: string; planned: number; actual: number; cls: ConvSurplusClass }[];
+    /** Giá vốn bình quân gợi ý cho SP đích (tồn cũ × giá vốn cũ + N × giá vốn mới) / (tồn cũ + N) */
+    avgCostSuggest?: number; costUpdatedAt?: number; costUpdatedBy?: string;
+    /** Giám đốc tự xác nhận lệnh mình tạo (ghi nhật ký) */
+    selfLog?: string;
+  };
+  cancelReason?: string; cancelledBy?: string; cancelledAt?: number;
+};
 
 /** v28b: phiếu kho có duyệt (nhập / xuất / chuyển / kiểm kho) */
 export type VoucherType = 'IN' | 'OUT' | 'TRANSFER' | 'COUNT';
@@ -95,7 +155,9 @@ export type SvLine = { sku: string; qty: number; price?: number; system?: number
 
 export type StockVoucher = { id: string; code: string; type: VoucherType; status: VoucherStatus; date: string; whId: string; toWhId?: string; reason: string; partner?: string; ref?: string; note?: string; lines: SvLine[]; requestedBy?: string; approvedBy?: string; approvedAt?: number; cancelledBy?: string; cancelReason?: string; createdAt: number;
   /** v49: phiếu xuất / nhập trả gắn với đơn bán */
-  saleId?: string };
+  saleId?: string;
+  /** v67: phiếu sinh khi hoàn thành lệnh chuyển đổi (chỉ xem ở Kho, không hủy lẻ) */
+  convId?: string };
 
 /** v28: danh mục kho (đa kho) */
 export type WarehouseInfo = { id: string; code: string; name: string; address: string; managerId?: string; active: boolean; main?: boolean };
@@ -207,15 +269,18 @@ export type Shipment = { id: string; code: string; mode: ShipMode; docNo: string
  */
 export type ReservationStatus = 'HELD' | 'PENDING_RELEASE' | 'DELIVERED' | 'RELEASED';
 
+/** Đích giữ chỗ: dự án (lead), khách hàng, v67: lệnh chuyển đổi (refId = mã lệnh; do lệnh tự giữ / nhả / tiêu hao) */
+export type ResKind = PoAllocation['kind'] | 'CONVERSION';
+
 export type StockReservation = {
-  id: string; sku: string; kind: PoAllocation['kind']; refId: string; qty: number; delivered: number;
+  id: string; sku: string; kind: ResKind; refId: string; qty: number; delivered: number;
   poId?: string; shipmentId?: string; receivedAt: string; status: ReservationStatus;
   releaseRequest?: { at: string; by?: string; reason: string };
 };
 
 export type StockMoveType = 'RECEIVE_FREE' | 'RECEIVE_RESERVED' | 'DELIVER' | 'RELEASE' | 'TRANSFER' | 'RESERVE_FROM_STOCK' | 'WH_TRANSFER' | 'ISSUE' | 'ADJUST';
 
-export type StockMove = { id: string; at: string; sku: string; type: StockMoveType; qty: number; kind?: PoAllocation['kind']; refId?: string; poId?: string; by?: string; note: string; fromWh?: string; toWh?: string };
+export type StockMove = { id: string; at: string; sku: string; type: StockMoveType; qty: number; kind?: ResKind; refId?: string; poId?: string; by?: string; note: string; fromWh?: string; toWh?: string };
 
 export type PoPurpose = 'PROJECT' | 'STOCK' | 'MIXED';
 
@@ -322,7 +387,71 @@ export type AcctOpening = { date: string; bal: Record<string, number>; source: '
 
 export type SaleInvItem = { lineId: string; name: string; unit: string; qty: number; amount: number; vat: number };
 
-export type VendorPO = { id: string; code: string; vendor: string; orderDate: string; expectedDate: string; purpose: PoPurpose; note: string; lines: PoLine[]; shipments: Shipment[]; createdBy?: string; cancelled?: boolean };
+export type VendorPO = { id: string; code: string; vendor: string; orderDate: string; expectedDate: string; purpose: PoPurpose; note: string; lines: PoLine[]; shipments: Shipment[]; createdBy?: string; cancelled?: boolean } & PoFlow;
+
+// ---------------- v66: Đề xuất mua hàng → PO → nhập kho ----------------
+/**
+ * Trạng thái đề xuất / PO. PO tạo trước v66 không có `status` (đặt luôn, không qua duyệt): trạng thái suy ra từ đợt hàng
+ * (lib/domain/supply.ts poStatusOf) và giữ nguyên dữ liệu cũ.
+ */
+export type PoStatus = 'DRAFT' | 'PENDING_PURCHASING' | 'PURCHASING_REVIEW' | 'PENDING_BOD' | 'APPROVED_ORDERED' | 'PARTIAL_RECEIVED' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+
+/** Trường Phòng Mua sửa được trước khi đặt hàng (mỗi lần sửa ghi 1 dòng lịch sử) */
+export type PoRevField = 'vendor' | 'unitPrice' | 'qty' | 'line' | 'paymentTerms' | 'advancePct' | 'etaOriginal';
+
+export type PoRevision = { at: number; by: string; field: PoRevField; sku?: string; oldValue: string | number | null; newValue: string | number | null; reason: string };
+
+/** Một lần dời ngày hàng về sau khi đã đặt (etaOriginal giữ nguyên) */
+export type PoEtaChange = { at: number; by: string; from: string; to: string; reason: string };
+
+/** Báo giá NCC để so sánh (tệp nằm ở kho riêng crm-attach, PO chỉ giữ đường dẫn) */
+export type PoQuote = { id: string; vendor: string; amount: number; leadDays?: number; note?: string; file?: { name: string; url: string; path?: string; size: number } };
+
+/** Phần luồng duyệt của PO (mọi trường tùy chọn: PO cũ không có) */
+export type PoFlow = {
+  status?: PoStatus;
+  /** Người đề xuất, lúc gửi; ngày cần hàng; liên kết đơn bán / dự án (lead) */
+  requestedBy?: string; requestedAt?: number; neededBy?: string; salesOrderId?: string; projectId?: string;
+  /** v67: đề xuất mua vật tư cho lệnh chuyển đổi (hàng về được giữ chỗ ngay cho lệnh) */
+  conversionOrderId?: string;
+  /** Người Phòng Mua nhận xử lý */
+  buyerId?: string; takenAt?: number;
+  paymentTerms?: string; advancePct?: number;
+  /** Ngày về dự kiến chốt lúc đặt hàng (không ghi đè); ngày về hiện tại + lịch sử dời */
+  etaOriginal?: string; etaCurrent?: string; etaHistory?: PoEtaChange[];
+  revisions?: PoRevision[];
+  quotes?: PoQuote[]; quoteNote?: string;
+  /** Lúc trình Ban Lãnh Đạo: người trình, tổng tiền, lý do vượt thẩm quyền */
+  routing?: { at: number; by: string; total: number; reasons: string[] };
+  approvedBy?: string; approvedAt?: number;
+  /** Giám đốc duy nhất tự duyệt đơn mình đề xuất / đã sửa giá, NCC: bắt buộc ghi nhật ký */
+  selfLog?: string;
+  returnReason?: string; rejectReason?: string; rejectedBy?: string; cancelReason?: string; cancelledBy?: string; closedShortReason?: string; decidedAt?: number;
+};
+
+/** Phần sửa được của đề xuất (form tạo / sửa) */
+export type PoEditable = Pick<VendorPO, 'vendor' | 'lines' | 'purpose' | 'note' | 'neededBy' | 'salesOrderId' | 'projectId' | 'paymentTerms' | 'advancePct' | 'etaOriginal' | 'quotes' | 'quoteNote'>;
+
+/** Thao tác trên đề xuất / PO (lib/domain/purchase.ts applyPoAction kiểm tra quyền, trạng thái, thẩm quyền) */
+export type PoAct =
+  | { type: 'SUBMIT' } | { type: 'WITHDRAW' } | { type: 'TAKE' }
+  | { type: 'EDIT'; patch: PoEditable; reason: string }
+  | { type: 'APPROVE' } | { type: 'SUBMIT_BOD' } | { type: 'RECALL'; reason: string }
+  /** Ban Lãnh Đạo quyết định (chỉ gọi từ hàng chờ duyệt, sau khi bộ máy quy trình xác nhận người duyệt) */
+  | { type: 'BOD_APPROVE' } | { type: 'BOD_RETURN'; reason: string } | { type: 'BOD_REJECT'; reason: string }
+  | { type: 'REJECT'; reason: string } | { type: 'CANCEL'; reason: string }
+  | { type: 'ETA'; to: string; reason: string } | { type: 'CLOSE_SHORT'; reason: string };
+
+/** Thẩm quyền Phòng Mua (Cài đặt › Quy trình & phê duyệt). Vượt một điều kiện thì phải trình Ban Lãnh Đạo */
+export type PurchaseCfg = {
+  /** Tổng giá trị đơn từ mức này trở lên */ limit: number;
+  /** Đơn giá tăng hơn % so với lần mua gần nhất cùng SKU */ priceUpPct: number;
+  /** Tạm ứng cho NCC hơn % giá trị đơn */ advancePct: number;
+  /** Kiểm tra NCC mới / ngoài danh sách chuẩn */ checkNewVendor: boolean;
+  /** Kiểm tra đơn giá vượt giá vốn chuẩn của SKU */ checkCost: boolean;
+  approvedVendors: string[];
+  updatedBy?: string; updatedAt?: number;
+};
 
 export type QuoteStatus = 'SENT' | 'REVISED' | 'ACCEPTED' | 'REJECTED';
 
@@ -681,6 +810,19 @@ export type TaxInfo = { taxCode: string; name: string; shortName?: string; intlN
 /** Dòng báo giá: giá niêm yết theo bảng giá, chiết khấu dòng, đơn giá chốt = niêm yết x (1 - CK) */
 export type QuoteLine = { sku: string; name: string; unit: string; qty: number; listPrice: number; discountPct: number; note?: string; vat?: number };
 
+/**
+ * v65: nháp báo giá do Trợ lý AI tạo theo yêu cầu của nhân viên. CHƯA phải báo giá: chưa có số BG, chưa duyệt giá, chưa
+ * gửi khách. Nhân viên mở trong Soạn báo giá (giá theo bảng giá của khách) rồi bấm Tạo báo giá như thường => luồng duyệt
+ * giá / GM% của báo giá giữ nguyên. Bỏ nháp chỉ đổi trạng thái, không xóa.
+ */
+export type AiQuoteDraftStatus = 'OPEN' | 'USED' | 'DISMISSED';
+export type AiQuoteDraft = {
+  id: string; customerId: string; customerName: string; leadId?: string; tier: PriceTier; lines: QuoteLine[];
+  /** Cộng tiền hàng trước VAT theo bảng giá lúc tạo nháp */
+  amount: number; vatPct?: number; note?: string; createdBy?: string; createdAt: number; status: AiQuoteDraftStatus;
+  quoteId?: string; quoteCode?: string; usedAt?: number; usedBy?: string; source: 'AI';
+};
+
 /** Payload tạo đơn Getfly API v3 (giống server action syncWonProjectToGetfly) */
 export type GetflyOrderPayload = {
   order_info: { account_code: string; account_name: string; account_phone?: string; order_date: string; discount: number; discount_amount: number; vat: number; vat_amount: number; amount: number; source_name: string };
@@ -862,7 +1004,7 @@ export type CompanyBranch = { name: string; address: string; print: boolean };
 export type CompanyInfo = { branches?: CompanyBranch[]; appName: string; legalName: string; shortName: string; taxCode: string; address: string; phone: string; email: string; website: string; logo?: string; representative: string; representativeTitle: string; bankAccount: string; bankName: string; stamp?: string; profile?: BusinessProfile; enabledModules?: Partial<Record<Module, boolean>> };
 
 // ---------------- Trung tâm phê duyệt ----------------
-export type ApprovalKind = 'QUOTE' | 'CONTRACT' | 'ACTIVITY' | 'EXPENSE' | 'PROGRAM' | 'CLAIM' | 'LEAD_ASSIGN' | 'STOCK' | 'RECEIPT' | 'CASH' | 'CONTENT' | 'VOUCHER' | 'SALE' | 'SALE_PAY' | 'JOB_QUOTE' | 'DESIGN' | 'REQUEST';
+export type ApprovalKind = 'QUOTE' | 'CONTRACT' | 'ACTIVITY' | 'EXPENSE' | 'PROGRAM' | 'CLAIM' | 'LEAD_ASSIGN' | 'STOCK' | 'RECEIPT' | 'CASH' | 'CONTENT' | 'VOUCHER' | 'SALE' | 'SALE_PAY' | 'JOB_QUOTE' | 'DESIGN' | 'REQUEST' | 'PURCHASE';
 
 export type ApprovalDecision = 'APPROVED' | 'REJECTED' | 'NEED_INFO';
 
@@ -903,6 +1045,8 @@ export type WfDef = {
   key: string; name: string; group: string; desc?: string;
   /** Quy trình có sẵn của hệ thống (không xóa được); lockSteps: số bước cố định theo nghiệp vụ; lockEnable: luôn bật */
   builtin?: boolean; lockSteps?: boolean; lockEnable?: boolean; mode?: 'TRADING' | 'MFG';
+  /** v66: người duyệt cố định theo nghiệp vụ (máy chủ cũng kiểm tra), chỉ sửa được SLA */
+  lockWho?: boolean;
   enabled: boolean; version: number;
   /** Cần duyệt khi khớp một trong các điều kiện (trống = mọi yêu cầu); triggerText: điều kiện cố định của quy trình có sẵn */
   trigger: WfCond[]; triggerText?: string; skipText?: string;
@@ -936,7 +1080,12 @@ export type WfRun = {
 
 export type WfSubject = { requesterId?: string; dept?: string; amount?: number; whId?: string; vals: Record<string, number | string | null | undefined> };
 
-export type WfCtx = { users: User[]; departments: Department[]; warehouses: WarehouseInfo[]; activities: Activity[]; delegations: WfDelegation[]; policy: WfPolicy; perms: Perms; me?: User; now: number };
+export type WfCtx = { users: User[]; departments: Department[]; warehouses: WarehouseInfo[]; activities: Activity[]; delegations: WfDelegation[]; policy: WfPolicy; perms: Perms; me?: User; now: number;
+  /** v64: cách đọc ngày / giờ địa phương. App (trình duyệt) bỏ trống = giờ của máy như trước; máy chủ (Trợ lý AI) truyền giờ Việt Nam */
+  clock?: WfClock };
+
+/** v64: đổi mốc thời gian sang ngày địa phương (YYYY-MM-DD) và đọc chuỗi ngày giờ không múi giờ ('YYYY-MM-DDTHH:mm') */
+export type WfClock = { day: (t: number) => string; parse: (s: string) => number };
 
 /** Duyệt giá báo giá theo GM% / giá trị đơn */
 export type QuoteApproval = { status: 'PENDING' | ApprovalDecision; level: 'HEAD' | 'BOD'; reasons: string[]; requestedAt: number; requestedBy?: string; decidedBy?: string; decidedAt?: number; note?: string };
@@ -1067,6 +1216,19 @@ export type AgingScheme = 'AGE_30_60' | 'OVERDUE_15_30';
 
 // ---------------- Kho vật tư: nhập xuất tồn ----------------
 export type StockItem = { id: string; code: string; name: string; category: string; unit: string; minStock: number; cost: number; active: boolean; note?: string };
+
+/**
+ * v65: báo cáo hao hụt / lỗi vật tư tại công trình (Trợ lý AI ghi, hoặc nhập trên app). KHÔNG tự trừ tồn:
+ * kho kiểm tra rồi xác nhận / bác bỏ (người báo không tự xác nhận), điều chỉnh tồn bằng phiếu kiểm kê như thường.
+ */
+export type MaterialIssueStatus = 'OPEN' | 'CONFIRMED' | 'REJECTED';
+export type MaterialIssue = {
+  id: string; code: string; itemId: string; itemCode: string; itemName: string; unit: string;
+  /** Số lượng hao hụt theo đơn vị của vật tư; giá trị ước tính = qty × giá bình quân lúc báo */
+  qty: number; unitCost: number; value: number; description: string;
+  jobId?: string; jobCode?: string; woId?: string; by?: string; at: number; status: MaterialIssueStatus;
+  decidedBy?: string; decidedAt?: number; decisionNote?: string; source?: 'AI' | 'APP';
+};
 
 /** IN nhập kho, OUT xuất kho (cho lệnh sản xuất / đơn hàng), ADJUST kiểm kê (+/-) */
 export type InvMoveType = 'IN' | 'OUT' | 'ADJUST';
@@ -1355,6 +1517,29 @@ export type AppCtx = {
   addBotComment: (c: Omit<RowComment, 'id' | 'at' | 'authorId'>) => void;
   pos: VendorPO[];
   setPos: Dispatch<SetStateAction<VendorPO[]>>;
+  /** v66: thẩm quyền Phòng Mua (chỉ Giám đốc / quản trị doanh nghiệp sửa) */
+  purchaseCfg: PurchaseCfg;
+  setPurchaseCfg: Dispatch<SetStateAction<PurchaseCfg>>;
+  /** v66: tạo đề xuất mua hàng (trả về PO đã tạo) và chuyển trạng thái đề xuất / PO (trả false nếu bị chặn, đã báo lỗi) */
+  createPurchase: (po: VendorPO, submit: boolean) => VendorPO | null;
+  poAction: (id: string, act: PoAct) => boolean;
+  /** v66: nhập kho nhanh từng phần (tạo 1 đợt hàng và nhập ngay) */
+  receivePo: (poId: string, lines: { sku: string; qty: number }[], note?: string) => boolean;
+  openPo: string | null;
+  setOpenPo: (id: string | null) => void;
+  /** v67: lệnh chuyển đổi / tách–ghép; lưu nháp (mới / sửa) và thao tác theo trạng thái (trả false nếu bị chặn, đã báo lỗi) */
+  conversionOrders: ConversionOrder[];
+  setConversionOrders: Dispatch<SetStateAction<ConversionOrder[]>>;
+  saveConversion: (o: ConversionOrder) => ConversionOrder | null;
+  /** given: lệnh vừa lưu trong cùng lượt bấm (state chưa kịp cập nhật) */
+  convAction: (id: string, act: ConvAct, given?: ConversionOrder) => boolean;
+  /** Mở bảng trượt tạo lệnh mới, điền sẵn (VD từ đơn bán thiếu hàng: salesOrderId, salesLineId, targetSku, qty) */
+  startConversion: (preset?: Partial<ConversionOrder>) => void;
+  convPreset: Partial<ConversionOrder> | null;
+  /** v67: tạo nhanh "Kho hàng tháo máy" (nhập vật tư thừa đã qua sử dụng) */
+  addUsedWarehouse: () => WarehouseInfo | null;
+  openConv: string | null;
+  setOpenConv: (id: string | null) => void;
   // ---- Kho: tồn tự do / hàng giữ chỗ ----
   reservations: StockReservation[];
   moves: StockMove[];
@@ -1374,7 +1559,8 @@ export type AppCtx = {
   setGenDocs: Dispatch<SetStateAction<GeneratedDoc[]>>;
   /** Màn soạn báo giá & hợp đồng: quoteId để sửa một báo giá, focus để mở sẵn tab xem trước */
   /** view = chỉ xem bản đã lưu; không có view với docId = tạo phiên bản mới từ bản đó */
-  openComposer: (o: { leadId?: string; customerId?: string; docId?: string; quoteId?: string; mode?: 'QUOTE' | 'CONTRACT'; view?: boolean; edit?: boolean; reviseOf?: string }) => void;
+  /** v65: aiDraftId = mở Soạn báo giá điền sẵn từ nháp của Trợ lý AI (AiQuoteDraft) */
+  openComposer: (o: { leadId?: string; customerId?: string; docId?: string; quoteId?: string; mode?: 'QUOTE' | 'CONTRACT'; view?: boolean; edit?: boolean; reviseOf?: string; aiDraftId?: string }) => void;
   /** Khoảng thời gian lọc toàn cục */
   range: DateRange;
   setRange: (r: DateRange) => void;
@@ -1421,6 +1607,11 @@ export type AppCtx = {
   setStockItems: Dispatch<SetStateAction<StockItem[]>>;
   stockMoves: InvMove[];
   setStockMoves: Dispatch<SetStateAction<InvMove[]>>;
+  /** v65: báo cáo hao hụt / lỗi vật tư; nháp báo giá do Trợ lý AI tạo */
+  materialIssues: MaterialIssue[];
+  setMaterialIssues: Dispatch<SetStateAction<MaterialIssue[]>>;
+  aiQuoteDrafts: AiQuoteDraft[];
+  setAiQuoteDrafts: Dispatch<SetStateAction<AiQuoteDraft[]>>;
   cashEntries: CashEntry[];
   setCashEntries: Dispatch<SetStateAction<CashEntry[]>>;
   /** v58: yêu cầu xuất hóa đơn (bảng riêng) và bút toán đã ghi sổ */
@@ -2200,7 +2391,12 @@ export type AiItem = { title: string; detail?: string; tone?: 'red' | 'orange' |
 
 export type AiMsg = { id: string; role: 'user' | 'ai'; text: string; kpis?: { label: string; value: string; tone?: 'red' | 'teal' }[]; items?: AiItem[]; chips?: string[]; note?: string;
   /** v36: đang chờ AI (hiện dấu đang gõ) · câu trả lời "chưa hiểu" của bộ phân tích cục bộ · chữ do AI viết */
-  pending?: boolean; fallback?: boolean; ai?: boolean };
+  pending?: boolean; fallback?: boolean; ai?: boolean;
+  /** v65: thao tác ghi dữ liệu AI đề xuất, chờ người dùng bấm Xác nhận trên thẻ xem trước */
+  confirm?: AiConfirm[] };
+
+/** v65: một thao tác ghi chờ xác nhận (tool đầy đủ tên "<skill>__<tool>", đầu vào đã kiểm, bản xem trước do tool tính) */
+export type AiConfirm = { tool: string; input: Record<string, unknown>; preview?: Record<string, unknown>; state: 'PENDING' | 'RUNNING' | 'DONE' | 'CANCELLED' | 'FAILED' };
 
 /** Khóa luồng chat: kênh chung hoặc theo bản ghi */
 export type Thread = { entity: CommentEntity; entityId: string; title: string; sub?: string; module: Module; token?: string };
@@ -2303,7 +2499,8 @@ export type ImportRow = { line: number; sku: string; data: Partial<SkuItem>; wh?
 /** Bộ lọc sản phẩm: lọc nhanh trên thanh + “Bộ lọc khác” + bộ lọc đã lưu */
 export type SkuFilter = { q: string; brand: string; cat: string; level: '' | StockLevel; wh: string; supplier: string; origin: string; unit: string; priceMin: number; priceMax: number; leadMax: number; hasDocs: boolean; hasImage: boolean; onOrder: boolean };
 
-export type WhTab = 'stock' | 'in' | 'out' | 'transfer' | 'count' | 'card' | 'xnt' | 'list';
+/** v67: 'conv' = Chuyển đổi / Tách–ghép */
+export type WhTab = 'stock' | 'in' | 'out' | 'transfer' | 'count' | 'card' | 'xnt' | 'list' | 'conv';
 
 export type DocContext = { company: CompanyInfo; quoteCode: string; contractCode: string; projectName?: string; projectCode?: string; salesName: string; salesPhone: string; salesEmail?: string; revision?: number; skus?: SkuItem[] };
 

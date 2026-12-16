@@ -1,3 +1,4 @@
+import type { ApprovalKind, TaskStatus } from '../../../crm/lib/types';
 import type { JsonSchema } from '../core/types';
 
 /**
@@ -18,6 +19,16 @@ const date = (description: string): JsonSchema => ({ type: 'string', format: 'da
 const int = (description: string, minimum: number, maximum: number): JsonSchema => ({ type: 'integer', description, minimum, maximum });
 const oneOf = (description: string, values: readonly string[]): JsonSchema => ({ type: 'string', description, enum: values });
 
+/** v64: đủ 17 loại việc chờ duyệt của app (ApprovalKind trong src/crm/lib/types.ts) — kiểm tra khớp ở dưới */
+export const APPROVAL_KINDS = ['QUOTE', 'CONTRACT', 'ACTIVITY', 'EXPENSE', 'PROGRAM', 'CLAIM', 'LEAD_ASSIGN', 'STOCK', 'RECEIPT', 'CASH', 'CONTENT', 'VOUCHER', 'SALE', 'SALE_PAY', 'JOB_QUOTE', 'DESIGN', 'REQUEST', 'PURCHASE'] as const;
+type _KindsMatch = [ApprovalKind] extends [(typeof APPROVAL_KINDS)[number]] ? ([(typeof APPROVAL_KINDS)[number]] extends [ApprovalKind] ? true : never) : never;
+const _kindsMatch: _KindsMatch = true; void _kindsMatch;
+
+/** v65: 5 trạng thái thực tế của nhiệm vụ nội dung (TaskStatus) — kiểm tra khớp lúc biên dịch */
+export const TASK_STATUSES = ['PLAN', 'AI_QUEUED', 'AI_DONE', 'APPROVED', 'PUBLISHED'] as const;
+type _TaskMatch = [TaskStatus] extends [(typeof TASK_STATUSES)[number]] ? ([(typeof TASK_STATUSES)[number]] extends [TaskStatus] ? true : never) : never;
+const _taskMatch: _TaskMatch = true; void _taskMatch;
+
 export const TIME_RANGES = ['this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_6_months', 'last_12_months', 'custom'] as const;
 
 export const TOOL_SCHEMAS = {
@@ -35,7 +46,7 @@ export const TOOL_SCHEMAS = {
     input: obj({ customer_id: str('Mã bản ghi khách hàng (id)', 60), limit: int('Mặc định 5', 1, 20) }, ['customer_id']),
   },
   create_quote_draft: {
-    description: 'Tạo NHÁP báo giá cho khách hàng từ danh sách mã hàng và số lượng; giá lấy theo bảng giá hiện hành. Nháp chưa gửi khách, nhân viên mở trong Báo giá thông minh để hoàn thiện. Chỉ gọi khi người dùng yêu cầu rõ.',
+    description: 'Tạo NHÁP báo giá cho khách hàng từ danh sách mã hàng và số lượng; giá theo bảng giá của loại khách (đại lý / dự án / bán lẻ). Nháp chưa có số báo giá, chưa gửi khách, chưa duyệt giá: nhân viên mở ở Khách hàng › Báo giá để hoàn thiện. Chỉ gọi khi người dùng yêu cầu rõ; người dùng phải xác nhận bản xem trước.',
     input: obj({
       customer_id: str('Mã bản ghi khách hàng (id)', 60),
       items: { type: 'array', maxItems: 50, description: 'Dòng hàng', items: obj({ sku: str('Mã hàng', 60), qty: { type: 'number', minimum: 0.01, maximum: 1_000_000, description: 'Số lượng' } }, ['sku', 'qty']) },
@@ -58,8 +69,13 @@ export const TOOL_SCHEMAS = {
     input: obj({ campaign_id: str('Mã chiến dịch (id hoặc code)', 60), month: { type: 'string', maxLength: 7, description: 'Tháng YYYY-MM (khi không có campaign_id)' } }),
   },
   get_content_tasks: {
-    description: 'Danh sách nhiệm vụ nội dung (bài SEO, Fanpage, Zalo OA) theo trạng thái và người phụ trách, mặc định các việc đến hạn hôm nay.',
-    input: obj({ status: oneOf('Trạng thái', ['PLAN', 'AI_QUEUED', 'AI_DONE', 'PUBLISHED']), assignee_id: str('Mã nhân sự phụ trách (bỏ trống = tất cả trong phạm vi)', 60), date: date('Ngày (YYYY-MM-DD), mặc định hôm nay') }),
+    description: 'Danh sách nhiệm vụ nội dung (bài SEO, Fanpage, Zalo OA) theo trạng thái và người phụ trách, mặc định các việc của hôm nay; lọc trạng thái mà không nêu ngày thì lấy cả tháng này.',
+    input: obj({
+      status: oneOf('Trạng thái thực tế: PLAN kế hoạch, AI_QUEUED chờ AI xử lý, AI_DONE AI xong / chờ duyệt, APPROVED đã duyệt, PUBLISHED đã đăng', TASK_STATUSES),
+      assignee_id: str('Người phụ trách: mã nhân sự, họ tên đầy đủ hoặc email (bỏ trống = tất cả)', 80),
+      date: date('Ngày (YYYY-MM-DD)'),
+      month: { type: 'string', maxLength: 7, description: 'Tháng YYYY-MM (khi không có date)' },
+    }),
   },
 
   // ---------------- Phần 3: Sản xuất & kỹ thuật (xưởng ALUX) ----------------
@@ -99,8 +115,11 @@ export const TOOL_SCHEMAS = {
     mutates: true,
   },
   get_pending_approvals: {
-    description: 'Danh sách yêu cầu đang chờ người hỏi duyệt: giá báo giá, hợp đồng, công tác / nghỉ, tạm ứng, chi quỹ MDF, xuất kho.',
-    input: obj({ approver_id: str('Mã nhân sự người duyệt, bỏ trống = chính người hỏi', 60), kind: oneOf('Loại yêu cầu (tùy chọn)', ['QUOTE', 'CONTRACT', 'ACTIVITY', 'EXPENSE', 'PROGRAM', 'CLAIM', 'STOCK']) }),
+    description: 'Việc đang chờ người hỏi duyệt, đúng như mục "Chờ tôi duyệt" của Trung tâm phê duyệt: giá báo giá, hợp đồng, công tác / nghỉ / giải trình, chi phí công tác, chi quỹ MDF, claim Hãng, phân lead, giải phóng hàng giữ chỗ, phiếu thu, nộp tiền mặt, nội dung marketing, phiếu kho, đơn bán, tiền thu đơn bán, báo giá xưởng lãi thấp, bản vẽ, đề nghị tự tạo. Có hạn xử lý và cờ quá hạn.',
+    input: obj({
+      approver_id: str('Mã nhân sự, họ tên đầy đủ hoặc email của người duyệt; bỏ trống = chính người hỏi (xem của người khác: chỉ Giám đốc)', 80),
+      kind: oneOf('Chỉ lấy một loại (tùy chọn): QUOTE báo giá, CONTRACT hợp đồng, ACTIVITY công tác/nghỉ, EXPENSE chi phí, PROGRAM quỹ MDF, CLAIM claim Hãng, LEAD_ASSIGN phân lead, STOCK hàng giữ chỗ, RECEIPT phiếu thu, CASH tiền mặt, CONTENT nội dung, VOUCHER phiếu kho, SALE đơn bán, SALE_PAY tiền đơn bán, JOB_QUOTE báo giá xưởng, DESIGN bản vẽ, REQUEST đề nghị, PURCHASE đơn mua vượt thẩm quyền Phòng Mua', APPROVAL_KINDS),
+    }),
   },
 } as const satisfies Record<string, ToolSpec>;
 

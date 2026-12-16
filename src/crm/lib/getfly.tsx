@@ -1,19 +1,12 @@
 'use client';
 
 import { boqIsEstimate, boqTotal, cashVat, isCashReversal, latestQuote, lineNet, saleIssQ, saleLineNet, saleResOf, saleRetQ, whQty } from './core';
+import { saleTotals } from './domain/sales';
 import type { CashEntry, CostAllocBy, GetflyOrderPayload, GetflyOrderRec, Lead, Quote, QuoteLine, SaleLineKind, SalesOrder, SaleStage, SaleStockData, SkuItem, StockVoucher } from './types';
 import { stockOf } from './workshop';
 
-/** Tiền hàng, chiết khấu, thuế theo từng mức, phí giao, tổng phải trả */
-export function saleTotals(o: Pick<SalesOrder, 'lines' | 'shipFee'>) {
-  const gross = o.lines.reduce((s, l) => s + Math.round(l.qty * l.price), 0);
-  const net = o.lines.reduce((s, l) => s + saleLineNet(l), 0);
-  const rates = Array.from(new Set(o.lines.map((l) => l.vat))).sort((a, b) => a - b);
-  const groups = rates.map((r) => { const base = o.lines.filter((l) => l.vat === r).reduce((s, l) => s + saleLineNet(l), 0); return { rate: r, base, vat: Math.round((base * r) / 100) }; });
-  const vat = groups.reduce((s, g) => s + g.vat, 0);
-  const ship = o.shipFee ?? 0;
-  return { gross, discount: gross - net, net, groups, vat, ship, grand: net + vat + ship };
-}
+/** Tiền hàng, chiết khấu, thuế theo từng mức, phí giao, tổng phải trả — v64: chuyển nguyên văn sang ./domain/sales, xuất lại tên cũ */
+export { saleTotals };
 
 /** Giá trị hàng trả lại (sau chiết khấu, gồm VAT) — trừ vào số phải thu */
 export function saleReturned(o: SalesOrder) {

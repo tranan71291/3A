@@ -22,10 +22,12 @@ import { useHubItem } from '../tasks/tasks';
 //  MÀN BÁO GIÁ — chỉ ghi khi bấm "Tạo báo giá" / "Lưu thay đổi"; xuất file sau khi đã lưu
 // =====================================================================
 
-export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, onClose }: { leadId?: string; customerId?: string; quoteId?: string; edit?: boolean; reviseOf?: string; onClose: () => void }) {
-  const { winDraftQuote, leads, myLeads, customers, skus, company, users, me, role, docTemplates, quotes, setQuotes, submitQuote, notify, canDo, getfly, openComposer, dispatch, logDecision, winLead, setDraftProducts, salesOrders, setOpenSale, go, wfDef, wfFirstApprovers } = useApp();
+export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, aiDraftId, onClose }: { leadId?: string; customerId?: string; quoteId?: string; edit?: boolean; reviseOf?: string; aiDraftId?: string; onClose: () => void }) {
+  const { winDraftQuote, leads, myLeads, customers, skus, company, users, me, role, docTemplates, quotes, setQuotes, submitQuote, notify, canDo, getfly, openComposer, dispatch, logDecision, winLead, setDraftProducts, salesOrders, setOpenSale, go, wfDef, wfFirstApprovers, aiQuoteDrafts, setAiQuoteDrafts } = useApp();
   const [wide, setWide] = useSticky('QuoteComposer.wide3', false);
   const editQuote = quotes.find((q) => q.id === quoteId);
+  // v65: nháp của Trợ lý AI (chỉ dùng khi tạo báo giá mới): điền sẵn dòng hàng, bảng giá, ghi chú; lưu xong đánh dấu đã dùng
+  const aiDraft = !quoteId && !reviseOf && aiDraftId ? aiQuoteDrafts.find((d) => d.id === aiDraftId && d.status === 'OPEN') : undefined;
   // v45: báo giá điều chỉnh từ một báo giá bất kỳ (kể cả không gắn dự án); báo giá nháp chưa chốt được sửa đè
   const reviseSrc = quotes.find((q) => q.id === reviseOf);
   const draftEdit = !!edit && !!editQuote?.draft && editQuote.status !== 'ACCEPTED';
@@ -49,10 +51,10 @@ export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, onC
     const tx = tpl?.txType ?? guessTx(c?.segment ?? l?.segment);
     const base = prev?.quoteForm;
     return {
-      txType: tx, quoteTplId: tpl?.id ?? '', contractTplId: tpl?.pairId ?? '', tier: editQuote?.tier ?? prev?.tier ?? (l?.boqItems?.length ? 'BOQ' : TX_TYPE[tx].tier),
-      leadId: l?.id, customerId: c?.id, party: base?.party ?? partyOf(c, l), items: editQuote ? editQuote.lines.map(quoteLineToDoc) : itemsOfLead(l), vatPct: editQuote?.vatPct ?? prev?.vatPct ?? (getfly.defaultVatPct || 10),
+      txType: tx, quoteTplId: tpl?.id ?? '', contractTplId: tpl?.pairId ?? '', tier: editQuote?.tier ?? aiDraft?.tier ?? prev?.tier ?? (l?.boqItems?.length ? 'BOQ' : TX_TYPE[tx].tier),
+      leadId: l?.id, customerId: c?.id, party: base?.party ?? partyOf(c, l), items: editQuote ? editQuote.lines.map(quoteLineToDoc) : aiDraft ? aiDraft.lines.map(quoteLineToDoc) : itemsOfLead(l), vatPct: editQuote?.vatPct ?? aiDraft?.vatPct ?? prev?.vatPct ?? (getfly.defaultVatPct || 10),
       delivery: base?.delivery ?? tpl?.defaultDelivery ?? TX_TYPE[tx].delivery, advancePct: base?.advancePct ?? 0, guaranteeType: 'NONE', guaranteePct: 0, warrantyMonths: base?.warrantyMonths ?? 0,
-      creditDays: base?.creditDays ?? 0, paymentMethod: base?.paymentMethod ?? 'Chuyển khoản', validDays: 30, note: editQuote?.note ?? '',
+      creditDays: base?.creditDays ?? 0, paymentMethod: base?.paymentMethod ?? 'Chuyển khoản', validDays: 30, note: editQuote?.note ?? aiDraft?.note ?? '',
     };
   });
   const [form, setForm] = useState<ComposerForm>(initial);
@@ -121,6 +123,8 @@ export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, onC
       return notify(`Đã lưu thay đổi báo giá nháp ${code}`, 'teal');
     }
     setQuotes((p) => [q, ...p.map((x) => ((lead && x.leadId === lead.id) || (rootKey && (x.rootId ?? x.id) === rootKey)) && x.status === 'SENT' ? { ...x, status: 'REVISED' as QuoteStatus } : x)]);
+    // v65: nháp của Trợ lý AI đã thành báo giá thật => đánh dấu đã dùng (giữ bản ghi để tra lại)
+    if (aiDraft) setAiQuoteDrafts((all) => all.map((d) => (d.id === aiDraft.id ? { ...d, status: 'USED', quoteId: q.id, quoteCode: `${code} v${version}`, usedAt: Date.now(), usedBy: me.id } : d)));
     // Tự học: hàng gõ tự do + đơn giá vào danh mục nháp để lần sau gợi ý kèm giá bán gần nhất
     setDraftProducts((all) => learnDrafts(all, form.items, skus, { quote: `${code} v${version}`, customer: form.party.name, by: me.id }));
     if (lead?.status === 'ACCEPTED') submitQuote(lead.id);
@@ -954,10 +958,10 @@ export function ContractVersionDiff({ group, currentId, canApprove, onDecide, on
 }
 
 /** Mở đúng màn: báo giá hoặc hợp đồng */
-export function DocComposerModal({ mode = 'QUOTE', leadId, customerId, docId, quoteId, view, edit, reviseOf, onClose }: { mode?: ComposerMode; leadId?: string; customerId?: string; docId?: string; quoteId?: string; view?: boolean; edit?: boolean; reviseOf?: string; onClose: () => void }) {
+export function DocComposerModal({ mode = 'QUOTE', leadId, customerId, docId, quoteId, view, edit, reviseOf, aiDraftId, onClose }: { mode?: ComposerMode; leadId?: string; customerId?: string; docId?: string; quoteId?: string; view?: boolean; edit?: boolean; aiDraftId?: string; reviseOf?: string; onClose: () => void }) {
   return mode === 'CONTRACT' || docId
     ? <ContractComposer leadId={leadId} quoteId={quoteId} docId={docId} view={view} onClose={onClose} />
-    : <QuoteComposer leadId={leadId} customerId={customerId} quoteId={quoteId} edit={edit} reviseOf={reviseOf} onClose={onClose} />;
+    : <QuoteComposer leadId={leadId} customerId={customerId} quoteId={quoteId} edit={edit} reviseOf={reviseOf} aiDraftId={aiDraftId} onClose={onClose} />;
 }
 
 // ---------------- Danh sách hợp đồng (bản mới nhất mỗi hợp đồng, xem lịch sử phiên bản) ----------------

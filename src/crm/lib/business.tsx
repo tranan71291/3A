@@ -1,7 +1,9 @@
 'use client';
 
-import { blockersOf, claimYear, compact, docGroupOf, findByTax, fmtDate, MST_RE, POP_LABEL, PROGRAM_REQUIRED, PROGRAM_SETTLEMENT, progYear, receivedReservedFor, REGION_LABEL, SEGMENT_PTS, shippedQty, SOURCE_PTS } from './core';
-import type { Check, Claim, ClaimRules, Customer, Department, DeptCode, GeneratedDoc, Lead, PoAllocation, PoLine, PopType, Program, SegmentRules, Settlement, Tone, VendorPO } from './types';
+import { blockersOf, claimYear, compact, findByTax, fmtDate, MST_RE, POP_LABEL, PROGRAM_REQUIRED, PROGRAM_SETTLEMENT, progYear, receivedReservedFor, REGION_LABEL, SEGMENT_PTS, SOURCE_PTS } from './core';
+import { poLineStats, poStatusOf } from './domain/supply';
+import { PO_STATUS } from './domain/purchase';
+import type { Check, Claim, ClaimRules, Customer, Department, DeptCode, Lead, PoAllocation, PopType, Program, SegmentRules, Settlement, Tone, VendorPO } from './types';
 
 /** Chấm điểm 0–100: BOQ 35 | Nhóm KH 20 | Nguồn 15 | Độ đầy đủ data 20 | KH hiện hữu 10 */
 export function scoreLead(l: Lead, customers: Customer[]): number {
@@ -139,13 +141,8 @@ export function marginSummary(claims: Claim[]) {
   return { approved, actual, margin, returned, profit, reinvest, pending, pct: approved ? (margin / approved) * 100 : 0 };
 }
 
-export function poLineStats(po: VendorPO, line: PoLine) {
-  const received = shippedQty(po, line.sku, ['RECEIVED']);
-  const transit = shippedQty(po, line.sku, ['IN_TRANSIT', 'ARRIVED']);
-  const planned = shippedQty(po, line.sku, ['PLANNED']);
-  const allocated = line.allocations.reduce((a, x) => a + x.qty, 0);
-  return { ordered: line.qty, received, transit, planned, backorder: Math.max(0, line.qty - received), unscheduled: Math.max(0, line.qty - received - transit - planned), allocated, free: Math.max(0, line.qty - allocated) };
-}
+// poLineStats: v64 chuyển sang ./domain/supply (máy chủ / Trợ lý AI dùng chung), nội dung không đổi
+export { poLineStats };
 
 export function poProgress(po: VendorPO) {
   const ordered = po.lines.reduce((a, l) => a + l.qty, 0);
@@ -155,13 +152,10 @@ export function poProgress(po: VendorPO) {
   return { ordered, received, transit, value, pct: ordered ? (received / ordered) * 100 : 0, transitPct: ordered ? (transit / ordered) * 100 : 0 };
 }
 
-export function poState(po: VendorPO, today: string): { label: string; tone: Tone } {
-  if (po.cancelled) return { label: 'Đã hủy', tone: 'muted' };
-  const p = poProgress(po);
-  if (p.received >= p.ordered) return { label: 'Đã về đủ', tone: 'teal' };
-  if (po.shipments.some((s) => s.status !== 'RECEIVED' && s.eta < today)) return { label: 'Trễ ETA', tone: 'red' };
-  if (p.received > 0) return { label: 'Về một phần', tone: 'orange' };
-  return { label: 'Chờ hàng', tone: 'blue' };
+/** v66: trạng thái theo luồng Đề xuất → PO → nhập kho (PO cũ suy ra từ đợt hàng); trễ ngày về hiện ở cột Cảnh báo (etaAlert) */
+export function poState(po: VendorPO, today?: string): { label: string; tone: Tone } {
+  void today;
+  return PO_STATUS[poStatusOf(po)];
 }
 
 /**
@@ -190,13 +184,6 @@ export function shipmentAllocation(po: VendorPO, shipmentId: string, sku: string
   return { reserved: [], free: 0 };
 }
 
-export function latestContracts(docs: GeneratedDoc[]) {
-  const m = new Map<string, GeneratedDoc>();
-  for (const d of docs) {
-    const g = docGroupOf(d);
-    const cur = m.get(g);
-    if (!cur || (d.version ?? 1) > (cur.version ?? 1)) m.set(g, d);
-  }
-  return Array.from(m.values());
-}
+// v64: latestContracts chuyển nguyên văn sang ./domain/sales (Trợ lý AI dùng chung); xuất lại tên cũ
+export { latestContracts } from './domain/sales';
 

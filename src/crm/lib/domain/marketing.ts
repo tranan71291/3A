@@ -3,7 +3,7 @@
  * Không 'use client', không React. Chuyển nguyên văn từ core.tsx (MKT_CH, dayMs, leadAt, boqTotal)
  * và modules/marketing/marketing-hub.tsx (campaignStats, taskStatusOf); các tệp cũ xuất lại, chỗ gọi cũ giữ nguyên.
  */
-import type { Campaign, Job, Lead, MktChannel, MktContent, MktTask, Source, TaskStatus } from '../types';
+import type { Campaign, CampaignStatus, Job, Lead, MktChannel, MktContent, MktTask, Source, TaskStatus, Tone, WriterPreset } from '../types';
 
 export const MKT_CH: Record<MktChannel, { label: string; color: string; sources: Source[] }> = {
   ZALO_OA: { label: 'Zalo OA', color: '#0068FF', sources: ['ZALO_OA'] },
@@ -49,3 +49,23 @@ export function taskStatusOf(t: MktTask, contents: MktContent[]): TaskStatus {
   if (c.status === 'REVIEW' || c.aiJob?.status === 'DONE') return 'AI_DONE';
   return c.aiJob?.status === 'FAILED' ? 'AI_QUEUED' : 'PLAN';
 }
+
+/** v65: nhãn mẫu viết, trạng thái chiến dịch, trạng thái nhiệm vụ nội dung (chuyển nguyên văn từ core.tsx v64) */
+export const WRITER: Record<WriterPreset, { label: string; brief: string; max?: number }> = {
+  QUOTE_EMAIL: { label: 'Email gửi báo giá', brief: 'Email gửi báo giá cho khách: tiêu đề (dòng đầu "Tiêu đề: ..."), lời chào, tóm tắt báo giá, điều kiện chính, lời kêu gọi phản hồi, chữ ký.' },
+  CARE_MSG: { label: 'Tin chăm sóc khách hàng', brief: 'Tin nhắn Zalo chăm sóc khách hàng: thân thiện, xưng em, 2-4 câu.', max: 600 },
+  ZALO_OA: { label: 'Kịch bản tin Zalo OA', brief: 'Kịch bản tin truyền thông Zalo OA: tiêu đề ngắn, 3-5 câu nội dung, 1 nút kêu gọi hành động (ghi "Nút: ...").', max: 1000 },
+  AD_POST: { label: 'Bài quảng cáo', brief: 'Bài quảng cáo mạng xã hội: câu mở thu hút, lợi ích chính dạng gạch đầu dòng, ưu đãi, kêu gọi hành động, 3-5 hashtag.' },
+  PRESS: { label: 'Thông cáo báo chí', brief: 'Thông cáo báo chí: tiêu đề, sapo, 3-4 đoạn thân bài, trích dẫn lãnh đạo (để trống tên nếu chưa có), thông tin liên hệ.' },
+  ZNS: { label: 'Nội dung ZNS / SMS', brief: 'Nội dung tin ZNS/SMS: tối đa 300 ký tự, không dấu chấm than thừa, có tên thương hiệu.', max: 300 },
+};
+
+export const CAMP_STATUS: Record<CampaignStatus, { label: string; tone: Tone }> = { PLANNED: { label: 'Kế hoạch', tone: 'muted' }, RUNNING: { label: 'Đang chạy', tone: 'teal' }, PAUSED: { label: 'Tạm dừng', tone: 'orange' }, DONE: { label: 'Đã kết thúc', tone: 'blue' } };
+
+export const TASK_STATUS: Record<TaskStatus, { label: string; color: string; bg: string; fg: string }> = {
+  PLAN: { label: 'Kế hoạch', color: '#94A3B8', bg: '#F1F5F9', fg: '#334155' },
+  AI_QUEUED: { label: 'Chờ AI xử lý', color: '#EAB308', bg: '#FEF9C3', fg: '#713F12' },
+  AI_DONE: { label: 'AI xong / chờ duyệt', color: '#2563EB', bg: '#DBEAFE', fg: '#1E3A8A' },
+  APPROVED: { label: 'Đã duyệt', color: '#0D9488', bg: '#CCFBF1', fg: '#134E4A' },
+  PUBLISHED: { label: 'Đã đăng', color: '#16A34A', bg: '#DCFCE7', fg: '#14532D' },
+};

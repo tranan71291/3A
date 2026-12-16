@@ -9,6 +9,7 @@ import { addDaysISO, bizMode, BOD_WHO, btnGhost, btnPrimary, btnSm, digits, fmtD
 import type { Role, WfCond, WfDef, WfFieldType, WfOp, WfPolicy, WfStep, WfSubject, WfWhoKind } from '../../lib/types';
 import { cn, wfApprovers, wfPath } from '../../lib/utils';
 import { Switch } from '../platform/console';
+import { PurchaseAuthority } from './purchase-authority';
 
 /** Số yêu cầu đang chờ của từng quy trình (đếm theo dữ liệu nghiệp vụ) */
 export function useWfPending() {
@@ -28,6 +29,7 @@ export function useWfPending() {
       case 'JOB_QUOTE': return a.jobs.filter((j) => j.quotes[j.quotes.length - 1]?.approval?.status === 'PENDING').length;
       case 'DESIGN': return a.workOrders.filter((w) => w.design?.status === 'REVIEW').length;
       case 'RECEIPT': return a.receipts.filter((r) => r.status === 'SUBMITTED').length;
+      case 'PURCHASE': return a.pos.filter((p) => p.status === 'PENDING_BOD').length;
       default: return a.wfRuns.filter((r) => r.key === key && r.status === 'PENDING').length;
     }
   };
@@ -122,6 +124,8 @@ export function WorkflowSettings() {
         </Table>
         <p className="mt-2 text-[12px] text-[rgb(var(--muted))]">* bước có điều kiện. Quy trình có sẵn của hệ thống luôn bật (trừ báo giá, đơn bán, báo giá xưởng); sửa được người duyệt, điều kiện, SLA. Khi cần, Giám đốc vẫn duyệt thay theo quy tắc chung.</p>
       </SetBlock>
+      {/* v66: thẩm quyền Phòng Mua (đơn mua vượt thì trình Ban Lãnh Đạo) — chỉ doanh nghiệp thương mại */}
+      {mode !== 'MFG' && <PurchaseAuthority />}
       <SetBlock title="Ủy quyền duyệt" sub="Người vắng mặt trong khoảng ngày: người được ủy quyền duyệt thay, ghi rõ duyệt thay ai">
         {can && (
           <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_140px_140px_1fr_auto] md:items-end">
@@ -216,11 +220,11 @@ export function WfEditor({ defKey, onClose }: { defKey?: string; onClose: () => 
   const applyTpl = (t: (typeof WF_TEMPLATES)[number] | null) => setD((x) => (t ? { ...x, ...JSON.parse(JSON.stringify(t)) as Partial<WfDef>, key: x.key, version: 1, enabled: true } : { ...blank, key: x.key }));
   const whoSel = (s: WfStep, i: number) => (
     <div className="grid grid-cols-1 gap-2 sm:auto-cols-fr sm:grid-flow-col">
-      <select className={inputCls} disabled={ro} value={s.who.kind} onChange={(e) => setStep(i, { who: { kind: e.target.value as WfWhoKind, role: e.target.value === 'ROLE' ? s.who.role ?? 'BOD' : undefined, userId: undefined } })} aria-label="Người duyệt">
+      <select className={inputCls} disabled={ro || !!d.lockWho} value={s.who.kind} onChange={(e) => setStep(i, { who: { kind: e.target.value as WfWhoKind, role: e.target.value === 'ROLE' ? s.who.role ?? 'BOD' : undefined, userId: undefined } })} aria-label="Người duyệt">
         {(Object.keys(WF_WHO_LABEL) as WfWhoKind[]).map((k) => <option key={k} value={k}>{WF_WHO_LABEL[k]}</option>)}
       </select>
-      {s.who.kind === 'ROLE' && <select className={inputCls} disabled={ro} value={s.who.role} onChange={(e) => setStep(i, { who: { kind: 'ROLE', role: e.target.value as Role } })} aria-label="Vai trò">{(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>}
-      {s.who.kind === 'USER' && <select className={inputCls} disabled={ro} value={s.who.userId ?? ''} onChange={(e) => setStep(i, { who: { kind: 'USER', userId: e.target.value } })} aria-label="Người duyệt cụ thể"><option value="">Chọn người</option>{users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name} · {ROLE_LABEL[u.role]}</option>)}</select>}
+      {s.who.kind === 'ROLE' && <select className={inputCls} disabled={ro || !!d.lockWho} value={s.who.role} onChange={(e) => setStep(i, { who: { kind: 'ROLE', role: e.target.value as Role } })} aria-label="Vai trò">{(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>}
+      {s.who.kind === 'USER' && <select className={inputCls} disabled={ro || !!d.lockWho} value={s.who.userId ?? ''} onChange={(e) => setStep(i, { who: { kind: 'USER', userId: e.target.value } })} aria-label="Người duyệt cụ thể"><option value="">Chọn người</option>{users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name} · {ROLE_LABEL[u.role]}</option>)}</select>}
     </div>
   );
   return (
@@ -268,7 +272,7 @@ export function WfEditor({ defKey, onClose }: { defKey?: string; onClose: () => 
             {d.triggerText && !d.trigger.length ? <p className="text-[13px]">{d.triggerText}</p> : <WfCondsEditor def={d} conds={d.trigger} onChange={(c) => set({ trigger: c })} ro={ro} fields={numFields} />}
             {d.skipText && <p className="mt-2 text-[12.5px] text-[rgb(var(--muted))]">Bỏ qua: {d.skipText}</p>}
           </SetBlock>
-          <SetBlock title="Các bước duyệt" sub={d.lockSteps ? 'Số bước cố định theo nghiệp vụ; sửa được người duyệt, SLA' : 'Thêm, bớt, đổi thứ tự; bước có điều kiện chỉ chạy khi khớp'}>
+          <SetBlock title="Các bước duyệt" sub={d.lockWho ? 'Người duyệt cố định là Ban Giám đốc (máy chủ cũng kiểm tra; vắng mặt thì dùng Ủy quyền duyệt); sửa được SLA' : d.lockSteps ? 'Số bước cố định theo nghiệp vụ; sửa được người duyệt, SLA' : 'Thêm, bớt, đổi thứ tự; bước có điều kiện chỉ chạy khi khớp'}>
             <ol className="space-y-3">
               {d.steps.map((s, i) => (
                 <li key={s.id} className="grid grid-cols-[28px_1fr] gap-3">

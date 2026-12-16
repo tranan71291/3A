@@ -9,10 +9,14 @@ import { claimDate } from '../components/filters';
 import { auditClaim } from './business';
 import { canon, cloudMessage, statsOf, withFileUrls } from './cloud';
 import { KEYED_COLLS, LEGACY_WHOLE, META, WHOLE } from './domain/colls';
-import { compact, fmtDT, pad2 } from './domain/format';
+import { compact, dayStart, fmtDT, iso, pad2 } from './domain/format';
 import { boqTotal, dayMs, leadAt, MKT_CH } from './domain/marketing';
+import { allModules, INITIAL_PERM_ACTIONS, INITIAL_PERM_MODULES, MODULES } from './domain/perms';
+import { docGroupOf, saleLineNet, salePaid, saleTotals } from './domain/sales';
+import { MAIN_WH, reservedInStock, whQty } from './domain/stock';
+import { BOD_WHO, HUB_SLA, WF_DEFAULTS, WF_POLICY, wfBods, wfCondOk, wfDayOf, wfDelegateOf, wfFormVals, wfHasPerm, wfHeadOf, wfOnLeave, wfOverdue, wfStep } from './domain/workflow';
 import { JOB_LOST, jobMoney, lineAmount, lineCost, signedQty, WO_STAGE } from './domain/workshop';
-import { acctList, saleReturned, saleTotals } from './getfly';
+import { acctList, saleReturned } from './getfly';
 import type { AcctConfig, AcctEvent, AcctStd, Action, Activity, ActivityStatus, ActivityType, AgingScheme, AiJob, AiMsg, AiProviderId, AiQuotaCfg, AnyRec, AppCtx, ApprovalDecision, ApprovalKind, ApprovalLevel, ArBucketDef, AudBase, AudField, AudOp, AutoChannel, AutoSubject, AutoTrigger, BannerSize, BannerSpec, Budget, BudgetCategory, BusinessProfile, CampaignStatus, CashAccount, CashEntry, CashSource, CfDef, CfEntity, CfType, CfVal, Channel, ChatFile, CheckItem, Claim, ClaimRules, CloudAccess, CloudRow, CloudSession, CommissionRow, CompanyInfo, ComposerForm, ConsoleTab, ContactItem, ContentBlock, ContentStatus, ContentTemplate, ContentVariantCfg, ContentVersion, ContentVersionKind, Customer, CustomerContact, CustomerForm, CustomerSource, CustomerStatus, DashPeriod, DashScope, DataScope, DateRange, Department, DeptCode, DesignStatus, DocCategory, DocItem, DocLine, DocVisibility, EmailConfig, EmailProvider, ExpenseStatus, FieldDef, FundCode, GenDocStatus, GeneratedDoc, GetflyConfig, GetflyOrderRec, GlobalFilter, GuaranteeType, HookEvent, HubCfg, HubGroup, ImgFeat, InstallJob, InstallView, InvMoveType, Job, JobLine, JobStage, KbItem, KpiCfg, KpiStatus, KpiTarget, LAgg, LayoutAssign, LayoutVer, LBlock, LBlockCfg, LBlockType, LBtn, LBtnAct, LDataset, LFieldItem, LSection, LDevice, LGrid, LSpace, LTok, Lead, LeadStatus, LeaveKind, LField, LostReason, LPage, LPageCtx, LPeriod, LPos, LRow, LStage, LTextKind, LTypeDef, MenuItem, MfgConfig, MktChannel, MktContent, MktContentType, MktItem, MktTab, Module, NoticeKind, NotifyEvent, Org, PasteRow, PayTrigger, Period, Perms, PFeat, PlatformStrategy, PoAllocation, Policy, PopDocDef, PopType, PoPurpose, Post, PostFeeling, PostKind, Presence, PriceProtection, PriceTier, PriceUnit, Program, ProgramStatus, ProgramType, PTask, Quote, QuoteLine, QuoteStatus, ReactId, Receipt, ReceiptStatus, Region, RemoteBatch, RemoteChange, ReservationStatus, RevenueBand, Role, SaleDelivery, SaleFilter, SaleLine, SaleOrigin, SalePay, SalesOrder, SaleStage, SaleStatus, SecurityPolicy, Segment, SegmentDef, SeoRule, ServerStatus, Settlement, ShipmentStatus, ShipMode, SkuFilter, SkuItem, SmartCatalog, SocialCfg, SocialChannel, SocialItem, SoColDef, Source, Stage, StArticle, StCompany, StockLevel, StockMove, StockMoveType, StockReservation, StockVoucher, StSection, StSettings, StStepId, StudioState, StudioStore, SurplusAllocation, SyncInfo, TaskStatus, TenantPlan, TenantReg, Tier, TierRule, Tone, TxType, User, VariantGroup, VendorPO, ViewKind, VoucherStatus, VoucherType, VsKind, WarehouseInfo, WfCond, WfCtx, WfDef, WfField, WfFieldType, WfOp, WfPolicy, WfRun, WfRunStatus, WfStep, WfSubject, WfWho, WfWhoKind, WidgetPref, WorkOrder, WoStage, WriterPreset, WsGhost, WsImage, WsMarks, ZaloConv, ZaloConvStatus, ZaloLinkKind, ZnsConfig } from './types';
 import { cn, syncCatalog } from './utils';
 import { CounterInput, getPlatform, scoreArticle, socialStrategy, stBriefText, stClip, stCreate, TagInput, useStudio, useStudioActions, useStudioApi } from '../modules/marketing/content-studio';
@@ -154,16 +158,9 @@ export const fmtDate = (iso?: string) => (iso ? iso.split('-').reverse().join('/
 export const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** v28 — Kho tổng mặc định: nhận phần tồn chưa phân bổ cho kho khác */
-export const MAIN_WH = 'WH-MAIN';
+// MAIN_WH, whQty: v64 chuyển sang ./domain/stock (xuất lại ở cuối tệp)
 
 export const INITIAL_WAREHOUSES: WarehouseInfo[] = [{ id: MAIN_WH, code: 'KHO-TONG', name: 'Kho Tổng', address: '', active: true, main: true }];
-
-/** Tồn tự do của SKU tại một kho (kho tổng = tổng − các kho khác, không âm) */
-export const whQty = (s: SkuItem, whId: string, whs: WarehouseInfo[]) => {
-  const main = whs.find((w) => w.main)?.id ?? MAIN_WH;
-  if (whId !== main) return Math.max(0, s.whStock?.[whId] ?? 0);
-  return Math.max(0, s.stock - Object.entries(s.whStock ?? {}).reduce((a, [k, v]) => a + (k === main ? 0 : Math.max(0, v)), 0));
-};
 
 export const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 9)}`;
 
@@ -209,7 +206,7 @@ export const ROLE_DESC: Record<Role, string> = {
   ACCOUNTANT: 'Đối soát hóa đơn VAT, Credit Note và cấn trừ công nợ Hãng',
 };
 
-export const MODULES: Module[] = ['home', 'overview', 'tasks', 'sales', 'leads', 'customers', 'projects', 'products', 'warehouse', 'supply', 'claims', 'jobs', 'production', 'install', 'inventory', 'cashbook', 'accounting', 'staff', 'docs', 'reports', 'settings', 'messages', 'contacts', 'zalo', 'marketing'];
+// MODULES: v64 chuyển sang ./domain/perms (re-export bên dưới), nội dung không đổi
 
 export const MODULE_LABEL: Record<Module, string> = {
   home: 'Bàn làm việc',
@@ -317,7 +314,9 @@ export const ACTION_LABEL: Record<Action, string> = {
   'price.decide': 'Ghi nhận Hãng duyệt bảo vệ giá',
   'settings.edit': 'Sửa cấu hình hệ thống',
   'mdf.margin': 'Xem thặng dư lợi nhuận quỹ MDF',
-  'po.manage': 'Tạo / sửa PO, đợt hàng về, danh mục SKU',
+  'po.manage': 'Phòng Mua: xử lý đề xuất, sửa NCC / giá, duyệt trong thẩm quyền, đặt hàng, đợt hàng về, danh mục SKU',
+  'po.request': 'Tạo đề xuất mua hàng',
+  'conversion.manage': 'Tạo / xác nhận / hủy lệnh chuyển đổi, tách–ghép sản phẩm (Thủ kho xác nhận hoàn thành)',
   'stock.deliver': 'Xuất giao hàng giữ chỗ, yêu cầu trả về tồn',
   'stock.release': 'Xác nhận giải phóng hàng giữ chỗ (dự án Trượt)',
   'price.viewCost': 'Xem giá vốn nhập Hãng và lãi gộp',
@@ -449,20 +448,7 @@ export const EXPENSE_STATUS: Record<ExpenseStatus, { label: string; tone: Tone }
 
 export const TRANSPORTS = ['Xe công ty', 'Xe cá nhân', 'Máy bay', 'Tàu / xe khách', 'Taxi / Grab'];
 
-export const TX_TYPE: Record<TxType, { label: string; tier: PriceTier; credit: number; delivery: string }> = {
-  DEALER: { label: 'Đại lý phân phối', tier: 'DEALER', credit: 30, delivery: 'Giao tại kho Bên A trong 3–5 ngày làm việc kể từ khi xác nhận đơn hàng' },
-  PROJECT_ME: { label: 'Dự án M&E', tier: 'PROJECT', credit: 45, delivery: 'Giao theo tiến độ thi công, mỗi đợt thông báo trước 7 ngày' },
-  SUPPLY_INSTALL: { label: 'Cung cấp & Lắp đặt', tier: 'PROJECT', credit: 30, delivery: 'Cung cấp vật tư và hoàn thành lắp đặt trong 30 ngày kể từ ngày nhận mặt bằng' },
-  RETAIL_CASH: { label: 'Bán lẻ thanh toán ngay', tier: 'BASE', credit: 0, delivery: 'Giao ngay khi thanh toán hoặc trong 1–2 ngày làm việc' },
-  FACTORY: { label: 'Nhà máy / người dùng cuối', tier: 'BASE', credit: 30, delivery: 'Giao tại kho nhà máy Bên A trong 5–7 ngày làm việc' },
-  EPC_SUB: { label: 'Thầu phụ cho Tổng thầu EPC', tier: 'PROJECT', credit: 60, delivery: 'Giao theo tiến độ hợp đồng chính giữa Tổng thầu và Chủ đầu tư' },
-  FRAMEWORK: { label: 'Hợp đồng nguyên tắc năm', tier: 'DEALER', credit: 30, delivery: 'Giao theo từng đơn đặt hàng cụ thể trong thời hạn hợp đồng' },
-  SAMPLE: { label: 'Mẫu thử nghiệm (Field Test)', tier: 'PROJECT', credit: 15, delivery: 'Giao mẫu trong 7 ngày làm việc, kèm hướng dẫn thử nghiệm' },
-  SERVICE: { label: 'Bảo trì & dịch vụ kỹ thuật', tier: 'BASE', credit: 30, delivery: 'Thực hiện theo lịch bảo trì đã thống nhất' },
-  TRADING: { label: 'Bán buôn cho công ty thương mại', tier: 'DEALER', credit: 30, delivery: 'Giao tại kho Bên B, Bên A tự vận chuyển' },
-};
-
-export const PRICE_TIER: Record<PriceTier, string> = { BASE: 'Giá bán lẻ', DEALER: 'Giá đại lý', PROJECT: 'Giá dự án M&E', BOQ: 'Theo BOQ đã duyệt' };
+// TX_TYPE, PRICE_TIER: v65 chuyển sang ./domain/sales (xuất lại ở cuối tệp), nội dung không đổi
 
 export const GUARANTEE_LABEL: Record<GuaranteeType, string> = { NONE: 'Không yêu cầu', PERFORMANCE: 'Bảo lãnh thực hiện hợp đồng', ADVANCE: 'Bảo lãnh hoàn trả tạm ứng', WARRANTY: 'Bảo lãnh bảo hành' };
 
@@ -510,7 +496,7 @@ export const approvalReasons = (gm: number | null, amount: number): string[] => 
 ];
 
 // ---------------- v48: QUY TRÌNH & PHÊ DUYỆT (bộ máy) ----------------
-export const WF_POLICY: WfPolicy = { noSelf: true, soleBodSelf: true, bodOverride: true, escalate: true, leaveDelegate: true };
+// WF_POLICY: v64 chuyển sang ./domain/workflow
 
 export const WF_WHO_LABEL: Record<WfWhoKind, string> = { DEPT_HEAD: 'Trưởng phòng của khách / dự án', MANAGER: 'Quản lý trực tiếp của người gửi', ROLE: 'Theo vai trò', USER: 'Người cụ thể', WH_MANAGER: 'Thủ kho của kho / người duyệt phiếu kho' };
 
@@ -531,54 +517,10 @@ export const WF_FIELDS: Record<string, { id: string; label: string; unit?: strin
   JOB_QUOTE: [{ id: 'gm', label: 'Lãi gộp dự toán', unit: '%' }, { id: 'amount', label: 'Giá trị', unit: 'đ' }],
   DESIGN: [],
   RECEIPT: [{ id: 'amount', label: 'Số tiền', unit: 'đ' }],
+  PURCHASE: [{ id: 'amount', label: 'Giá trị đơn mua', unit: 'đ' }],
 };
 
-export const wfStep = (id: string, name: string, who: WfWho, slaMin: number, extra: Partial<WfStep> = {}): WfStep => ({ id, name, who, slaMin, allowNeedInfo: true, ...extra });
-
-export const BOD_WHO: WfWho = { kind: 'ROLE', role: 'BOD' };
-
-/** 13 quy trình có sẵn, giữ đúng cách duyệt của các bản trước (thêm bước Giám đốc có điều kiện cho báo giá, hợp đồng lớn) */
-export const WF_DEFAULTS: WfDef[] = [
-  { key: 'QUOTE', name: 'Duyệt giá báo giá', group: 'Bán hàng', builtin: true, enabled: true, version: 1,
-    trigger: [{ field: 'gm', op: 'lt', value: 25 }, { field: 'gm', op: 'empty' }, { field: 'amount', op: 'gt', value: 1e9 }], skipText: 'Báo giá nháp khách lẻ (không MST, công nợ 0 ngày)',
-    steps: [wfStep('q1', 'Trưởng phòng duyệt', { kind: 'DEPT_HEAD' }, 240, { perm: 'quote.approve' }), wfStep('q2', 'Giám đốc duyệt', BOD_WHO, 240, { when: [{ field: 'gm', op: 'lt', value: 15 }, { field: 'amount', op: 'gt', value: 1e9 }] })] },
-  { key: 'CONTRACT', name: 'Duyệt hợp đồng', group: 'Bán hàng', builtin: true, lockEnable: true, enabled: true, version: 1, trigger: [], triggerText: 'Có điều khoản khác mẫu (điều khoản đặc biệt)',
-    steps: [wfStep('c1', 'Trưởng phòng duyệt', { kind: 'DEPT_HEAD' }, 480, { perm: 'contract.approve' }), wfStep('c2', 'Giám đốc duyệt', BOD_WHO, 480, { when: [{ field: 'amount', op: 'gt', value: 2e9 }] })] },
-  { key: 'SALE', name: 'Đơn bán: giảm giá, vượt hạn mức nợ', group: 'Bán hàng', builtin: true, enabled: true, version: 1, mode: 'TRADING',
-    trigger: [{ field: 'maxDisc', op: 'gt', value: 10 }, { field: 'overLimit', op: 'gt', value: 0 }], skipText: 'Đơn tự tạo từ báo giá đã duyệt',
-    steps: [wfStep('s1', 'Trưởng phòng duyệt', { kind: 'DEPT_HEAD' }, 120)] },
-  { key: 'SALE_PAY', name: 'Xác nhận tiền thu đơn bán', group: 'Tài chính', builtin: true, lockSteps: true, lockEnable: true, enabled: true, version: 1, trigger: [], triggerText: 'Tiền do người không có quyền quỹ ghi nhận',
-    steps: [wfStep('p1', 'Kế toán xác nhận', { kind: 'ROLE', role: 'ACCOUNTANT' }, 240, { perm: 'receipt.confirm', allowNeedInfo: false })] },
-  { key: 'ACTIVITY', name: 'Công tác / nghỉ / giải trình công', group: 'Nhân sự & công tác', builtin: true, lockEnable: true, enabled: true, version: 1, trigger: [], triggerText: 'Công tác, nghỉ, giải trình; gặp khách / khảo sát có chi phí',
-    steps: [wfStep('a1', 'Quản lý trực tiếp duyệt', { kind: 'MANAGER' }, 240, { perm: 'activity.approve' })] },
-  { key: 'EXPENSE', name: 'Chi phí công tác', group: 'Nhân sự & công tác', builtin: true, lockSteps: true, lockEnable: true, enabled: true, version: 1, trigger: [], triggerText: 'Mọi chứng từ chi phí',
-    steps: [wfStep('e1', 'Trưởng phòng duyệt chi', { kind: 'MANAGER' }, 1440, { perm: 'activity.approve', allowNeedInfo: false }), wfStep('e2', 'Kế toán thanh toán', { kind: 'ROLE', role: 'ACCOUNTANT' }, 1440, { perm: 'claim.accounting', allowNeedInfo: false })] },
-  { key: 'PROGRAM', name: 'Đề xuất chi quỹ MDF', group: 'Quỹ Hãng', builtin: true, lockEnable: true, enabled: true, version: 1, mode: 'TRADING', trigger: [], triggerText: 'Mọi đề xuất (sau khi duyệt nội bộ: chờ 3M Pre-Approval)',
-    steps: [wfStep('m1', 'Trưởng phòng trong hạn mức', { kind: 'DEPT_HEAD' }, 1440, { perm: 'program.approveInternal', userLimit: true, allowNeedInfo: false })] },
-  { key: 'CLAIM', name: 'Thẩm định POP và đối soát hóa đơn', group: 'Quỹ Hãng', builtin: true, lockSteps: true, lockEnable: true, enabled: true, version: 1, mode: 'TRADING', trigger: [], triggerText: 'Có chứng từ POP mới / hóa đơn claim',
-    steps: [wfStep('k1', 'Thẩm định POP (khác người đề xuất)', { kind: 'ROLE', role: 'MKT_LEAD' }, 2880, { perm: 'claim.verify', allowNeedInfo: false }), wfStep('k2', 'Kế toán đối soát hóa đơn', { kind: 'ROLE', role: 'ACCOUNTANT' }, 2880, { perm: 'claim.accounting', allowNeedInfo: false })] },
-  { key: 'VOUCHER', name: 'Phiếu kho (nhập, xuất, chuyển, kiểm)', group: 'Kho', builtin: true, lockEnable: true, enabled: true, version: 1, mode: 'TRADING', trigger: [], triggerText: 'Mọi phiếu lập bởi người không có quyền duyệt',
-    steps: [wfStep('v1', 'Thủ kho / Kế toán duyệt', { kind: 'WH_MANAGER' }, 240, { allowNeedInfo: false })] },
-  { key: 'CONTENT', name: 'Nội dung marketing', group: 'Marketing', builtin: true, lockEnable: true, enabled: true, version: 1, trigger: [], triggerText: 'Bài gửi duyệt từ Content Studio',
-    steps: [wfStep('n1', 'Trưởng MKT duyệt (khác người viết)', { kind: 'ROLE', role: 'MKT_LEAD' }, 1440, { perm: 'mkt.manage' })] },
-  { key: 'JOB_QUOTE', name: 'Báo giá xưởng lãi gộp thấp', group: 'Xưởng', builtin: true, enabled: true, version: 1, mode: 'MFG',
-    trigger: [{ field: 'gm', op: 'lt', value: 25 }],
-    steps: [wfStep('j1', 'Trưởng phòng duyệt', { kind: 'DEPT_HEAD' }, 240, { perm: 'quote.approve' }), wfStep('j2', 'Giám đốc duyệt', BOD_WHO, 240, { when: [{ field: 'gm', op: 'lt', value: 15 }] })] },
-  { key: 'DESIGN', name: 'Duyệt bản vẽ triển khai', group: 'Xưởng', builtin: true, lockEnable: true, enabled: true, version: 1, mode: 'MFG', trigger: [], triggerText: 'Bản vẽ gửi duyệt trước khi cắt',
-    steps: [wfStep('d1', 'Quản lý sản xuất duyệt', { kind: 'ROLE', role: 'DEPT_HEAD' }, 480, { perm: 'production.manage' })] },
-  { key: 'RECEIPT', name: 'Xác nhận tiền thu đơn hàng', group: 'Tài chính', builtin: true, lockSteps: true, lockEnable: true, enabled: true, version: 1, mode: 'MFG', trigger: [], triggerText: 'Phiếu thu nộp về kế toán',
-    steps: [wfStep('r1', 'Kế toán xác nhận', { kind: 'ROLE', role: 'ACCOUNTANT' }, 240, { perm: 'receipt.confirm', allowNeedInfo: false })] },
-];
-
-export const wfCondOk = (c: WfCond, s: WfSubject) => {
-  const v = s.vals[c.field];
-  if (c.op === 'empty') return v === null || v === undefined || v === '';
-  if (v === null || v === undefined || v === '') return false;
-  if (c.op === 'lt') return Number(v) < Number(c.value);
-  if (c.op === 'gt') return Number(v) > Number(c.value);
-  if (c.op === 'eq') return String(v) === String(c.value);
-  return String(v) !== String(c.value);
-};
+// wfStep, BOD_WHO, WF_DEFAULTS, wfCondOk: v64 chuyển sang ./domain/workflow
 
 export const wfNeeds = (d: WfDef | undefined, s: WfSubject) => !!d && d.enabled && (!d.trigger.length || d.trigger.some((c) => wfCondOk(c, s)));
 
@@ -593,19 +535,7 @@ export const wfCondText = (d: WfDef, c: WfCond) => {
 /** Lý do cần duyệt: các điều kiện khớp */
 export const wfReasons = (d: WfDef, s: WfSubject) => d.trigger.filter((c) => wfCondOk(c, s)).map((c) => wfCondText(d, c));
 
-export const wfHasPerm = (u: User, a: Action, c: WfCtx) => c.perms.users?.[u.id]?.actions?.[a] ?? (c.perms.actions[a] ?? INITIAL_PERMS.actions[a] ?? []).includes(u.role);
-
-export const wfHeadOf = (dept: string | undefined, c: WfCtx) => { const d = c.departments.find((x) => x.code === dept); return c.users.find((u) => u.id === d?.headId && u.active); };
-
-export const wfBods = (c: WfCtx) => c.users.filter((u) => u.active && u.role === 'BOD');
-
-export const wfDayOf = (t: number) => iso(new Date(t));
-
-export const wfOnLeave = (u: User, c: WfCtx) => c.activities.some((a) => a.userId === u.id && a.type === 'LEAVE' && a.status === 'APPROVED' && (a.leaveKind ?? 'LEAVE') === 'LEAVE' && Date.parse(a.from) <= c.now && Date.parse(a.to) >= c.now);
-
-export const wfDelegateOf = (u: User, c: WfCtx) => { const day = wfDayOf(c.now); const d = c.delegations.find((x) => x.fromId === u.id && x.from <= day && x.to >= day); return d ? c.users.find((x) => x.id === d.toId && x.active) : undefined; };
-
-export const wfOverdue = (step: WfStep, startedAt: number, now: number) => now > startedAt + step.slaMin * 60_000;
+// wfHasPerm, wfHeadOf, wfBods, wfDayOf, wfOnLeave, wfDelegateOf, wfOverdue: v64 chuyển sang ./domain/workflow
 
 /** Mẫu đề nghị dựng sẵn */
 export const wfF = (id: string, label: string, type: WfFieldType, required = false, options?: string[]): WfField => ({ id, label, type, required, options });
@@ -630,8 +560,7 @@ export const WF_TEMPLATES: Omit<WfDef, 'key' | 'version' | 'enabled'>[] = [
 
 export const WF_FIELD_TYPE: Record<WfFieldType, string> = { TEXT: 'Chữ ngắn', LONG: 'Chữ dài', NUMBER: 'Số', MONEY: 'Số tiền', DATE: 'Ngày', SELECT: 'Chọn 1', MULTI: 'Chọn nhiều', FILE: 'File / ảnh', USER: 'Người trong công ty', LINK: 'Khách hàng / dự án' };
 
-/** Giá trị trường số của đề nghị tự tạo dùng cho điều kiện */
-export const wfFormVals = (d: WfDef, form: Record<string, string>) => Object.fromEntries((d.form ?? []).map((f) => [f.id, f.type === 'NUMBER' || f.type === 'MONEY' ? (form[f.id] ? Number(form[f.id]) : null) : form[f.id] ?? null]));
+// wfFormVals: v64 chuyển sang ./domain/workflow
 
 export const wfAmountOf = (d: WfDef, form: Record<string, string>) => { const f = (d.form ?? []).find((x) => x.type === 'MONEY'); return f && form[f.id] ? Number(form[f.id]) : undefined; };
 
@@ -747,75 +676,13 @@ export const INITIAL_USERS: User[] = [
 /** Tài khoản đại diện khi chuyển nhanh vai trò trên header */
 export const ROLE_PERSONA: Record<Role, string> = { BOD: 'admin', MKT_LEAD: '', DEPT_HEAD: '', SALES_REP: '', ACCOUNTANT: '' };
 
-export const allModules = (v: boolean) => Object.fromEntries(MODULES.map((m) => [m, v])) as Record<Module, boolean>;
+// allModules: v64 chuyển sang ./domain/perms (re-export bên dưới)
 
 export const INITIAL_PERMS: Perms = {
-  modules: {
-    BOD: allModules(true),
-    MKT_LEAD: { ...allModules(true), cashbook: false, inventory: false, warehouse: false, sales: false, accounting: false },
-    DEPT_HEAD: { ...allModules(true), settings: false, accounting: false },
-    SALES_REP: { ...allModules(true), reports: false, settings: false, cashbook: false, marketing: false, accounting: false },
-    ACCOUNTANT: { ...allModules(true), leads: false, zalo: false, marketing: false },
-  },
-  actions: {
-    'lead.create': ['BOD', 'MKT_LEAD'],
-    'lead.route': ['BOD', 'MKT_LEAD'],
-    'lead.assign': ['BOD', 'DEPT_HEAD'],
-    'lead.accept': ['BOD', 'DEPT_HEAD', 'SALES_REP'],
-    'customer.edit': ['BOD', 'MKT_LEAD', 'DEPT_HEAD'],
-    'docs.manage': ['BOD', 'MKT_LEAD'],
-    'program.create': ['BOD', 'MKT_LEAD', 'DEPT_HEAD'],
-    'program.approveInternal': ['BOD', 'DEPT_HEAD'],
-    'program.vendorDecision': ['BOD', 'MKT_LEAD'],
-    'claim.uploadPop': ['BOD', 'MKT_LEAD', 'DEPT_HEAD', 'SALES_REP'],
-    'claim.verify': ['BOD', 'MKT_LEAD', 'ACCOUNTANT'],
-    'claim.submit': ['BOD', 'MKT_LEAD'],
-    'claim.accounting': ['BOD', 'ACCOUNTANT'],
-    'project.update': ['BOD', 'DEPT_HEAD', 'SALES_REP'],
-    'price.request': ['BOD', 'DEPT_HEAD', 'SALES_REP'],
-    'price.decide': ['BOD', 'MKT_LEAD'],
-    'settings.edit': ['BOD'],
-    'feed.moderate': ['BOD', 'MKT_LEAD'],
-    'feed.poll': ['BOD', 'MKT_LEAD', 'DEPT_HEAD'],
-    'stock.voucher': ['BOD', 'DEPT_HEAD', 'SALES_REP', 'ACCOUNTANT'],
-    'stock.approve': ['BOD', 'ACCOUNTANT'],
-    'zalo.reply': ['BOD', 'MKT_LEAD', 'DEPT_HEAD', 'SALES_REP'],
-    'zalo.assign': ['BOD', 'MKT_LEAD', 'DEPT_HEAD'],
-    'mkt.manage': ['BOD', 'MKT_LEAD'],
-    'acct.view': ['BOD', 'ACCOUNTANT'],
-    'acct.post': ['BOD', 'ACCOUNTANT'],
-    'mdf.margin': ['BOD', 'ACCOUNTANT'],
-    'po.manage': ['BOD', 'DEPT_HEAD', 'ACCOUNTANT'],
-    'stock.deliver': ['BOD', 'DEPT_HEAD', 'ACCOUNTANT'],
-    'stock.release': ['BOD', 'DEPT_HEAD'],
-    'price.viewCost': ['BOD', 'DEPT_HEAD'],
-    'contract.approve': ['BOD', 'DEPT_HEAD'],
-    'template.manage': ['BOD', 'MKT_LEAD'],
-    'activity.approve': ['BOD', 'DEPT_HEAD'],
-    'quote.approve': ['BOD', 'DEPT_HEAD'],
-    'production.manage': ['BOD', 'DEPT_HEAD'],
-    'install.manage': ['BOD', 'DEPT_HEAD', 'SALES_REP'],
-    'data.backup': ['BOD'],
-    'security.manage': ['BOD'],
-    'job.manage': ['BOD', 'DEPT_HEAD', 'SALES_REP'],
-    'receipt.confirm': ['BOD', 'ACCOUNTANT'],
-    'priceList.manage': ['BOD', 'DEPT_HEAD'],
-    'stock.manage': ['BOD', 'DEPT_HEAD', 'ACCOUNTANT'],
-    'cash.manage': ['BOD', 'ACCOUNTANT'],
-    'sale.create': ['BOD', 'DEPT_HEAD', 'SALES_REP', 'ACCOUNTANT'],
-    'sale.approve': ['BOD', 'DEPT_HEAD', 'SALES_REP'],
-    'sale.viewAll': ['BOD', 'ACCOUNTANT'],
-    'customer.delete': ['BOD', 'MKT_LEAD', 'DEPT_HEAD'],
-    'customer.viewAll': ['BOD', 'MKT_LEAD'],
-    'lead.viewAll': ['BOD', 'MKT_LEAD'],
-    'job.delete': ['BOD'],
-    'production.delete': ['BOD'],
-    'install.delete': ['BOD'],
-    'sale.manage': ['BOD', 'DEPT_HEAD'],
-    'sale.info': ['BOD', 'DEPT_HEAD', 'ACCOUNTANT'],
-    'sale.delete': ['BOD'],
-    'sale.docs': ['BOD', 'ACCOUNTANT'],
-  },
+  // v64: quyền xem phân hệ mặc định chuyển sang ./domain/perms (máy chủ / Trợ lý AI dùng chung), nội dung không đổi
+  modules: INITIAL_PERM_MODULES,
+  // v64: bảng quyền thao tác mặc định chuyển sang ./domain/perms (máy chủ / Trợ lý AI dùng chung), nội dung không đổi
+  actions: INITIAL_PERM_ACTIONS,
 };
 
 export const INITIAL_SEGMENTS: SegmentDef[] = [
@@ -958,16 +825,16 @@ export const blockersOf = (c: Claim, rules: ClaimRules) => auditClaim(c, rules).
 export const lineNet = (l: QuoteLine) => Math.round(l.listPrice * (1 - l.discountPct / 100));
 
 // ---------------- v46: đơn bán ----------------
-export const SALE_STATUS: Record<SaleStatus, { label: string; tone: Tone }> = { PENDING: { label: 'Chờ xuất kho', tone: 'orange' }, SHIPPING: { label: 'Đang giao', tone: 'blue' }, DONE: { label: 'Hoàn thành', tone: 'teal' }, CANCELLED: { label: 'Đã hủy', tone: 'muted' } };
+// SALE_STATUS: v64 chuyển sang ./domain/sales (re-export bên dưới), nội dung không đổi
 
 export const SALE_PAY: Record<SalePay, string> = { CASH: 'Tiền mặt', BANK: 'Chuyển khoản', PARTIAL: 'Trả một phần', CREDIT: 'Công nợ' };
 
 // v61: nhận tại kho là mặc định khi lên đơn
 export const SALE_DELIVERY: Record<SaleDelivery, string> = { PICKUP: 'Nhận tại kho', DELIVER: 'Giao hàng', CARRIER: 'Gửi xe / chành' };
 
-export const saleLineNet = (l: SaleLine) => Math.round(l.qty * l.price * (1 - l.discountPct / 100));
+// saleLineNet: v64 chuyển sang ./domain/sales
 
-export const salePaid = (o: SalesOrder, all = false) => o.payments.filter((p) => all || p.confirmed).reduce((s, p) => s + p.amount, 0);
+// salePaid: v64 chuyển sang ./domain/sales
 
 /** Đơn đã xuất kho (đang giao / hoàn thành) mới phát sinh công nợ */
 export const saleIssued = (o: SalesOrder) => o.status === 'SHIPPING' || o.status === 'DONE' || (o.status === 'PENDING' && Object.values(o.issuedQ ?? {}).some((q) => q > 0));
@@ -1110,19 +977,13 @@ export const quotesOfCustomer = (c: Customer, quotes: Quote[], leads: Lead[]) =>
 //  PO ĐẶT HÃNG & ĐỢT HÀNG VỀ
 // =====================================================================
 
-export const shippedQty = (po: VendorPO, sku: string, statuses: ShipmentStatus[]) =>
-  po.shipments.filter((s) => statuses.includes(s.status)).reduce((a, s) => a + (s.lines.find((x) => x.sku === sku)?.qty ?? 0), 0);
+// shippedQty: v64 chuyển sang ./domain/supply (re-export bên dưới), nội dung không đổi
 
 /** Số đã nhập kho giữ chỗ cho một đích (từ snapshot các đợt đã nhập) */
 export const receivedReservedFor = (po: VendorPO, sku: string, kind: PoAllocation['kind'], refId: string) =>
   po.shipments.reduce((a, s) => a + (s.allocSnapshot?.find((x) => x.sku === sku)?.reserved.filter((r) => r.kind === kind && r.refId === refId).reduce((b, r) => b + r.qty, 0) ?? 0), 0);
 
-/** Tồn giữ chỗ đang trong kho của một SKU (chưa giao, chưa giải phóng) */
-export const reservedInStock = (sku: string, rs: StockReservation[]) =>
-  rs.filter((r) => r.sku === sku && (r.status === 'HELD' || r.status === 'PENDING_RELEASE')).reduce((a, r) => a + r.qty, 0);
-
-/** Hợp đồng: phiên bản mới nhất của mỗi nhóm (bỏ bản đã bị thay thế) */
-export const docGroupOf = (d: GeneratedDoc) => d.groupId ?? d.id;
+// reservedInStock: v64 chuyển sang ./domain/stock; docGroupOf: v64 chuyển sang ./domain/sales
 
 export const contractVersions = (docs: GeneratedDoc[], g: string) => docs.filter((d) => docGroupOf(d) === g).sort((a, b) => (b.version ?? 1) - (a.version ?? 1));
 
@@ -1338,7 +1199,7 @@ export const INITIAL_DOCS: DocItem[] = [];
 
 export const PERIOD_LABEL: Record<Period, string> = { YEAR: 'Năm', Q1: 'Q1', Q2: 'Q2', Q3: 'Q3', Q4: 'Q4' };
 
-export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// iso: v64 chuyển sang ./domain/format
 
 export const rangeBounds = (r: DateRange) => ({ start: new Date(`${r.from}T00:00:00`).getTime(), end: new Date(`${r.to}T23:59:59`).getTime() });
 
@@ -1511,14 +1372,7 @@ export const readAsDataUrl = (f: File) => new Promise<string>((res, rej) => { co
 
 export const aiMsgText = (m: AiMsg) => [m.text, ...(m.kpis ?? []).map((k) => `• ${k.label}: ${k.value}`), ...(m.items ?? []).map((i) => `- ${i.title}${i.detail ? `: ${i.detail}` : ''}`), m.note ? `(${m.note})` : ''].filter(Boolean).join('\n');
 
-export const WRITER: Record<WriterPreset, { label: string; brief: string; max?: number }> = {
-  QUOTE_EMAIL: { label: 'Email gửi báo giá', brief: 'Email gửi báo giá cho khách: tiêu đề (dòng đầu "Tiêu đề: ..."), lời chào, tóm tắt báo giá, điều kiện chính, lời kêu gọi phản hồi, chữ ký.' },
-  CARE_MSG: { label: 'Tin chăm sóc khách hàng', brief: 'Tin nhắn Zalo chăm sóc khách hàng: thân thiện, xưng em, 2-4 câu.', max: 600 },
-  ZALO_OA: { label: 'Kịch bản tin Zalo OA', brief: 'Kịch bản tin truyền thông Zalo OA: tiêu đề ngắn, 3-5 câu nội dung, 1 nút kêu gọi hành động (ghi "Nút: ...").', max: 1000 },
-  AD_POST: { label: 'Bài quảng cáo', brief: 'Bài quảng cáo mạng xã hội: câu mở thu hút, lợi ích chính dạng gạch đầu dòng, ưu đãi, kêu gọi hành động, 3-5 hashtag.' },
-  PRESS: { label: 'Thông cáo báo chí', brief: 'Thông cáo báo chí: tiêu đề, sapo, 3-4 đoạn thân bài, trích dẫn lãnh đạo (để trống tên nếu chưa có), thông tin liên hệ.' },
-  ZNS: { label: 'Nội dung ZNS / SMS', brief: 'Nội dung tin ZNS/SMS: tối đa 300 ký tự, không dấu chấm than thừa, có tên thương hiệu.', max: 300 },
-};
+// WRITER: v65 chuyển sang ./domain/marketing (xuất lại ở cuối tệp), nội dung không đổi
 
 export const WRITER_TONES = ['Thân thiện', 'Trang trọng', 'Ngắn gọn', 'Thuyết phục'];
 
@@ -1532,7 +1386,7 @@ export const zTime = (t: number) => { const d = new Date(t); const now = new Dat
 
 // MKT_CH: v63 chuyển sang ./domain/marketing (xuất lại ở đầu tệp)
 
-export const CAMP_STATUS: Record<CampaignStatus, { label: string; tone: Tone }> = { PLANNED: { label: 'Kế hoạch', tone: 'muted' }, RUNNING: { label: 'Đang chạy', tone: 'teal' }, PAUSED: { label: 'Tạm dừng', tone: 'orange' }, DONE: { label: 'Đã kết thúc', tone: 'blue' } };
+// CAMP_STATUS: v65 chuyển sang ./domain/marketing (xuất lại ở cuối tệp), nội dung không đổi
 
 export const CONTENT_STATUS: Record<ContentStatus, { label: string; tone: Tone }> = { DRAFT: { label: 'Nháp', tone: 'muted' }, REVIEW: { label: 'Chờ duyệt', tone: 'orange' }, APPROVED: { label: 'Đã duyệt', tone: 'teal' }, PUBLISHED: { label: 'Đã đăng', tone: 'blue' } };
 
@@ -1606,13 +1460,7 @@ export const JOB_LABEL: Record<AiJob['status'], { label: string; tone: Tone }> =
 
 export const STUDIO_STEPS = ['Tiêu đề & phân tích', 'Dàn ý', 'Nội dung & hình ảnh', 'Xem trước & lưu'];
 
-export const TASK_STATUS: Record<TaskStatus, { label: string; color: string; bg: string; fg: string }> = {
-  PLAN: { label: 'Kế hoạch', color: '#94A3B8', bg: '#F1F5F9', fg: '#334155' },
-  AI_QUEUED: { label: 'Chờ AI xử lý', color: '#EAB308', bg: '#FEF9C3', fg: '#713F12' },
-  AI_DONE: { label: 'AI xong / chờ duyệt', color: '#2563EB', bg: '#DBEAFE', fg: '#1E3A8A' },
-  APPROVED: { label: 'Đã duyệt', color: '#0D9488', bg: '#CCFBF1', fg: '#134E4A' },
-  PUBLISHED: { label: 'Đã đăng', color: '#16A34A', bg: '#DCFCE7', fg: '#14532D' },
-};
+// TASK_STATUS: v65 chuyển sang ./domain/marketing (xuất lại ở cuối tệp), nội dung không đổi
 
 /** Danh sách kênh, khởi tạo khi dùng lần đầu */
 export const ST_PLATFORM_CACHE: { list: PlatformStrategy[] | null } = { list: null };
@@ -3180,15 +3028,7 @@ export const shrinkImage = (file: File, max = 240) => new Promise<string>((res, 
   r.onerror = () => rej(new Error('Không đọc được ảnh')); r.readAsDataURL(file);
 });
 
-export const stockLevel = (qty: number, s: SkuItem): StockLevel => (qty <= 0 ? 'OUT' : qty < s.minStock ? 'LOW' : s.minStock > 0 && qty <= Math.ceil(s.minStock * 1.2) ? 'NEAR' : s.maxStock && qty > s.maxStock ? 'HIGH' : 'OK');
-
-export const STOCK_LEVEL: Record<StockLevel, { label: string; tone: Tone; dot: string }> = {
-  OUT: { label: 'Hết hàng', tone: 'red', dot: 'bg-[rgb(var(--danger))]' },
-  OK: { label: 'Trong định mức', tone: 'teal', dot: 'bg-[rgb(var(--success))]' },
-  NEAR: { label: 'Sắp chạm Min', tone: 'orange', dot: 'bg-[rgb(var(--warn))]' },
-  LOW: { label: 'Dưới Min', tone: 'red', dot: 'bg-[rgb(var(--danger))]' },
-  HIGH: { label: 'Vượt Max', tone: 'blue', dot: 'bg-[rgb(var(--secondary))]' },
-};
+// stockLevel, STOCK_LEVEL: v64 chuyển sang ./domain/stock (re-export bên dưới), nội dung không đổi
 
 /** Cột file Excel mẫu nhập danh mục sản phẩm (thứ tự cố định) */
 export const SKU_IMPORT_COLS = ['SKU', 'Tên sản phẩm', 'Giá bán lẻ', 'Giá đại lý', 'Giá dự án', 'Tồn đầu kỳ', 'Mã kho', 'Lead-time', 'Đơn vị tính', 'Thương hiệu', 'Phân loại', 'Giá vốn', 'Min', 'Max', 'VAT (%)', 'Nhà cung cấp', 'Xuất xứ'] as const;
@@ -3354,7 +3194,7 @@ export const VN_DIGITS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu
 
 export const money = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 
-export const tierPrice = (k: SkuItem | undefined, tier: PriceTier) => (!k ? 0 : tier === 'DEALER' ? k.dealerPrice || k.basePrice : tier === 'PROJECT' ? k.projectPrice || k.basePrice : k.basePrice);
+// tierPrice: v65 chuyển sang ./domain/sales (xuất lại ở cuối tệp), nội dung không đổi
 
 /** v45: thuế suất của dòng (VAT theo dòng khi vatMode = LINE) */
 export const lineVat = (f: ComposerForm, l: DocLine) => (f.vatMode === 'LINE' && l.vat !== undefined ? l.vat : f.vatPct);
@@ -3393,8 +3233,7 @@ export const SAMPLE_FORM: ComposerForm = {
   paymentMethod: 'Chuyển khoản', validDays: 30, note: '',
 };
 
-export const guessTx = (seg?: Segment): TxType =>
-  seg === 'DEALER_L1' || seg === 'DEALER_L2' ? 'DEALER' : seg === 'RETAILER' ? 'RETAIL_CASH' : seg === 'FACTORY_END_USER' || seg === 'WORKSHOP' ? 'FACTORY' : seg === 'EPC_CONTRACTOR' || seg === 'INVESTOR_OWNER' || seg === 'CONSULTANT' ? 'PROJECT_ME' : 'DEALER';
+// guessTx: v65 chuyển sang ./domain/sales (xuất lại ở cuối tệp), nội dung không đổi
 
 export const quoteLineToDoc = (x: QuoteLine): DocLine => ({ sku: x.sku, name: x.name, unit: x.unit, qty: x.qty, price: lineNet(x), listPrice: x.listPrice, discountPct: x.discountPct, ...(x.note ? { note: x.note } : {}), ...(x.vat !== undefined ? { vat: x.vat } : {}) });
 
@@ -3459,20 +3298,7 @@ export const needsApproval = (a: Pick<Activity, 'type' | 'cost'>) => ACTIVITY_TY
 
 export const woLate = (w: WorkOrder) => w.stage !== 'DONE' && w.dueDate < todayISO();
 
-export const INSTALL_VIEW: Record<InstallView, { label: string; short?: string; tone: Tone }> = {
-  WAIT: { label: 'Chờ hẹn lắp', tone: 'orange' },
-  SCHEDULED: { label: 'Đã hẹn lắp', tone: 'blue' },
-  IN_PROGRESS: { label: 'Đang lắp đặt', tone: 'orange' },
-  WAIT_PAYMENT: { label: 'Đã nghiệm thu, chờ thu tiền', short: 'Chờ thu tiền', tone: 'red' },
-  DONE: { label: 'Hoàn tất, bảo hành', short: 'Bảo hành', tone: 'teal' },
-};
-
-export const installView = (i: InstallJob, job: Job | undefined, receipts: Receipt[]): InstallView => {
-  if (i.status !== 'ACCEPTED') return i.status;
-  if (!job) return 'DONE';
-  const m = jobMoney(job, receipts);
-  return m.confirmed >= m.value ? 'DONE' : 'WAIT_PAYMENT';
-};
+// INSTALL_VIEW, installView: v65 chuyển sang ./domain/workshop (xuất lại ở cuối tệp), nội dung không đổi
 
 export const addMonthsISO = (iso10: string, months: number) => { const d = new Date(`${iso10}T12:00:00`); d.setMonth(d.getMonth() + months); return iso(d); };
 
@@ -3560,7 +3386,7 @@ export const HUB_GROUP: Record<HubGroup, { label: string; short?: string; color:
   CASH: { label: 'Thu tiền & nộp quỹ', short: 'Thu tiền', color: '#EC4899', kinds: ['RECEIPT', 'CASH'] },
   STOCK: { label: 'Hàng giữ chỗ', color: '#F6B533', kinds: ['STOCK'] },
   MKT: { label: 'Nội dung marketing', short: 'Marketing', color: '#0EA5E9', kinds: ['CONTENT'] },
-  OPS: { label: 'Kho, đơn bán & xưởng', short: 'Vận hành', color: '#64748B', kinds: ['VOUCHER', 'SALE', 'SALE_PAY', 'JOB_QUOTE', 'DESIGN'] },
+  OPS: { label: 'Kho, đơn bán, mua hàng & xưởng', short: 'Vận hành', color: '#64748B', kinds: ['VOUCHER', 'SALE', 'SALE_PAY', 'JOB_QUOTE', 'DESIGN', 'PURCHASE'] },
   REQ: { label: 'Đề nghị', color: '#14B8A6', kinds: ['REQUEST'] },
 };
 
@@ -3570,24 +3396,23 @@ export const HUB_KIND: Record<ApprovalKind, string> = {
   QUOTE: 'Duyệt giá báo giá', CONTRACT: 'Duyệt hợp đồng', ACTIVITY: 'Duyệt công tác / công', EXPENSE: 'Duyệt chi phí công tác',
   PROGRAM: 'Duyệt đề xuất chi quỹ', CLAIM: 'Nghiệm thu POP / hóa đơn', LEAD_ASSIGN: 'Chỉ định Sales', STOCK: 'Giải phóng hàng giữ chỗ',
   RECEIPT: 'Xác nhận tiền thu', CASH: 'Nộp tiền về kế toán', CONTENT: 'Duyệt nội dung marketing',
-  VOUCHER: 'Duyệt phiếu kho', SALE: 'Duyệt đơn bán', SALE_PAY: 'Xác nhận tiền đơn bán', JOB_QUOTE: 'Duyệt báo giá xưởng', DESIGN: 'Duyệt bản vẽ', REQUEST: 'Duyệt đề nghị',
+  VOUCHER: 'Duyệt phiếu kho', SALE: 'Duyệt đơn bán', SALE_PAY: 'Xác nhận tiền đơn bán', JOB_QUOTE: 'Duyệt báo giá xưởng', DESIGN: 'Duyệt bản vẽ', REQUEST: 'Duyệt đề nghị', PURCHASE: 'Duyệt đơn mua vượt thẩm quyền',
 };
 
 /** Nhãn ngắn cho cột "Phân loại" của bảng hợp nhất */
 export const HUB_SHORT: Record<ApprovalKind, string> = {
   QUOTE: 'Duyệt báo giá', CONTRACT: 'Duyệt hợp đồng', ACTIVITY: 'Công tác / công', EXPENSE: 'Chi phí công tác', PROGRAM: 'Đề xuất quỹ',
   CLAIM: 'Claim / POP', LEAD_ASSIGN: 'Chỉ định Sales', STOCK: 'Hàng giữ chỗ', RECEIPT: 'Xác nhận thu', CASH: 'Nộp quỹ', CONTENT: 'Nội dung MKT',
-  VOUCHER: 'Phiếu kho', SALE: 'Đơn bán', SALE_PAY: 'Tiền đơn bán', JOB_QUOTE: 'Báo giá xưởng', DESIGN: 'Bản vẽ', REQUEST: 'Đề nghị',
+  VOUCHER: 'Phiếu kho', SALE: 'Đơn bán', SALE_PAY: 'Tiền đơn bán', JOB_QUOTE: 'Báo giá xưởng', DESIGN: 'Bản vẽ', REQUEST: 'Đề nghị', PURCHASE: 'Đơn mua hàng',
 };
 
-/** SLA xử lý (phút) theo loại yêu cầu */
-export const HUB_SLA: Record<ApprovalKind, number> = { QUOTE: 120, CONTRACT: 480, ACTIVITY: 240, EXPENSE: 2880, PROGRAM: 1440, CLAIM: 2880, LEAD_ASSIGN: 60, STOCK: 1440, RECEIPT: 240, CASH: 1440, CONTENT: 1440, VOUCHER: 240, SALE: 120, SALE_PAY: 240, JOB_QUOTE: 240, DESIGN: 480, REQUEST: 1440 };
+// HUB_SLA (SLA xử lý theo loại yêu cầu): v64 chuyển sang ./domain/workflow
 
 export const DECISION_LABEL: Record<ApprovalDecision, { label: string; tone: Tone }> = {
   APPROVED: { label: 'Đã duyệt', tone: 'teal' }, REJECTED: { label: 'Từ chối', tone: 'red' }, NEED_INFO: { label: 'Yêu cầu bổ sung', tone: 'orange' },
 };
 
-export const dayStart = (iso: string) => Date.parse(`${iso.slice(0, 10)}T08:00:00`);
+// dayStart: v64 chuyển sang ./domain/format
 
 // =====================================================================
 // ĐỀ NGHỊ (v48): gửi đề nghị theo quy trình tự tạo, theo dõi, duyệt
@@ -3693,7 +3518,7 @@ export const SCOPE_LABEL: Record<DataScope, { label: string; hint: string }> = {
   WON: { label: 'Chỉ đơn đã chốt', hint: 'Dùng cho kế toán: dự án đã chốt, mọi khách hàng' },
 };
 
-export const DEFAULT_SCOPE: Record<Role, DataScope> = { BOD: 'ALL', MKT_LEAD: 'ALL', DEPT_HEAD: 'DEPT', SALES_REP: 'OWN', ACCOUNTANT: 'WON' };
+// DEFAULT_SCOPE: v64 chuyển sang ./domain/scope (re-export bên dưới), nội dung không đổi
 
 /** Thao tác thuộc phân hệ nào (để hiển thị gọn theo phân hệ) */
 export const ACTION_MODULE: Record<Action, Module> = {
@@ -3701,7 +3526,7 @@ export const ACTION_MODULE: Record<Action, Module> = {
   'program.create': 'claims', 'program.approveInternal': 'claims', 'program.vendorDecision': 'claims', 'claim.uploadPop': 'claims', 'claim.verify': 'claims', 'claim.submit': 'claims', 'claim.accounting': 'claims', 'mdf.margin': 'claims',
   'project.update': 'projects', 'price.request': 'projects', 'price.decide': 'projects', 'quote.approve': 'projects', 'contract.approve': 'projects', 'template.manage': 'projects',
   'settings.edit': 'settings', 'data.backup': 'settings', 'security.manage': 'settings',
-  'po.manage': 'supply', 'stock.deliver': 'supply', 'stock.release': 'supply', 'price.viewCost': 'products', 'stock.voucher': 'warehouse', 'stock.approve': 'warehouse',
+  'po.manage': 'supply', 'po.request': 'supply', 'stock.deliver': 'supply', 'stock.release': 'supply', 'price.viewCost': 'products', 'stock.voucher': 'warehouse', 'stock.approve': 'warehouse', 'conversion.manage': 'warehouse',
   'activity.approve': 'staff', 'production.manage': 'production', 'install.manage': 'install', 'job.manage': 'jobs', 'receipt.confirm': 'jobs', 'priceList.manage': 'jobs',
   'stock.manage': 'inventory', 'cash.manage': 'cashbook', 'acct.view': 'accounting', 'acct.post': 'accounting', 'sale.create': 'sales', 'sale.approve': 'sales', 'sale.viewAll': 'sales', 'customer.delete': 'customers', 'customer.viewAll': 'customers', 'lead.viewAll': 'leads', 'job.delete': 'jobs', 'production.delete': 'production', 'install.delete': 'install', 'sale.manage': 'sales', 'sale.info': 'sales', 'sale.delete': 'sales', 'sale.docs': 'sales', 'feed.moderate': 'home', 'feed.poll': 'home', 'zalo.reply': 'zalo', 'zalo.assign': 'zalo', 'mkt.manage': 'marketing',
 };
@@ -3744,7 +3569,8 @@ export const PFEATS: PFeat[] = [
   { id: 'products.cost', mod: 'products', sub: true, label: 'Giá vốn & lãi gộp', cells: { access: ['price.viewCost'] } },
   { id: 'warehouse', mod: 'warehouse', label: 'Kho hàng', cells: { create: ['stock.voucher'], edit: ['stock.voucher'], approve: ['stock.approve'] }, hint: 'Duyệt / từ chối phiếu kho' },
   { id: 'warehouse.cat', mod: 'warehouse', sub: true, label: 'Danh mục kho, tồn đầu', cells: { edit: ['stock.manage'] } },
-  { id: 'supply', mod: 'supply', label: 'Đặt hàng & hàng về', cells: { create: ['po.manage'], edit: ['po.manage'], delete: ['po.manage'], approve: ['stock.release'] }, hint: 'Duyệt: giải phóng hàng giữ chỗ' },
+  { id: 'warehouse.conv', mod: 'warehouse', sub: true, label: 'Lệnh chuyển đổi / tách–ghép', cells: { create: ['conversion.manage'], edit: ['conversion.manage'], delete: ['conversion.manage'], approve: ['stock.approve'] }, hint: 'Duyệt: Thủ kho xác nhận hoàn thành (khác người tạo lệnh)' },
+  { id: 'supply', mod: 'supply', label: 'Đặt hàng & hàng về', cells: { create: ['po.request'], edit: ['po.manage'], delete: ['po.manage'], approve: ['stock.release'] }, hint: 'Tạo: đề xuất mua hàng; Sửa: Phòng Mua (NCC, giá, duyệt trong thẩm quyền, đặt hàng); Duyệt: giải phóng hàng giữ chỗ' },
   { id: 'supply.deliver', mod: 'supply', sub: true, label: 'Xuất giao hàng giữ chỗ', cells: { edit: ['stock.deliver'] } },
   { id: 'jobs', mod: 'jobs', label: 'Đơn xưởng', cells: { create: ['job.manage'], edit: ['job.manage'], delete: ['job.delete'], pay: ['receipt.confirm'] } },
   { id: 'production', mod: 'production', label: 'Lệnh sản xuất', cells: { create: ['production.manage'], edit: ['production.manage'], delete: ['production.delete'] } },
@@ -3872,25 +3698,13 @@ export const lineDims = (l: JobLine) => (l.unit === 'M2' ? `${l.width} × ${l.he
 
 export const JOB_STAGES: JobStage[] = ['SURVEY', 'QUOTED', 'PRODUCTION', 'INSTALL', 'WAIT_PAYMENT', 'DONE'];
 
-export const JOB_STAGE: Record<JobStage, { label: string; short: string; color: string; tone: Tone }> = {
-  SURVEY: { label: 'Đang chờ khảo sát', short: 'Chờ khảo sát', color: '#8B5CF6', tone: 'blue' },
-  QUOTED: { label: 'Đã báo giá, chờ chốt', short: 'Đã báo giá', color: '#1F74D4', tone: 'blue' },
-  PRODUCTION: { label: 'Sản xuất', short: 'Sản xuất', color: '#F28C33', tone: 'orange' },
-  INSTALL: { label: 'Lắp đặt', short: 'Lắp đặt', color: '#06B6D4', tone: 'orange' },
-  WAIT_PAYMENT: { label: 'Đã nghiệm thu, chờ thu tiền', short: 'Chờ thu tiền', color: '#EF4444', tone: 'red' },
-  DONE: { label: 'Hoàn tất, đang bảo hành', short: 'Hoàn tất', color: '#00B894', tone: 'teal' },
-  LOST: { label: 'Trượt', short: 'Trượt', color: '#94A3B8', tone: 'muted' },
-};
+// JOB_STAGE: v64 chuyển sang ./domain/workshop (re-export bên dưới), nội dung không đổi
 
 export const WO_STAGES: WoStage[] = ['WAITING', 'IN_PROGRESS', 'DONE'];
 
 export const DESIGN_STEPS: DesignStatus[] = ['DRAFTING', 'REVIEW', 'APPROVED'];
 
-export const DESIGN_STATUS: Record<DesignStatus, { label: string; tone: Tone; next?: string }> = {
-  DRAFTING: { label: 'Đang triển khai bản vẽ', tone: 'orange', next: 'Gửi duyệt bản vẽ' },
-  REVIEW: { label: 'Chờ duyệt bản vẽ', tone: 'blue', next: 'Duyệt bản vẽ' },
-  APPROVED: { label: 'Bản vẽ đã duyệt', tone: 'teal' },
-};
+// DESIGN_STATUS: v65 chuyển sang ./domain/workshop (xuất lại ở cuối tệp), nội dung không đổi
 
 // WO_STAGE: v63 chuyển sang ./domain/workshop (xuất lại ở đầu tệp)
 
@@ -4469,6 +4283,16 @@ export const canonCache = new WeakMap<object, { json: string; files: string[] }>
 export { KEYED_COLLS, LEGACY_WHOLE, META, WHOLE };
 // v63: hàm thuần chuyển sang ./domain/* (máy chủ dùng chung được); xuất lại để chỗ gọi cũ giữ nguyên
 export { boqTotal, compact, dayMs, fmtDT, JOB_LOST, leadAt, lineAmount, lineCost, MKT_CH, pad2, signedQty, WO_STAGE };
+// v64: bộ máy quy trình duyệt, tính tiền đơn bán, số tồn kho, ngày giờ chuyển sang ./domain/* (Trợ lý AI dùng chung); xuất lại tên cũ
+export { shippedQty } from './domain/supply';
+export { STOCK_LEVEL, stockLevel } from './domain/stock';
+export { DEFAULT_SCOPE } from './domain/scope';
+export { SALE_STATUS } from './domain/sales';
+export { JOB_STAGE } from './domain/workshop';
+export { CAMP_STATUS, TASK_STATUS, WRITER } from './domain/marketing';
+export { DESIGN_STATUS, INSTALL_VIEW, installView } from './domain/workshop';
+export { guessTx, PRICE_TIER, tierPrice, TX_TYPE } from './domain/sales';
+export { allModules, BOD_WHO, dayStart, docGroupOf, HUB_SLA, iso, MAIN_WH, MODULES, reservedInStock, saleLineNet, salePaid, WF_DEFAULTS, WF_POLICY, wfBods, wfCondOk, wfDayOf, wfDelegateOf, wfFormVals, wfHasPerm, wfHeadOf, wfOnLeave, wfOverdue, wfStep, whQty };
 
 export const rowKey = (coll: string, id: string) => `${coll}\u0001${id}`;
 
@@ -4642,7 +4466,7 @@ export class TenantSync {
     // dòng bị chặn giữ ở trạng thái chờ gửi trên máy (không mất), báo lỗi để người dùng bổ sung
     // v58: mọi lỗi máy chủ từ chối dữ liệu (4xx: RLS, trigger bút toán / hóa đơn / khóa kỳ…) cũng gửi lại từng dòng để 1 dòng bị chặn
     // không làm hỏng cả lượt; lỗi mạng (không có mã 4xx) vẫn dừng và thử lại cả lượt như cũ.
-    // Cấu hình chỉ Giám đốc được ghi (perms / security / aiQuota) bị chặn với tài khoản khác: giữ bản máy chủ, không báo lỗi lặp lại.
+    // Cấu hình chỉ Giám đốc được ghi (perms / security / aiQuota / v66 purchaseCfg) bị chặn với tài khoản khác: giữ bản máy chủ, không báo lỗi lặp lại.
     const bad = new Set<string>();
     const skip = new Set<string>();
     let badMsg = '';
@@ -4650,13 +4474,13 @@ export class TenantSync {
     try { await cloud.upsert(rows); }
     catch (e) {
       if (!rejected(e) || rows.length < 2) {
-        if (rows.length === 1 && rejected(e) && rows[0].coll === WHOLE && ['perms', 'security', 'aiQuota'].includes(rows[0].id)) skip.add(rowKey(rows[0].coll, rows[0].id));
+        if (rows.length === 1 && rejected(e) && rows[0].coll === WHOLE && ['perms', 'security', 'aiQuota', 'purchaseCfg'].includes(rows[0].id)) skip.add(rowKey(rows[0].coll, rows[0].id));
         else throw e;
       } else for (const r of rows) {
         try { await cloud.upsert([r]); }
         catch (e2) {
           if (!rejected(e2)) throw e2;
-          if (r.coll === WHOLE && ['perms', 'security', 'aiQuota'].includes(r.id)) { skip.add(rowKey(r.coll, r.id)); continue; }
+          if (r.coll === WHOLE && ['perms', 'security', 'aiQuota', 'purchaseCfg'].includes(r.id)) { skip.add(rowKey(r.coll, r.id)); continue; }
           bad.add(rowKey(r.coll, r.id)); badMsg ||= cloudMessage(e2);
         }
       }
