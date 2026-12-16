@@ -209,13 +209,16 @@ export function prQuickMatch(po: VendorPO, q: PrQuick, meId: string | undefined)
   return true;
 }
 
-export type PoListQuick = 'ALL' | 'INBOUND' | 'OVERDUE' | 'COMPLETED' | 'CANCELLED';
+// v69: thay 4 thẻ KPI bằng số đếm trên nút lọc nhanh — thêm "Sắp về 15 ngày" (PO đang về, ngày về trong 15 ngày tới)
+export type PoListQuick = 'ALL' | 'INBOUND' | 'SOON' | 'OVERDUE' | 'COMPLETED' | 'CANCELLED';
 export const PO_LIST_QUICK: { id: PoListQuick; label: string }[] = [
-  { id: 'ALL', label: 'Tất cả' }, { id: 'INBOUND', label: 'Đang về' }, { id: 'OVERDUE', label: 'Trễ hạn' }, { id: 'COMPLETED', label: 'Hoàn tất' }, { id: 'CANCELLED', label: 'Đã hủy' },
+  { id: 'ALL', label: 'Tất cả' }, { id: 'INBOUND', label: 'Đang về' }, { id: 'SOON', label: 'Sắp về 15 ngày' }, { id: 'OVERDUE', label: 'Trễ hạn' }, { id: 'COMPLETED', label: 'Hoàn tất' }, { id: 'CANCELLED', label: 'Đã hủy' },
 ];
+const addDaysIso = (d: string, n: number) => { const x = new Date(`${d}T00:00:00`); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 export function poListQuickMatch(po: VendorPO, q: PoListQuick, today: string): boolean {
   const st = poStatusOf(po);
   if (q === 'INBOUND') return PO_INBOUND.includes(st);
+  if (q === 'SOON') { const e = poEta(po); return PO_INBOUND.includes(st) && !!e && e >= today && e <= addDaysIso(today, 15); }
   if (q === 'OVERDUE') return etaAlert(po, today)?.level === 'OVERDUE';
   if (q === 'COMPLETED') return st === 'COMPLETED';
   if (q === 'CANCELLED') return st === 'CANCELLED';
@@ -326,6 +329,20 @@ export function applyEdit(po: VendorPO, patch: PoEditable): VendorPO {
     quotes: patch.quotes?.length ? patch.quotes : undefined, quoteNote: patch.quoteNote?.trim() || undefined,
     expectedDate: eta || patch.neededBy || po.expectedDate,
   };
+}
+
+/**
+ * v69 Chế độ thử nghiệm: sửa tự do đề xuất / PO ở mọi trạng thái (giữ nguyên trạng thái, đợt hàng, người duyệt).
+ * Vẫn ghi lịch sử thay đổi, lý do có tiền tố "Thử nghiệm". Trả lỗi nếu không có gì thay đổi.
+ */
+export function testEditPo(po: VendorPO, patch: PoEditable, by: string, reason: string, at: number): { ok: true; po: VendorPO; changes: number } | { ok: false; error: string } {
+  const next = applyEdit(po, patch);
+  const why = `Thử nghiệm${reason.trim() ? `: ${reason.trim()}` : ''}`;
+  const revs = poDiff(po, next, by, why, at);
+  const extra = JSON.stringify([po.quotes ?? [], po.quoteNote ?? '']) !== JSON.stringify([next.quotes ?? [], next.quoteNote ?? '']);
+  if (!revs.length && !extra) return { ok: false, error: 'Không có thay đổi' };
+  const etaMoved = revs.some((r) => r.field === 'etaOriginal');
+  return { ok: true, po: { ...next, etaCurrent: etaMoved && po.etaCurrent ? next.etaOriginal : po.etaCurrent, revisions: [...(po.revisions ?? []), ...revs] }, changes: revs.length };
 }
 
 /** Đặt hàng: chốt ngày đặt, ngày về gốc (không ghi đè về sau), người duyệt */

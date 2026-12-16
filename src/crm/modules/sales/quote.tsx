@@ -4,10 +4,10 @@ import { Fragment, type ReactNode, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, Copy, Download, Eye, FileText, History, Info, Mail, Pencil, Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles, Trash2, Upload, XCircle } from 'lucide-react';
 import { Avatar, Pagination, RowMenu, usePaged } from '../../components/controls';
 import { Collapse, ConfirmDialog } from '../../components/crud';
-import { FilterBar, useInRange } from '../../components/filters';
-import { Chip, Code, EmptyState, Field, FilePicker, Modal, Panel, StatCard, Table, Tabs, useOverlay, useSticky } from '../../components/ui';
+import { FilterBar, QuickChips, useInRange } from '../../components/filters';
+import { Chip, Code, EmptyState, Field, FilePicker, Modal, Panel, Table, Tabs, useOverlay, useSticky } from '../../components/ui';
 import { latestContracts } from '../../lib/business';
-import { APPROVAL_LEVEL, approvalReasons, btnBase, btnGhost, btnPrimary, btnSm, C, CHECK_DOT, compact, contractVersions, digits9, docGroupOf, docLineToQuote, esc, findByTax, fmtDate, fmtN, GENDOC_STATUS, GM_RULE, GUARANTEE_LABEL, guessTx, inputBase, inputCls, iso, latestQuote, nextCode, partyOf, PRICE_TIER, QUOTE_STATUS, quoteLineToDoc, rowCls, SAMPLE_FORM, tdCls, tdFirst, tdLast, TEMPLATE_FLAGS, TEMPLATE_VARS, tierPrice, todayISO, TX_TYPE, uid, useApp, wfNeeds, wfReasons } from '../../lib/core';
+import { APPROVAL_LEVEL, approvalReasons, btnBase, btnGhost, btnPrimary, btnSm, CHECK_DOT, compact, contractVersions, digits9, docGroupOf, docLineToQuote, esc, findByTax, fmtDate, fmtN, GENDOC_STATUS, GM_RULE, GUARANTEE_LABEL, guessTx, inputBase, inputCls, iso, latestQuote, nextCode, partyOf, PRICE_TIER, QUOTE_STATUS, quoteLineToDoc, rowCls, SAMPLE_FORM, tdCls, tdFirst, tdLast, TEMPLATE_FLAGS, TEMPLATE_VARS, tierPrice, todayISO, TX_TYPE, uid, useApp, wfNeeds, wfReasons } from '../../lib/core';
 import type { ApprovalDecision, ApprovalLevel, CheckItem, ComposerForm, ComposerMode, ConfirmState, DocLine, DocTemplate, GenDocStatus, GeneratedDoc, GuaranteeType, Lead, PayMilestone, PriceTier, Quote, QuoteStatus, SkuItem, TxType, WfSubject } from '../../lib/types';
 import { cn, wfPath } from '../../lib/utils';
 import { apiPost, parseAiJson, useAi, useServerStatus } from '../ai/ai-core';
@@ -25,6 +25,7 @@ import { useHubItem } from '../tasks/tasks';
 export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, aiDraftId, onClose }: { leadId?: string; customerId?: string; quoteId?: string; edit?: boolean; reviseOf?: string; aiDraftId?: string; onClose: () => void }) {
   const { winDraftQuote, leads, myLeads, customers, skus, company, users, me, role, docTemplates, quotes, setQuotes, submitQuote, notify, canDo, getfly, openComposer, dispatch, logDecision, winLead, setDraftProducts, salesOrders, setOpenSale, go, wfDef, wfFirstApprovers, aiQuoteDrafts, setAiQuoteDrafts } = useApp();
   const [wide, setWide] = useSticky('QuoteComposer.wide3', false);
+  const [rejectWhy, setRejectWhy] = useState<string | null>(null);
   const editQuote = quotes.find((q) => q.id === quoteId);
   // v65: nháp của Trợ lý AI (chỉ dùng khi tạo báo giá mới): điền sẵn dòng hàng, bảng giá, ghi chú; lưu xong đánh dấu đã dùng
   const aiDraft = !quoteId && !reviseOf && aiDraftId ? aiQuoteDrafts.find((d) => d.id === aiDraftId && d.status === 'OPEN') : undefined;
@@ -176,19 +177,19 @@ export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, aiD
     <>
       {quoteSale && <SaleStockCard o={quoteSale} compact onOpen={() => { go('sales'); setOpenSale(quoteSale.id); onClose(); }} />}
       {approvalBox}
-      {locked && <p className="rounded-[10px] border border-[rgb(var(--line))] bg-[rgb(var(--surface))] px-4 py-3 text-xs text-[rgb(var(--muted))]">Báo giá đã tạo chỉ xem và xuất lại. Muốn đổi giá, số lượng hoặc điều kiện, bấm "Báo giá điều chỉnh" để tạo phiên bản mới.</p>}
+      {locked && <p className="rounded-[10px] border border-[rgb(var(--line))] bg-[rgb(var(--surface))] px-4 py-3 text-xs text-[rgb(var(--muted))]">Báo giá đã tạo: chỉ xem, xuất lại</p>}
       <fieldset disabled={locked} className="min-w-0 space-y-3">
         <ComposerCard id="qc-1" n={1} title="Khách hàng" right={<button type="button" className={cn(btnGhost, btnSm)} aria-expanded={editParty} aria-controls="qc-1-body" onClick={() => setEditParty0(!editParty)} disabled={locked && !form.party.name}>{editParty ? 'Thu gọn' : locked ? 'Xem' : 'Mở'}<ChevronDown className={cn('h-3.5 w-3.5 transition-transform', editParty && 'rotate-180')} aria-hidden /></button>}>
           <div id="qc-1-body">
           {!editParty && !form.party.name.trim() ? (
-            <button type="button" className="w-full rounded-lg border border-dashed border-[rgb(var(--ink)/0.16)] px-3 py-3 text-left text-[13px] text-[rgb(var(--muted))] hover:border-[rgb(var(--ink)/0.3)]" onClick={() => setEditParty0(true)}>Chưa có khách hàng: bấm để chọn khách CRM, dự án hoặc nhập khách lẻ</button>
+            <button type="button" className="w-full rounded-lg border border-dashed border-[rgb(var(--ink)/0.16)] px-3 py-3 text-left text-[13px] text-[rgb(var(--muted))] hover:border-[rgb(var(--ink)/0.3)]" onClick={() => setEditParty0(true)}>Chọn khách hàng</button>
           ) : !editParty ? (
             <div className="flex items-center gap-3">
               <Avatar name={form.party.name} size={36} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{form.party.name}</p>
                 <p className="truncate text-[12.5px] text-[rgb(var(--muted))]">{[form.party.taxCode && `MST ${form.party.taxCode}`, form.party.address, form.party.phone].filter(Boolean).join(' · ') || 'Chưa có MST, địa chỉ'}{lead && <> · <span className="code-chip">{lead.code}</span> {lead.boqNote}</>}</p>
-                {retail && <p className="mt-0.5 text-xs text-[rgb(var(--fg2))]">Báo giá nháp, khách lẻ: không cần duyệt giá; khi chốt sẽ tự thêm khách vào CRM</p>}
+                {retail && <p className="mt-0.5 text-xs text-[rgb(var(--fg2))]">Khách lẻ · báo giá nháp</p>}
               </div>
               <div className="shrink-0 space-y-1 text-right text-[12.5px] text-[rgb(var(--muted))]">
                 <p className="flex items-center justify-end gap-1.5">Bảng giá {tierSel}</p>
@@ -217,7 +218,7 @@ export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, aiD
                 <Field label="VAT"><select className={cn(inputBase, 'w-auto py-1 text-[13px]')} value={form.vatMode === 'LINE' ? 'LINE' : String(form.vatPct)} aria-label="Thuế suất VAT" onChange={(e) => { const v = e.target.value; if (v === 'LINE') setForm((f) => ({ ...f, vatMode: 'LINE' })); else setForm((f) => ({ ...f, vatMode: 'ALL', vatPct: Number(v), items: f.items.map(({ vat: _v, ...l }) => l) })); }}>{[0, 5, 8, 10].map((v) => <option key={v} value={v}>{v}%</option>)}<option value="LINE">Theo từng dòng</option></select></Field>
                 {form.party.name.trim().length >= 3 && <button type="button" className={cn(btnGhost, btnSm, 'mb-1 ml-auto')} onClick={() => setEditParty(false)}>Xong</button>}
               </div>
-              {retail && <p className="text-xs text-[rgb(var(--muted))]">Khách lẻ chưa có trong CRM (không MST, công nợ 0 ngày): lưu thành báo giá nháp, không cần duyệt giá; khi chốt sẽ tự thêm khách vào CRM.</p>}
+              {retail && <p className="text-xs text-[rgb(var(--muted))]">Khách lẻ · báo giá nháp</p>}
             </div>
           )}
           </div>
@@ -311,12 +312,19 @@ export function QuoteComposer({ leadId, customerId, quoteId, edit, reviseOf, aiD
             {isDraftView && <button className={cn(btnGhost, btnSm)} onClick={() => { onClose(); openComposer({ quoteId: editQuote!.id, edit: true, mode: 'QUOTE' }); }}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa</button>}
             {isDraftView && <button className={cn(btnGhost, btnSm, 'hover:text-[rgb(var(--danger-fg))]')} onClick={delDraft}><Trash2 className="h-3.5 w-3.5" aria-hidden />Xóa</button>}
             {locked && canRevise && <button className={cn(btnGhost, btnSm)} onClick={() => { onClose(); openComposer(lead ? { leadId: lead.id, mode: 'QUOTE' } : { reviseOf: saved?.id ?? editQuote?.id, mode: 'QUOTE' }); }}><Pencil className="h-3.5 w-3.5" aria-hidden />Báo giá điều chỉnh</button>}
-            {canDecide && (
+            {/* v71: lý do từ chối nhập ngay trên thanh hành động (thay window.prompt: popup chồng popup) */}
+            {canDecide && (rejectWhy === null ? (
               <>
                 <button className={cn(btnBase, btnSm, 'border border-[rgb(var(--ink)/0.12)] bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))]')} onClick={() => decideQuote('APPROVED')}>Duyệt giá</button>
-                <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))]')} onClick={() => { const n = window.prompt('Lý do từ chối / yêu cầu sửa giá'); if (n && n.trim().length >= 3) decideQuote('REJECTED', n.trim()); }}>Từ chối</button>
+                <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))]')} onClick={() => setRejectWhy('')}>Từ chối</button>
               </>
-            )}
+            ) : (
+              <span className="flex items-center gap-1.5" data-quote-reject>
+                <input className={cn(inputCls, 'h-8 w-64 py-1 text-[13px]')} value={rejectWhy} onChange={(e) => setRejectWhy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && rejectWhy.trim().length >= 3) decideQuote('REJECTED', rejectWhy.trim()); if (e.key === 'Escape') { e.stopPropagation(); setRejectWhy(null); } }} placeholder="Lý do từ chối" aria-label="Lý do từ chối giá" autoFocus />
+                <button className={cn(btnGhost, btnSm)} onClick={() => setRejectWhy(null)}>Thôi</button>
+                <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))]')} disabled={rejectWhy.trim().length < 3} onClick={() => decideQuote('REJECTED', rejectWhy.trim())}>Từ chối</button>
+              </span>
+            ))}
             {canSend && <button className={cn(btnGhost, btnSm)} onClick={() => setStage('send')}><Send className="h-3.5 w-3.5" aria-hidden />Gửi khách</button>}
           </>}
           pdf={{ onClick: () => exportQuote('PDF'), disabled: !savedId || exportLocked, title: !savedId ? 'Lưu báo giá trước khi xuất' : exportLocked ? 'Chờ duyệt giá' : 'In / lưu PDF' }}
@@ -440,7 +448,7 @@ export function ContractComposer({ leadId, quoteId, docId, view, onClose }: { le
   const statusBox = locked && shown && (
     <div className={cn('rounded-[10px] border px-4 py-3 text-sm', shown.status === 'PENDING_APPROVAL' ? 'border-[rgb(var(--accent)/0.5)] bg-[rgb(var(--accent)/0.08)]' : shown.status === 'REJECTED' ? 'border-[rgb(var(--danger)/0.4)] bg-[rgb(var(--danger)/0.08)]' : 'border-[rgb(var(--success)/0.4)] bg-[rgb(var(--success)/0.08)]')}>
       <p className="font-medium">Phiên bản v{shown.version ?? 1}: {GENDOC_STATUS[shown.status].label}</p>
-      <p className="mt-0.5 text-xs text-[rgb(var(--muted))]">{shown.status === 'PENDING_APPROVAL' ? `Chờ duyệt: ${shown.special.join('; ')}` : shown.status === 'REJECTED' ? `Lý do: ${shown.rejectNote ?? '—'}. Bấm "Sửa, tạo phiên bản mới" để chỉnh và gửi lại.` : 'Đã có hiệu lực, xuất được PDF / Word.'}</p>
+      <p className="mt-0.5 text-xs text-[rgb(var(--muted))]">{shown.status === 'PENDING_APPROVAL' ? `Chờ duyệt: ${shown.special.join('; ')}` : shown.status === 'REJECTED' ? `Lý do: ${shown.rejectNote ?? '—'}` : 'Đã có hiệu lực'}</p>
     </div>
   );
   const editLeft = (
@@ -484,23 +492,23 @@ export function ContractComposer({ leadId, quoteId, docId, view, onClose }: { le
                 {options.map((q) => <option key={q.id} value={q.id}>{q.code} v{q.version}, {compact(q.amount)}{q.status === 'ACCEPTED' ? ' (khách đã chốt)' : ''}</option>)}
               </select>
             </Field>
-          ) : <p className="rounded-lg bg-[rgb(var(--raised))] px-3 py-2.5 text-[13px] text-[rgb(var(--fg2))]">Chưa có báo giá có dòng hàng hóa để làm căn cứ.</p>}
+          ) : <p className="rounded-lg bg-[rgb(var(--raised))] px-3 py-2.5 text-[13px] text-[rgb(var(--fg2))]">Chưa có báo giá làm căn cứ</p>}
         </ComposerCard>
 
         <ComposerCard id="ct-2" n={2} title="Bên mua" right={<>
           {customer && <span className="flex items-center gap-1.5 text-xs text-[rgb(var(--muted))]"><span className="h-1.5 w-1.5 rounded-full bg-[rgb(var(--success))]" aria-hidden />Lấy từ CRM</span>}
           {(customer || baseLead) && !locked && <button type="button" className={cn(btnGhost, btnSm)} title="Điền lại pháp nhân, MST, địa chỉ, người đại diện từ hồ sơ khách hàng" onClick={() => setForm((f) => ({ ...f, party: { ...partyOf(customer, baseLead), authDoc: f.party.authDoc } }))}><RefreshCw className="h-3.5 w-3.5" aria-hidden />Lấy lại</button>}
         </>}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {pIn('name', 'Tên pháp nhân *', 'sm:col-span-2')}{pIn('taxCode', 'Mã số thuế')}
-            {pIn('address', 'Địa chỉ', 'sm:col-span-2')}{pIn('phone', 'Điện thoại')}
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+            {pIn('name', 'Tên pháp nhân *')}{pIn('taxCode', 'Mã số thuế')}
+            {pIn('address', 'Địa chỉ')}{pIn('phone', 'Điện thoại')}
             {pIn('rep', 'Người đại diện')}{pIn('repTitle', 'Chức vụ')}{pIn('authDoc', 'Giấy ủy quyền')}
           </div>
         </ComposerCard>
 
         <ComposerCard id="ct-3" n={3} title="Thanh toán theo đợt" right={!locked && msN > 0 ? <button type="button" className={cn(btnGhost, btnSm)} onClick={() => set('milestones', [...(form.milestones ?? []), { label: `Đợt ${msN + 1}`, pct: Math.max(0, 100 - (form.milestones ?? []).reduce((t, m) => t + (Number(m.pct) || 0), 0)), cond: '' }])}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm đợt</button> : undefined}>
           <MilestonesField form={form} set={set} grand={totals.grand} locked={locked} />
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
             <Field label="Bảo lãnh">
               <select className={inputCls} value={form.guaranteeType} onChange={(e) => set('guaranteeType', e.target.value as GuaranteeType)}>
                 {(Object.keys(GUARANTEE_LABEL) as GuaranteeType[]).map((g) => <option key={g} value={g}>{GUARANTEE_LABEL[g]}</option>)}
@@ -937,7 +945,7 @@ export function ContractVersionDiff({ group, currentId, canApprove, onDecide, on
         <p className="-mt-1 text-xs text-[rgb(var(--muted))]">{diff.length} thay đổi{who ? ` · người tạo v${B.version ?? 1}: ${who}` : ''}{B.special.length ? ` · cần duyệt: ${B.special.join('; ')}` : ''}</p>
       </ComposerCard>
       <ComposerCard title="Thay đổi" right={onRestore && A.id !== B.id ? <button type="button" className={cn(btnGhost, btnSm)} onClick={() => onRestore(A.id)} title={`Tạo phiên bản mới từ nội dung v${A.version ?? 1}`}><History className="h-3.5 w-3.5" aria-hidden />Khôi phục v{A.version ?? 1}</button> : undefined}>
-        {diff.length ? <div className="-mt-2"><CheckList items={diff} /></div> : <p className="text-xs text-[rgb(var(--muted))]">Hai phiên bản giống nhau về dữ liệu.</p>}
+        {diff.length ? <div className="-mt-2"><CheckList items={diff} /></div> : <p className="text-xs text-[rgb(var(--muted))]">Không có khác biệt</p>}
       </ComposerCard>
       {diff.length > 0 && (
         <ComposerCard title={<span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-[rgb(var(--muted))]" aria-hidden />Tóm tắt cho người duyệt</span>} right={<button type="button" className={cn(btnGhost, btnSm)} disabled={!ai.available || busy} title={ai.available ? '' : 'Cần bật phân tích ở Cài đặt › AI & trợ lý'} onClick={() => void summarize()}>{busy ? 'CRM 3A đang phân tích…' : sum ? 'Tóm tắt lại' : 'Tóm tắt'}</button>}>
@@ -1090,7 +1098,7 @@ export function TemplateEditorModal({ tpl, draft, onClose }: { tpl?: DocTemplate
                 </select>
               </Field>
             ) : (
-              <Field label="Công nợ chuẩn (ngày)" hint="Hợp đồng vượt mức này cần duyệt"><input className={inputCls} type="number" min={0} value={f.standardCreditDays} onChange={(e) => set('standardCreditDays', Number(e.target.value))} /></Field>
+              <Field label="Công nợ chuẩn (ngày)"><input className={inputCls} type="number" min={0} value={f.standardCreditDays} onChange={(e) => set('standardCreditDays', Number(e.target.value))} /></Field>
             )}
             <Field label="Bảng giá mặc định">
               <select className={inputCls} value={f.defaultTier} onChange={(e) => set('defaultTier', e.target.value as PriceTier)}>
@@ -1152,7 +1160,7 @@ export function TemplateManager() {
   const duplicate = (x: DocTemplate) => setEditing({ draft: { ...x, id: uid('tpl'), name: `${x.name} (bản sao)`, system: false, sourceFile: undefined } });
   const askDelete = (x: DocTemplate) => setConfirm({
     title: 'Xóa mẫu', message: <>Xóa mẫu <b>{x.name}</b>?</>,
-    blocked: x.system ? 'Mẫu hệ thống không xóa được; có thể sửa nội dung hoặc nhân bản.' : undefined,
+    blocked: x.system ? 'Mẫu hệ thống không xóa được' : undefined,
     onConfirm: () => { setDocTemplates((all) => all.filter((y) => y.id !== x.id).map((y) => (y.pairId === x.id ? { ...y, pairId: undefined } : y))); notify(`Đã xóa mẫu ${x.name}`, 'orange'); },
   });
   const table = (kind: DocTemplate['kind']) => (
@@ -1197,7 +1205,7 @@ export function TemplateManager() {
             </button>
           ))}
         </div>
-        <p className="mb-1.5 mt-4 text-xs font-medium text-[rgb(var(--muted))]">Khối điều kiện (hiện nội dung khi điều kiện đúng, không lồng nhau)</p>
+        <p className="mb-1.5 mt-4 text-xs font-medium text-[rgb(var(--muted))]">Khối điều kiện</p>
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
           {TEMPLATE_FLAGS.map(([k, d]) => (
             <button key={k} className="flex items-center justify-between gap-2 rounded bg-[rgb(var(--raised))] px-3 py-2 text-left text-xs hover:bg-[rgb(var(--line))]" onClick={() => navigator.clipboard?.writeText(`{{#if ${k}}}...{{/if}}`).then(() => notify('Đã sao chép khối điều kiện', 'teal'))}>
@@ -1224,7 +1232,17 @@ export function TemplateManager() {
 
 /** Báo giá & Hợp đồng: hai bảng tách riêng, mỗi dòng là một bộ (phiên bản mới nhất), mở rộng để xem các phiên bản */
 export function SalesDocsPanel() {
-  const { quotes, setQuotes, genDocs, leads, customers, openComposer, canDo, notify, go } = useApp();
+  const { quotes, setQuotes, genDocs, setGenDocs, leads, customers, openComposer, canDo, notify, go, testFree, salesOrders, audit } = useApp();
+  /** v70 Chế độ thử nghiệm: Giám đốc xóa cả bộ báo giá (mọi phiên bản, mọi trạng thái) khi chưa có đơn bán còn hiệu lực lập từ bộ này */
+  const testDelQuote = (latest: Quote) => {
+    const root = latest.rootId ?? latest.id;
+    const prev = quotes.filter((x) => (x.rootId ?? x.id) === root);
+    const used = salesOrders.find((o) => o.status !== 'CANCELLED' && prev.some((x) => x.id === o.quoteId));
+    if (used) { notify(`${latest.code} đang có đơn bán ${used.code}: hủy đơn trước`, 'red'); return; }
+    setQuotes((p) => p.filter((x) => (x.rootId ?? x.id) !== root));
+    audit('TEST_DELETE', `Xóa (thử nghiệm) báo giá ${latest.code} · ${prev.length} phiên bản`, 'WARN');
+    notify(`Đã xóa ${latest.code}`, 'orange', { label: 'Hoàn tác', run: () => setQuotes((p) => [...prev, ...p]) });
+  };
   const canApprove = useContractApprover();
   const inR = useInRange();
   const [view, setView] = useState<'QUOTE' | 'CONTRACT'>('QUOTE');
@@ -1242,13 +1260,22 @@ export function SalesDocsPanel() {
     const versions = [...xs].sort((a, b) => b.version - a.version);
     return { key, latest: versions[0], versions, lead: leads.find((l) => l.id === versions[0].leadId) };
   });
-  const qFiltered = quoteRows.filter((r) => inR(r.latest.date) && (st === 'ALL' || (st === 'DRAFT' ? !!r.latest.draft : r.latest.status === st)) && (!t || [r.latest.code, nameOfQuote(r.latest), r.lead?.code ?? ''].some((v) => v.toLowerCase().includes(t))))
-    .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
+  // v70: bỏ hàng thẻ KPI (v49) — lọc nhanh có số đếm; "Sắp hết hiệu lực" (≤ 7 ngày, chờ khách) badge đỏ
+  const in7 = iso(new Date(Date.now() + 7 * 864e5));
+  const qMatch = (r: (typeof quoteRows)[number], k: string) => (k === 'ALL' ? true : k === 'DRAFT' ? !!r.latest.draft
+    : k === 'EXPIRING' ? r.latest.status === 'SENT' && !!r.latest.validUntil && r.latest.validUntil >= todayISO() && r.latest.validUntil <= in7 : r.latest.status === k);
+  const qBase = quoteRows.filter((r) => inR(r.latest.date) && (!t || [r.latest.code, nameOfQuote(r.latest), r.lead?.code ?? ''].some((v) => v.toLowerCase().includes(t))));
+  const qQuick = [{ id: 'ALL', label: 'Tất cả' }, { id: 'DRAFT', label: 'Nháp, khách lẻ' }, ...(Object.keys(QUOTE_STATUS) as QuoteStatus[]).map((s) => ({ id: s as string, label: QUOTE_STATUS[s].label })), { id: 'EXPIRING', label: 'Sắp hết hiệu lực' }];
+  const qFiltered = qBase.filter((r) => qMatch(r, st)).sort((a, b) => b.latest.date.localeCompare(a.latest.date));
 
   // ---- Hợp đồng: phiên bản mới nhất mỗi hợp đồng ----
   const contracts = latestContracts(genDocs);
-  const cFiltered = contracts.filter((d) => inR(d.createdAt) && (st === 'ALL' || d.status === st) && (!t || [d.contractCode, d.partyName, d.quoteCode].some((v) => v.toLowerCase().includes(t))))
+  const cBase = contracts.filter((d) => inR(d.createdAt) && (!t || [d.contractCode, d.partyName, d.quoteCode].some((v) => v.toLowerCase().includes(t))));
+  const cQuick = [{ id: 'ALL', label: 'Tất cả' }, ...(['PENDING_APPROVAL', 'ISSUED', 'APPROVED', 'REJECTED'] as GenDocStatus[]).map((s) => ({ id: s as string, label: GENDOC_STATUS[s].label }))];
+  const cFiltered = cBase.filter((d) => st === 'ALL' || d.status === st)
     .sort((a, b) => Number(b.status === 'PENDING_APPROVAL') - Number(a.status === 'PENDING_APPROVAL') || b.createdAt.localeCompare(a.createdAt));
+  const quick = view === 'QUOTE' ? qQuick : cQuick;
+  const counts: Record<string, number> = Object.fromEntries(quick.map((x) => [x.id, view === 'QUOTE' ? qBase.filter((r) => qMatch(r, x.id)).length : cBase.filter((d) => x.id === 'ALL' || d.status === x.id).length]));
 
   const qPaged = usePaged(qFiltered, 12);
   const cPaged = usePaged(cFiltered, 12);
@@ -1259,9 +1286,6 @@ export function SalesDocsPanel() {
     if (!it) return notify('Bạn không phải người duyệt bước hiện tại của hợp đồng này', 'orange');
     if (ok) it.approve?.(); else { go('tasks'); notify('Nhập lý do từ chối ở Công việc › Chờ tôi duyệt', 'teal'); }
   };
-  const statusOpts = view === 'QUOTE'
-    ? [{ value: 'DRAFT', label: `Nháp, khách lẻ (${quoteRows.filter((r) => r.latest.draft).length})` }, ...(Object.keys(QUOTE_STATUS) as QuoteStatus[]).map((s) => ({ value: s, label: QUOTE_STATUS[s].label }))]
-    : (['PENDING_APPROVAL', 'ISSUED', 'APPROVED', 'REJECTED'] as GenDocStatus[]).map((s) => ({ value: s, label: GENDOC_STATUS[s].label }));
 
   return (
     <div className="space-y-4">
@@ -1275,23 +1299,8 @@ export function SalesDocsPanel() {
         {view === 'CONTRACT' && <button className={cn(btnPrimary, 'ml-auto')} disabled={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'CONTRACT' })}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo hợp đồng</button>}
       </div>
 
-      {view === 'QUOTE' ? (
-        <div className="kpi-row grid grid-cols-2 gap-y-3 lg:grid-cols-4">
-          <StatCard label="Bộ báo giá" value={fmtN(quoteRows.length)} sub={`${quotes.length} phiên bản`} />
-          <StatCard label="Đã gửi, chờ phản hồi" value={fmtN(quoteRows.filter((r) => r.latest.status === 'SENT').length)} sub={compact(quoteRows.filter((r) => r.latest.status === 'SENT').reduce((s, r) => s + r.latest.amount, 0)) + ' trước VAT'} />
-          <StatCard label="Khách chấp nhận" value={fmtN(quoteRows.filter((r) => r.latest.status === 'ACCEPTED').length)} sub={compact(quoteRows.filter((r) => r.latest.status === 'ACCEPTED').reduce((s, r) => s + r.latest.amount, 0)) + ' trước VAT'} />
-          <StatCard label="Hết hiệu lực trong 7 ngày" value={fmtN(quoteRows.filter((r) => r.latest.status === 'SENT' && r.latest.validUntil && r.latest.validUntil >= todayISO() && r.latest.validUntil <= iso(new Date(Date.now() + 7 * 864e5))).length)} sub="báo giá đang chờ khách" />
-        </div>
-      ) : (
-        <div className="kpi-row grid grid-cols-2 gap-y-3 lg:grid-cols-4">
-          <StatCard label="Hợp đồng hiệu lực" value={fmtN(contracts.filter((d) => d.status === 'ISSUED' || d.status === 'APPROVED').length)} sub={`${contracts.length} hợp đồng`} />
-          <StatCard label="Giá trị hiệu lực" value={compact(contracts.filter((d) => d.status === 'ISSUED' || d.status === 'APPROVED').reduce((s, d) => s + d.total, 0))} sub="gồm VAT" />
-          <StatCard label="Chờ duyệt" value={fmtN(contracts.filter((d) => d.status === 'PENDING_APPROVAL').length)} sub={compact(contracts.filter((d) => d.status === 'PENDING_APPROVAL').reduce((s, d) => s + d.total, 0))} color={contracts.some((d) => d.status === 'PENDING_APPROVAL') ? C.orange : C.text} />
-          <StatCard label="Bị từ chối, cần sửa" value={fmtN(contracts.filter((d) => d.status === 'REJECTED').length)} sub="mở để sửa và gửi duyệt lại" color={contracts.some((d) => d.status === 'REJECTED') ? C.red : C.text} />
-        </div>
-      )}
-
-      <FilterBar q={q} onQ={setQ} placeholder={view === 'QUOTE' ? 'Tìm mã báo giá, khách hàng, mã dự án' : 'Tìm số hợp đồng, bên mua, báo giá căn cứ'} status={st} onStatus={setSt} statusOptions={statusOpts} />
+      <QuickChips items={quick} value={st} onChange={setSt} counts={counts} red={view === 'QUOTE' ? 'EXPIRING' : 'REJECTED'} redLabel={view === 'QUOTE' ? 'báo giá sắp hết hiệu lực' : 'hợp đồng bị từ chối'} label={view === 'QUOTE' ? 'Lọc nhanh báo giá' : 'Lọc nhanh hợp đồng'} />
+      <FilterBar q={q} onQ={setQ} placeholder={view === 'QUOTE' ? 'Tìm mã báo giá, khách hàng, mã dự án' : 'Tìm số hợp đồng, bên mua, báo giá căn cứ'} />
 
       <Panel title={view === 'QUOTE' ? `${qFiltered.length} bộ báo giá` : `${cFiltered.length} hợp đồng`}>
         {view === 'QUOTE' ? (
@@ -1319,6 +1328,8 @@ export function SalesDocsPanel() {
                         ...(r.latest.status !== 'ACCEPTED' ? [{ label: 'Báo giá điều chỉnh', icon: Copy, disabled: !(canDo('project.update') || canDo('customer.edit')), onClick: () => openComposer(r.lead ? { leadId: r.lead.id, mode: 'QUOTE' } : { reviseOf: r.latest.id, mode: 'QUOTE' }) }] : []),
                         { label: 'Tạo hợp đồng từ báo giá', icon: FileText, disabled: !(canDo('project.update') || canDo('customer.edit')), onClick: () => openComposer({ quoteId: r.latest.id, mode: 'CONTRACT' }) },
                         { label: r.versions.length > 1 ? (open === r.key ? 'Ẩn phiên bản cũ' : `Xem ${r.versions.length - 1} phiên bản cũ`) : 'Chỉ có 1 phiên bản', icon: History, disabled: r.versions.length < 2, onClick: () => setOpen(open === r.key ? null : r.key) },
+                        // v70 Chế độ thử nghiệm: bộ đã gửi / đã chốt (bản nháp dùng nút Xóa báo giá nháp)
+                        ...(testFree && !(r.latest.draft && r.latest.status !== 'ACCEPTED') ? [{ label: 'Xóa (thử)', icon: Trash2, danger: true, onClick: () => testDelQuote(r.latest) }] : []),
                       ]} />
                     </div></td>
                   </tr>
@@ -1338,7 +1349,7 @@ export function SalesDocsPanel() {
                 </Fragment>
               ))}
             </Table>
-            {!qFiltered.length && <EmptyState text={<>Không có báo giá trong khoảng thời gian và bộ lọc này.</>} art="doc" />}
+            {!qFiltered.length && <EmptyState text="Không có báo giá khớp bộ lọc" art="doc" />}
             <Pagination paged={qPaged} unit="bộ báo giá" />
           </>
         ) : (
@@ -1365,6 +1376,8 @@ export function SalesDocsPanel() {
                           { label: 'Xem, in, xuất Word / PDF', icon: Eye, onClick: () => openComposer({ docId: d.id, view: true }) },
                           { label: versions.length > 1 ? (open === d.id ? 'Ẩn phiên bản cũ' : `Xem ${versions.length - 1} phiên bản cũ`) : 'Chỉ có 1 phiên bản', icon: History, disabled: versions.length < 2, onClick: () => setOpen(open === d.id ? null : d.id) },
                           ...(d.status === 'PENDING_APPROVAL' && canApprove(d) ? [{ label: 'Từ chối', icon: XCircle, danger: true, onClick: () => decide(d, false) }] : []),
+                          // v70 Chế độ thử nghiệm: Giám đốc xóa cả bộ hợp đồng (mọi phiên bản)
+                          ...(testFree ? [{ label: 'Xóa (thử)', icon: Trash2, danger: true, onClick: () => { const g = docGroupOf(d); const prev = genDocs.filter((x) => docGroupOf(x) === g); setGenDocs((all) => all.filter((x) => docGroupOf(x) !== g)); audit('TEST_DELETE', `Xóa (thử nghiệm) hợp đồng ${d.contractCode} · ${prev.length} phiên bản`, 'WARN'); notify(`Đã xóa hợp đồng ${d.contractCode}`, 'orange', { label: 'Hoàn tác', run: () => setGenDocs((p) => [...prev, ...p]) }); } }] : []),
                         ]} />
                       </div></td>
                     </tr>
@@ -1386,7 +1399,7 @@ export function SalesDocsPanel() {
                 );
               })}
             </Table>
-            {!cFiltered.length && <EmptyState text={<>Không có hợp đồng trong khoảng thời gian và bộ lọc này.</>} art="doc" />}
+            {!cFiltered.length && <EmptyState text="Không có hợp đồng khớp bộ lọc" art="doc" />}
             <Pagination paged={cPaged} unit="hợp đồng" />
           </>
         )}

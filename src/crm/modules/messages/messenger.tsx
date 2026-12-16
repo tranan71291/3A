@@ -830,7 +830,7 @@ export function MdfOverview() {
 export function ClaimTable({ claims }: { claims: Claim[] }) {
   const { openClaim, customers, policy, canDo } = useApp();
   const showMargin = canDo('mdf.margin');
-  if (!claims.length) return <EmptyState text={<>Không có hồ sơ nào.</>} art="doc" />;
+  if (!claims.length) return <EmptyState text="Không có hồ sơ" art="doc" />;
   return (
     <>
     <div className="space-y-2 md:hidden">
@@ -844,7 +844,8 @@ export function ClaimTable({ claims }: { claims: Claim[] }) {
       })}
     </div>
     <div className="hidden md:block">
-    <Table head={['Mã claim', 'Chương trình', 'Số tiền claim', 'Chứng từ', 'Hạn nộp', ...(showMargin ? ['Thặng dư / hoàn quỹ'] : []), 'Trạng thái']} minW={showMargin ? 940 : 760}>
+    {/* v71: mỗi trường 1 cột (tách Hạng mục, Khách hàng khỏi ô Chương trình) */}
+    <Table head={['Mã claim', 'Chương trình', 'Hạng mục', 'Khách hàng', <span key="m" className="block text-right">Số tiền claim</span>, 'Chứng từ', 'Hạn nộp', ...(showMargin ? ['Thặng dư / hoàn quỹ'] : []), 'Trạng thái']} minW={showMargin ? 1100 : 940}>
       {claims.map((c) => {
         const checks = auditClaim(c, policy.rules);
         const passed = checks.filter((i) => i.passed).length;
@@ -859,10 +860,9 @@ export function ClaimTable({ claims }: { claims: Claim[] }) {
             className={cn(rowCls, 'cursor-pointer outline-none focus-visible:bg-[rgb(var(--raised))]')}
           >
             <td className={cn(tdFirst, 'font-medium text-[rgb(var(--fg))]')}>{c.code}</td>
-            <td className={tdCls}>
-              <p className="max-w-[300px] truncate text-[rgb(var(--fg))]">{c.programTitle}</p>
-              <p className="text-xs text-[rgb(var(--muted))]">{progName(c.programType)}{cust ? `, ${cust.name}` : ''}</p>
-            </td>
+            <td className={tdCls}><span className="block max-w-[260px] truncate text-[rgb(var(--fg))]" title={c.programTitle}>{c.programTitle}</span></td>
+            <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{progName(c.programType)}</td>
+            <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[200px] truncate" title={cust?.name}>{cust?.name ?? '—'}</span></td>
             <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--fg))]')}>{vnd(c.claimed)}</td>
             <td className={tdCls}>
               <div className="flex items-center gap-2">

@@ -31,7 +31,7 @@ export function ReportsPage() {
     ...(mode !== 'TRADING' ? [{ id: 'mfg' as const, label: 'Lãi gộp đơn hàng' }] : []),
   ];
   const [view, setView] = useSticky<ReportView>('ReportsPage.view', tabs[0]?.id ?? 'aging');
-  if (!tabs.length) return <Panel><p className="py-10 text-center text-sm text-[rgb(var(--muted))]">Phân hệ Tài chính dành cho Kế toán và Ban Giám đốc. Chỉ số Marketing & quỹ MDF xem ở Tổng quan.</p></Panel>;
+  if (!tabs.length) return <Panel><p className="py-10 text-center text-sm text-[rgb(var(--muted))]">Chưa có quyền xem Tài chính</p></Panel>;
   const cur = tabs.some((t) => t.id === view) ? view : tabs[0].id;
   return (
     <div className="space-y-5">
@@ -114,7 +114,6 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[rgb(var(--line))] pt-5">
         <div>
           <h2 className="text-[15px] font-semibold text-[rgb(var(--fg))]">Marketing & hiệu quả quỹ</h2>
-          <p className="text-xs text-[rgb(var(--muted))]">Email báo cáo tháng tự gửi Ban Giám đốc, MKT và Kế toán đầu mỗi tháng (cấu hình Email SMTP).</p>
         </div>
         <button className={cn(btnGhost, btnSm)} onClick={() => setPreview(true)}><Eye className="h-3.5 w-3.5" aria-hidden />Xem trước email báo cáo tháng</button>
       </div>
@@ -123,9 +122,9 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
 
       <div className={kpiGrid('lg:grid-cols-4')}>
         <StatCard label="Doanh số khách nguồn MKT" value={compact(mktRev)} sub={`${pct(mktRev, totalRev)} tổng doanh số, chi MKT ${compact(mktSpent)}`} icon={Inbox} color={C.orange} />
-        <StatCard label="ROI Marketing" value={roiMkt ? `${roiMkt.toFixed(1)} lần` : '—'} sub="Doanh số khách MKT / chi phí MKT" icon={Megaphone} color={C.orange} />
+        <StatCard label="ROI Marketing" value={roiMkt ? `${roiMkt.toFixed(1)} lần` : '—'} icon={Megaphone} color={C.orange} />
         <StatCard label="Doanh số khách nhận quỹ" value={compact(mdfRev)} sub={`${mdfCustomers.length} khách, quỹ đã cấp ${compact(mdfGiven)}`} icon={Coins} color={C.teal} />
-        <StatCard label="ROI quỹ 3M" value={roiMdf ? `${roiMdf.toFixed(1)} lần` : '—'} sub="Doanh số khách nhận quỹ / quỹ đã cấp" icon={TrendingUp} color={C.teal} />
+        <StatCard label="ROI quỹ 3M" value={roiMdf ? `${roiMdf.toFixed(1)} lần` : '—'} icon={TrendingUp} color={C.teal} />
       </div>
 
       <MarketingMetrics leads={leads} mktRev={mktRev} />
@@ -197,20 +196,20 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-xs text-[rgb(var(--muted))]">Nhóm giao thoa cho thấy data MKT và quỹ Hãng cùng tác động lên một khách hàng. Không cộng dồn hai nhóm để tránh tính trùng.</p>
         </Panel>
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Panel title="ROI theo nhóm chương trình MDF">
-          <Table stt={false} head={['Nhóm chương trình', 'MDF gắn KH', 'Doanh thu hưởng lợi', 'ROI']} minW={520}>
+          <Table stt={false} select={false} head={['Nhóm chương trình', <span key="m" className="block text-right">MDF gắn KH</span>, <span key="n" className="block text-right">Số KH</span>, <span key="r" className="block text-right">Doanh thu hưởng lợi</span>, 'ROI']} minW={560}>
             {byType.map((r) => {
               const rt = roiRating(r.lev);
               return (
                 <tr key={r.t} className={rowCls}>
                   <td className={tdFirst}><span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full" style={{ background: PROGRAM_COLOR[r.t] }} />{progName(r.t)}</span></td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.spent)}</td>
-                  <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.rev)} <span className="text-xs text-[rgb(var(--muted))]">({r.n} KH)</span></td>
+                  <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--fg2))]')}>{r.n}</td>
+                  <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.rev)}</td>
                   <td className={tdLast}>{r.lev ? <Chip tone={rt.tone}>{r.lev.toFixed(1)} lần</Chip> : <span className="text-[rgb(var(--muted))]">—</span>}</td>
                 </tr>
               );
@@ -249,16 +248,18 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
           </div>
         </Panel>
         <Panel title="MDF ROI theo khách hàng" className="xl:col-span-2">
-          <Table head={['Khách hàng', 'Hạng', 'MDF đã cấp', 'Doanh thu mang lại', 'MDF ROI']} minW={600}>
+          <Table select={false} head={['Khách hàng', 'Nguồn', 'Hạng', <span key="m" className="block text-right">MDF đã cấp</span>, <span key="r" className="block text-right">Doanh thu mang lại</span>, <span key="x" className="block text-right">MDF ROI</span>, 'Đánh giá']} minW={720}>
             {roiRows.map(({ c, mdf, lev }) => {
               const r = roiRating(lev);
               return (
                 <tr key={c.id} className={rowCls}>
-                  <td className={tdFirst}><p className="text-[rgb(var(--fg))]">{c.name}</p><p className="text-xs text-[rgb(var(--muted))]">{isMktCustomer(c) ? 'Nguồn data MKT' : 'Tự khai thác'}</p></td>
+                  <td className={tdFirst}><span className="block max-w-[260px] truncate" title={c.name}>{c.name}</span></td>
+                  <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{isMktCustomer(c) ? 'Data MKT' : 'Tự khai thác'}</td>
                   <td className={tdCls}><Chip tone={tierInfo(c.tier).tone}>{tierInfo(c.tier).label}</Chip></td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(mdf)}</td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(c.ytdRevenue)}</td>
-                  <td className={tdLast}><Chip tone={r.tone}>{lev.toFixed(1)} lần, {r.label.toLowerCase()}</Chip></td>
+                  <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{lev.toFixed(1).replace('.', ',')} lần</td>
+                  <td className={tdLast}><Chip tone={r.tone}>{r.label}</Chip></td>
                 </tr>
               );
             })}

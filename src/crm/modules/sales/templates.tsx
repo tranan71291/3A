@@ -724,14 +724,15 @@ export function useGridKeys() {
 }
 
 /** Ô điều khoản dùng chung cho báo giá và hợp đồng */
-export function TermsFields({ form, set, cTpl, contract, part = 'all', dense }: { form: ComposerForm; set: <K extends keyof ComposerForm>(k: K, v: ComposerForm[K]) => void; cTpl?: DocTemplate; contract: boolean; part?: 'all' | 'pay' | 'other'; dense?: boolean }) {
+/** v70: luôn lưới 2 cột (dense giữ trong kiểu để không phá API, không còn dùng) */
+export function TermsFields({ form, set, cTpl, contract, part = 'all' }: { form: ComposerForm; set: <K extends keyof ComposerForm>(k: K, v: ComposerForm[K]) => void; cTpl?: DocTemplate; contract: boolean; part?: 'all' | 'pay' | 'other'; dense?: boolean }) {
   const pay = part !== 'other';
   const other = part !== 'pay';
   return (
-    <div className={cn('grid grid-cols-2 gap-3', dense && 'xl:grid-cols-4')}>
+    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
       {other && <Field label="Tiến độ / địa điểm giao hàng" className="col-span-2"><input className={inputCls} value={form.delivery} onChange={(e) => set('delivery', e.target.value)} /></Field>}
       {pay && <><Field label="Tạm ứng (%)"><input className={inputCls} type="number" min={0} max={100} value={form.advancePct} onChange={(e) => set('advancePct', Number(e.target.value))} /></Field>
-      <Field label="Công nợ (ngày)" hint={contract ? `Chuẩn của mẫu: ${cTpl?.standardCreditDays ?? 0} ngày` : undefined}><input className={inputCls} type="number" min={0} value={form.creditDays} onChange={(e) => set('creditDays', Number(e.target.value))} /></Field></>}
+      <Field label="Công nợ (ngày)" hint={contract && form.creditDays > (cTpl?.standardCreditDays ?? TX_TYPE[form.txType].credit) ? `Vượt chuẩn ${cTpl?.standardCreditDays ?? TX_TYPE[form.txType].credit} ngày: cần duyệt` : undefined}><input className={inputCls} type="number" min={0} value={form.creditDays} onChange={(e) => set('creditDays', Number(e.target.value))} /></Field></>}
       {pay && contract && (
         <>
           <Field label="Bảo lãnh">
@@ -742,7 +743,7 @@ export function TermsFields({ form, set, cTpl, contract, part = 'all', dense }: 
           <Field label="Giá trị bảo lãnh (%)"><input className={inputCls} type="number" min={0} max={100} disabled={form.guaranteeType === 'NONE'} value={form.guaranteePct} onChange={(e) => set('guaranteePct', Number(e.target.value))} /></Field>
         </>
       )}
-      {other && <Field label="Bảo hành (tháng)" hint="Để 0: in là bảo hành theo tiêu chuẩn nhà sản xuất"><input className={inputCls} type="number" min={0} value={form.warrantyMonths || ''} placeholder="Theo tiêu chuẩn nhà sản xuất" onChange={(e) => set('warrantyMonths', Math.max(0, Number(e.target.value) || 0))} /></Field>}
+      {other && <Field label="Bảo hành (tháng)"><input className={inputCls} type="number" min={0} value={form.warrantyMonths || ''} placeholder="Theo tiêu chuẩn nhà sản xuất" onChange={(e) => set('warrantyMonths', Math.max(0, Number(e.target.value) || 0))} /></Field>}
       {pay && !contract && <Field label="Hiệu lực báo giá (ngày)"><input className={inputCls} type="number" min={1} value={form.validDays} onChange={(e) => set('validDays', Number(e.target.value))} /></Field>}
       {pay && <Field label="Hình thức thanh toán" className={!contract ? undefined : 'col-span-2'}><input className={inputCls} value={form.paymentMethod} onChange={(e) => set('paymentMethod', e.target.value)} /></Field>}
       {other && <Field label="Ghi chú" className="col-span-2"><textarea className={cn(inputCls, 'min-h-16')} value={form.note} onChange={(e) => set('note', e.target.value)} /></Field>}

@@ -39,10 +39,9 @@ export function VendorApprovalModal({ program, onClose }: { program: Program; on
           <p className="font-medium">{program.title}</p>
           <p className="text-xs text-[rgb(var(--muted))]">Mã đề xuất nội bộ {program.code}, đang giữ chỗ {vnd(program.held)}</p>
         </div>
-        <p className="text-xs text-[rgb(var(--muted))]">Mã Pre-Approval do 3M cấp sau khi duyệt đề xuất. Hồ sơ claim và Audit Pack dùng mã này để đối chiếu với 3M.</p>
         <Field label="Mã Pre-Approval (3M cấp) *" error={touched ? e.pa || undefined : undefined}><input className={cn(inputCls, 'font-mono')} value={pa} onChange={(ev) => setPa(ev.target.value)} placeholder="VD: 3M-MDF-26-0051" /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Số tiền 3M duyệt" error={touched ? e.amount || undefined : undefined} hint="Thấp hơn giữ chỗ thì phần dư tự nhả về quỹ"><MoneyInput value={amount} onChange={setAmount} /></Field>
+          <Field label="Số tiền 3M duyệt" error={touched ? e.amount || undefined : undefined} hint={amount > 0 && amount < program.held ? `Nhả ${vnd(program.held - amount)} về quỹ` : undefined}><MoneyInput value={amount} onChange={setAmount} /></Field>
           <Field label="Ngày duyệt"><input className={inputCls} type="date" value={date} onChange={(ev) => setDate(ev.target.value)} /></Field>
         </div>
       </div>

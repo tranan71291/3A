@@ -1,7 +1,7 @@
 'use client';
 
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Building2, Camera, CheckCircle2, ChevronDown, Command, Factory, Globe, LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, Sparkles, Sun, Wallet, X, XCircle } from 'lucide-react';
+import { AlertTriangle, Building2, Camera, CheckCircle2, ChevronDown, Command, Factory, FlaskConical, Globe, LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, Sparkles, Sun, Wallet, X, XCircle } from 'lucide-react';
 import { ChangePasswordModal, Logo3A, NotificationBell, SyncChip, TenantSwitcher, UserMenu } from './header';
 import { CommandPalette } from '../components/command-palette';
 import { Avatar, DateRangePicker } from '../components/controls';
@@ -10,7 +10,7 @@ import { Skeleton } from '../components/ui';
 import { fundUsage, scoreLead, shipmentAllocation } from '../lib/business';
 import { canon, cloudMessage, statsOf } from '../lib/cloud';
 import { industryProfilesEff, tenantIndustry, termsOf } from '../lib/industry';
-import { addDaysISO, AVATARS, bizMode, blockersOf, btnBase, btnGhost, BUSINESS_PROFILE, C, canSeeConv, cloud, CLOUD_ON, CloudError, compact, CONSOLE_TABS, Ctx, DATA_VERSION, dataKey, DATE_PAGES, daysTo, DEFAULT_MFG_CONFIG, defaultTenantReg,DEMO_PASSWORD, EMAIL_PRESET, EMPTY_CUSTOMER, findByTax, fmtDate, fmtN, fold, GF_ALL, GRAD, INITIAL_AI_QUOTA, INITIAL_BUDGET, INITIAL_CATEGORIES, INITIAL_CLAIMS, INITIAL_COMPANY, INITIAL_CUSTOMERS, INITIAL_DEPARTMENTS, INITIAL_DOCS, INITIAL_EMAIL, INITIAL_GETFLY, INITIAL_GETFLY_ORDERS, INITIAL_HUB_CFG, INITIAL_MKT_ITEMS, INITIAL_NOTIFY_RULES, INITIAL_PERMS, INITIAL_PLATFORM_ADMINS, INITIAL_POLICY, INITIAL_POP_DOCS, INITIAL_PROGRAMS, INITIAL_SECURITY, INITIAL_SEGMENTS, INITIAL_SKUS, INITIAL_SOURCES, INITIAL_TIER_RULES, INITIAL_USERS, INITIAL_WAREHOUSES, INITIAL_ZNS, inputCls, isAcceptLate, isoDay, isPlatformEmail, isQuoteOverdue, LAST_ORG_KEY, LEGACY_STORE_KEY, lineNet, LOST_REASON, MAIN_WH, MODULE_ICON, MODULE_LABEL, MODULE_SHORT, ModuleBoundary, moduleEnabled, MODULES, NAV_GROUPS, nextCode, nextVoucherCode, oldDataKey, orgByEmail, orgIdIssue, orgOf, ORGS, PLATFORM_KEY, PLATFORM_TENANT, QUOTE_SLA_MS, receivedReservedFor, ROLE_LABEL, ROLE_PERSONA, ROLES, saleGoodsBack, saleIssQ, saleIssued, saleLineNet, salePaid, saleResOf, saleRetQ, secretKeep, secretless, SESSION_KEY, snapPrefix, sourceFromChannel, stickyReset, stickyStore, storage, TENANT_PLAN, tenantCloudStats, TenantSync, THEME_CSS, TIERS, todayISO, UI_KEY, uid, v18DataKey, vnd, WF_POLICY, wfAmountOf, wfFormVals, wfNeeds, wfReasons, znsPhone } from '../lib/core';
+import { addDaysISO, AVATARS, bizMode, blockersOf, btnBase, btnGhost, BUSINESS_PROFILE, C, canSeeConv, CASH_SRC, cloud, CLOUD_ON, CloudError, compact, CONSOLE_TABS, Ctx, DATA_VERSION, dataKey, DATE_PAGES, daysTo, DEFAULT_MFG_CONFIG, defaultTenantReg,DEMO_PASSWORD, EMAIL_PRESET, EMPTY_CUSTOMER, findByTax, fmtDate, fmtN, fold, GF_ALL, GRAD, INITIAL_AI_QUOTA, INITIAL_BUDGET, INITIAL_CATEGORIES, INITIAL_CLAIMS, INITIAL_COMPANY, INITIAL_CUSTOMERS, INITIAL_DEPARTMENTS, INITIAL_DOCS, INITIAL_EMAIL, INITIAL_GETFLY, INITIAL_GETFLY_ORDERS, INITIAL_HUB_CFG, INITIAL_MKT_ITEMS, INITIAL_NOTIFY_RULES, INITIAL_PERMS, INITIAL_PLATFORM_ADMINS, INITIAL_POLICY, INITIAL_POP_DOCS, INITIAL_PROGRAMS, INITIAL_SECURITY, INITIAL_SEGMENTS, INITIAL_SKUS, INITIAL_SOURCES, INITIAL_TIER_RULES, INITIAL_USERS, INITIAL_WAREHOUSES, INITIAL_ZNS, inputCls, isAcceptLate, isCashReversal, isoDay, isPlatformEmail, isQuoteOverdue, LAST_ORG_KEY, LEGACY_STORE_KEY, lineNet, LOST_REASON, MAIN_WH, MODULE_ICON, MODULE_LABEL, MODULE_SHORT, ModuleBoundary, moduleEnabled, MODULES, NAV_GROUPS, nextCode, nextVoucherCode, oldDataKey, orgByEmail, orgIdIssue, orgOf, ORGS, PLATFORM_KEY, PLATFORM_TENANT, QUOTE_SLA_MS, receivedReservedFor, ROLE_LABEL, ROLE_PERSONA, ROLES, saleGoodsBack, saleIssQ, saleIssued, saleLineNet, salePaid, saleResOf, saleRetQ, secretKeep, secretless, SESSION_KEY, snapPrefix, sourceFromChannel, stickyReset, stickyStore, storage, TENANT_PLAN, tenantCloudStats, TenantSync, THEME_CSS, TIERS, todayISO, UI_KEY, uid, v18DataKey, vnd, WF_POLICY, wfAmountOf, wfFormVals, wfNeeds, wfReasons, znsPhone } from '../lib/core';
 import { buildGetflyPayload, financialsFromOrders, salePendingQ, saleReturned, saleStock, saleTotals } from '../lib/getfly';
 import { diffJournal, expectedEntries, invCode, invFromLegacy, invoiceView } from '../lib/accounting';
 import { LoginScreen, orgDefaults, pathOrgOf, registerOrgs, regsFromStored, setPathOrg } from '../lib/modules';
@@ -21,7 +21,7 @@ import type { ConversionOrder, ResKind, CustomerFormOpts, InvoiceInfo, InvoiceRe
 import { cn, initialLeads, initialMoves, initialPOs, initialQuotes, initialReservations, syncCatalog, wfApprovers, wfMerge, wfPath } from '../lib/utils';
 import { stockOf } from '../lib/workshop';
 import { dataScopes, scopedCustomers, scopedLeads, scopedSales } from '../lib/domain/scope';
-import { applyPoAction, PURCHASE_CFG_DEFAULT, statusAfterReceive, vendorClean, type PoActCtx } from '../lib/domain/purchase';
+import { applyPoAction, PO_STATUS, PURCHASE_CFG_DEFAULT, statusAfterReceive, testEditPo, vendorClean, type PoActCtx } from '../lib/domain/purchase';
 import { poLineStats, poStatusOf, PO_INBOUND, PO_PRE_ORDER } from '../lib/domain/supply';
 import { availableOf, avgCostSuggest, completionPlan, consumeConvHeld, conversionStockMaps, convCoverage, convGuard, convReceiveTake, convSelfComplete, CONV_REASON_IN, CONV_REASON_OUT, findUsedWh, nextConvCode, planConversion, r3, releaseConvHeld, surplusErrors, USED_WH_CODE, USED_WH_NAME, type ConvCtx } from '../lib/domain/conversion';
 import { whQty } from '../lib/domain/stock';
@@ -188,7 +188,8 @@ export default function DashboardApp() {
   const [openJobId, setOpenJobId] = useState<string | null>(null);
   const [composer, setComposer] = useState<{ leadId?: string; customerId?: string; docId?: string; quoteId?: string; mode?: 'QUOTE' | 'CONTRACT'; view?: boolean; edit?: boolean; reviseOf?: string; aiDraftId?: string } | null>(null);
   const [winFor, setWinFor] = useState<string | null>(null);
-  const [range, setRange] = useState<DateRange>(() => periodRange('YEAR', INITIAL_BUDGET.fiscalYear));
+  // v71 sửa lỗi: kỳ mặc định là NĂM HIỆN TẠI (trước đây ghi cứng năm 2026 → sang 2027 mở app vẫn lọc 2026, chứng từ mới bị ẩn)
+  const [range, setRange] = useState<DateRange>(() => periodRange('YEAR', Number(todayISO().slice(0, 4))));
   const [leadForm, setLeadForm] = useState<{ asProject?: boolean; id?: string } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** Tìm bằng hình ảnh: file kéo thả vào ô tìm kiếm, hoặc 'pick' để mở hộp chọn ảnh */
@@ -1522,6 +1523,93 @@ export default function DashboardApp() {
     return true;
   };
 
+  // ---------------- v69: Chế độ thử nghiệm (3A bật trong Console) ----------------
+  // Giám đốc (hoặc 3A) được Sửa / Xóa tự do; vai trò khác vẫn đi đúng luồng. Máy chủ: supabase-v69.sql (app_test_free).
+  const testMode = !!platformTenants.find((t) => t.id === orgId)?.testMode;
+  const testFree = testMode && !!me && (role === 'BOD' || !!platformId);
+  const testDeny = () => { notify('Chỉ Giám đốc xóa / sửa tự do ở Chế độ thử nghiệm', 'red'); return false; };
+  const testRemove: AppCtx['testRemove'] = (kind, id) => {
+    if (!testFree || !me) return testDeny();
+    if (kind === 'po') {
+      const po = pos.find((p) => p.id === id);
+      if (!po) return false;
+      setPos((all) => all.filter((p) => p.id !== id));
+      setSalesOrders((all) => all.map((o) => ((o.poIds ?? []).includes(id) ? { ...o, poIds: (o.poIds ?? []).filter((x) => x !== id) } : o)));
+      writeAudit('TEST_DELETE', `Xóa (thử nghiệm) ${po.code} · ${PO_STATUS[poStatusOf(po)].label}`, 'WARN', realUserId ?? me.id);
+      notify(`Đã xóa ${po.code}`, 'orange');
+      return true;
+    }
+    if (kind === 'conversion') {
+      const o = conversionOrders.find((c) => c.id === id);
+      if (!o) return false;
+      if (o.status === 'WAITING_MATERIAL' || o.status === 'IN_PROGRESS') { notify(`${o.code} đang giữ hàng: Hủy lệnh trước rồi xóa`, 'red'); return false; }
+      setConversionOrders((all) => all.filter((c) => c.id !== id));
+      writeAudit('TEST_DELETE', `Xóa (thử nghiệm) lệnh chuyển đổi ${o.code} · ${o.status}`, 'WARN', realUserId ?? me.id);
+      notify(`Đã xóa ${o.code}`, 'orange');
+      return true;
+    }
+    // ---- v71: Sổ quỹ / Hoa hồng / Sổ kế toán ----
+    if (kind === 'cash') {
+      const e0 = cashEntries.find((x) => x.id === id);
+      if (!e0) return false;
+      // luôn xóa theo nhóm: phiếu gốc + mọi phiếu đảo của nó (xóa lẻ một bên làm lệch tồn quỹ)
+      const root = isCashReversal(e0) ? cashEntries.find((x) => x.id === e0.reverses || (!e0.reverses && x.source === 'SALE' && `${x.sourceId}-void` === e0.sourceId)) ?? e0 : e0;
+      const group = [root, ...cashEntries.filter((r) => r.id !== root.id && (r.reverses === root.id || (!r.reverses && root.source === 'SALE' && !!root.sourceId && r.source === 'SALE' && r.sourceId === `${root.sourceId}-void`)))];
+      const src = root.source ?? 'MANUAL';
+      if (src === 'SALE') {
+        const pids = root.payIds ?? (root.sourceId ? [root.sourceId] : []);
+        const live = salesOrders.find((o) => o.payments.some((p) => pids.includes(p.id)));
+        if (live) { notify(`${root.code} còn gắn khoản thu của đơn ${live.code}: Hủy phiếu trước rồi xóa`, 'red'); return false; }
+      } else if (src === 'COMMISSION') { notify(`${root.code} là phiếu chi hoa hồng: dùng Hoàn chi (thử) ở tab Hoa hồng`, 'red'); return false; }
+      // thặng dư quỹ MDF: trạng thái "đã hạch toán" của hồ sơ suy ra từ chính phiếu này nên xóa phiếu là trả hồ sơ về "chưa hạch toán"
+      else if (src !== 'MANUAL' && src !== 'MDF_SURPLUS') { notify(`${root.code} tự sinh từ ${CASH_SRC[src].toLowerCase()}: hủy ở chứng từ gốc`, 'red'); return false; }
+      const ids = new Set(group.map((x) => x.id));
+      setCashEntries((all) => all.filter((x) => !ids.has(x.id)));
+      writeAudit('TEST_DELETE', `Xóa (thử nghiệm) phiếu quỹ ${group.map((x) => x.code).join(', ')} · ${fmtN(root.amount)}`, 'WARN', realUserId ?? me.id);
+      notify(`Đã xóa ${group.map((x) => x.code).join(', ')}`, 'orange', { label: 'Hoàn tác', run: () => setCashEntries((all) => [...group.filter((x) => !all.some((y) => y.id === x.id)), ...all]) });
+      return true;
+    }
+    if (kind === 'commission') {
+      const j = jobs.find((x) => x.id === id);
+      if (!j?.commission) return false;
+      const paid = cashEntries.filter((x) => x.source === 'COMMISSION' && !!x.sourceId?.startsWith(`${j.id}:`));
+      const ids = new Set(paid.map((x) => x.id));
+      setJobs((all) => all.map((x) => { if (x.id !== j.id) return x; const { commission: _drop, ...rest } = x; void _drop; return rest; }));
+      setCashEntries((all) => all.filter((x) => !ids.has(x.id)));
+      writeAudit('TEST_DELETE', `Hoàn chi hoa hồng (thử nghiệm) đơn ${j.code} · xóa ${paid.length} phiếu chi`, 'WARN', realUserId ?? me.id);
+      notify(`Đã hoàn chi hoa hồng ${j.code}`, 'orange');
+      return true;
+    }
+    if (kind === 'books') {
+      if (!mfgConfig.acct?.journalSince && !journalEntries.length) return false;
+      const n = journalEntries.length;
+      // bỏ ngày ghi sổ TRƯỚC (cùng lượt) để bộ ghi sổ tự động không sinh lại bút toán
+      setMfgConfig((c) => { if (!c.acct) return c; const { journalSince: _a, opening: _b, lockedUntil: _c, ...acct } = c.acct; void _a; void _b; void _c; return { ...c, acct }; });
+      setJournalEntries([]);
+      writeAudit('TEST_DELETE', `Đặt lại sổ kế toán (thử nghiệm): xóa ${n} bút toán, bỏ ngày ghi sổ, số dư đầu kỳ, khóa kỳ`, 'WARN', realUserId ?? me.id);
+      notify(`Đã đặt lại sổ kế toán · ${n} bút toán`, 'orange');
+      return true;
+    }
+    const v = stockVouchers.find((x) => x.id === id);
+    if (!v) return false;
+    if (v.status === 'DONE') { notify(`${v.code} đã ghi tồn kho: Hủy phiếu (hoàn tồn) trước rồi xóa`, 'red'); return false; }
+    setStockVouchers((all) => all.filter((x) => x.id !== id));
+    writeAudit('TEST_DELETE', `Xóa (thử nghiệm) phiếu kho ${v.code} · ${v.status}`, 'WARN', realUserId ?? me.id);
+    notify(`Đã xóa ${v.code}`, 'orange');
+    return true;
+  };
+  const poTestEdit: AppCtx['poTestEdit'] = (id, patch, reason) => {
+    if (!testFree || !me) return testDeny();
+    const po = pos.find((p) => p.id === id);
+    if (!po) return false;
+    const r = testEditPo(po, patch, me.id, reason, Date.now());
+    if (!r.ok) { notify(r.error, 'orange'); return false; }
+    setPos((all) => all.map((p) => (p.id === id ? r.po : p)));
+    writeAudit('TEST_EDIT', `Sửa (thử nghiệm) ${po.code}: ${r.changes} thay đổi${reason.trim() ? `. Lý do: ${reason.trim()}` : ''}`, 'WARN', realUserId ?? me.id);
+    notify(`Đã lưu ${po.code} (thử nghiệm)`, 'teal');
+    return true;
+  };
+
   /** Nhập kho nhanh từng phần: số nhận lần này (≤ phần chưa có đợt hàng) thành 1 đợt mới và nhập ngay */
   const receivePo: AppCtx['receivePo'] = (poId, lines, note) => {
     const po = pos.find((p) => p.id === poId);
@@ -2429,8 +2517,19 @@ export default function DashboardApp() {
       .font-num, table.dt td.tabular-nums, table.dt td.text-right:not(:last-child), table.dt td .tabular-nums { font-variant-numeric: tabular-nums; }
       table.dt tbody tr { transition: background-color .15s var(--ease); }
       table.dt tbody tr:hover { background-color: rgb(var(--ink) / 0.03); }
-      table.dt thead th { font-size: 12.5px; font-weight: 400; text-transform: none; letter-spacing: 0; color: rgb(var(--muted)); white-space: nowrap; }
+      table.dt thead th { font-size: 12.5px; text-transform: none; letter-spacing: 0; white-space: nowrap; }
       table.dt thead th button { text-transform: none !important; letter-spacing: 0 !important; }
+      /* v69: mọi bảng kẻ ô đầy đủ (ngang + dọc), tiêu đề cột (STT, tên cột…) in đậm trên nền nhạt */
+      table { border-collapse: collapse; }
+      table > thead > tr > th, table > thead > tr > td, table > tbody > tr > th, table > tbody > tr > td, table > tfoot > tr > th, table > tfoot > tr > td { border: 1px solid rgb(var(--line)); }
+      table > thead > tr > th { font-weight: 600; color: rgb(var(--fg2)); background-color: rgb(var(--ink) / 0.04); }
+      table > thead > tr > th button { font-weight: 600; }
+      table.dt-stt > tbody > tr::before { border: 1px solid rgb(var(--line)); }
+      /* bảng đặt trong hộp đã có viền (thẻ, khung bo góc): khung ngoài dùng viền của hộp, không kẻ đôi */
+      [class~="border"] > table > thead > tr > :first-child, [class~="border"] > table > tfoot > tr > :first-child, [class~="border"] > table:not(.dt-stt) > tbody > tr > :first-child, [class~="border"] > table.dt-stt > tbody > tr::before { border-left-width: 0; }
+      [class~="border"] > table > * > tr > :last-child { border-right-width: 0; }
+      [class~="border"] > table > :first-child > tr:first-child > * { border-top-width: 0; }
+      [class~="border"] > table > :last-child > tr:last-child > * { border-bottom-width: 0; }
       @media (min-width: 768px) {
         /* v40: mỗi ô một dòng, chữ dài rút gọn bằng dấu … */
         table.dt > tbody > tr > td { white-space: nowrap; }
@@ -2542,7 +2641,7 @@ export default function DashboardApp() {
     range, setRange, skus, setSkus, pos, setPos,
     docTemplates, setDocTemplates, genDocs, setGenDocs, openComposer: (o) => setComposer(o), openWin: (id) => setWinFor(id),
     reservations, moves, receiveShipment, deliverReservation, requestRelease, decideRelease, reserveFromStock, canRelease, reopenLead,
-    purchaseCfg, setPurchaseCfg, createPurchase, poAction, receivePo, openPo, setOpenPo,
+    purchaseCfg, setPurchaseCfg, createPurchase, poAction, receivePo, openPo, setOpenPo, testMode, testFree, testRemove, poTestEdit,
     conversionOrders, setConversionOrders, saveConversion, convAction, addUsedWarehouse, openConv, setOpenConv, startConversion, convPreset,
     openLeadForm: (asProject, id) => setLeadForm({ asProject, id }),
     openPalette: () => setPaletteOpen(true),
@@ -2801,6 +2900,8 @@ export default function DashboardApp() {
               {showDate && <div className={cn('hidden', !hub && 'lg:block')} title="Kỳ dữ liệu áp dụng cho các phân hệ"><DateRangePicker /></div>}
               <button className={cn(btnGhost, 'p-2 lg:hidden')} onClick={() => setPaletteOpen(true)} aria-label="Tìm kiếm"><Search className="h-5 w-5" /></button>
               {CLOUD_ON && syncInfo && <SyncChip info={syncInfo} />}
+              {/* v69: doanh nghiệp đang ở Chế độ thử nghiệm (3A bật trong Console) */}
+              {!consoleMode && testMode && <span data-test-mode className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[rgb(var(--warn)/0.6)] px-2 py-1.5 text-xs font-semibold text-[rgb(var(--warn))]" title={testFree ? 'Thử nghiệm: bạn được Sửa / Xóa tự do' : 'Thử nghiệm'} role="status"><FlaskConical className="h-3.5 w-3.5" aria-hidden />Thử nghiệm</span>}
               {/* Nhóm icon chức năng: Sáng/Tối · Chat · AI */}
               <div className="hidden items-center rounded-md border border-[rgb(var(--ink)/0.08)] bg-[rgb(var(--ink)/0.02)] p-0.5 sm:flex" role="group" aria-label="Công cụ">
                 <button className="rounded p-1.5 text-[rgb(var(--muted))] transition-colors hover:bg-[rgb(var(--ink)/0.06)] hover:text-[rgb(var(--fg))]" onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))} aria-label={theme === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'} title={theme === 'dark' ? 'Nền sáng' : 'Nền tối'}>

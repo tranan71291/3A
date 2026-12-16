@@ -122,14 +122,24 @@ export function ReceiptActions({ r, job }: { r: Receipt; job?: Job }) {
     logDecision({ kind: 'RECEIPT', refId: r.id, title, requesterId: r.collectedBy, decision: 'APPROVED', amount: r.amount });
     notify(`Đã xác nhận ${r.code}, ghi nhận doanh số ${vnd(r.amount)}`, 'teal');
   };
+  // v71: nhập lý do ngay tại dòng (thay hộp thoại window.prompt của trình duyệt: popup chồng popup, không theo giao diện)
+  const [why, setWhy] = useState<string | null>(null);
   const reject = () => {
-    const n = window.prompt('Lý do từ chối (sai số tiền, chưa thấy tiền về...)');
-    if (!n || n.trim().length < 3) return;
-    patch({ status: 'REJECTED', rejectNote: n.trim() });
-    logDecision({ kind: 'RECEIPT', refId: r.id, title, requesterId: r.collectedBy, decision: 'REJECTED', note: n.trim(), amount: r.amount });
+    const n = (why ?? '').trim();
+    if (n.length < 3) return;
+    patch({ status: 'REJECTED', rejectNote: n });
+    logDecision({ kind: 'RECEIPT', refId: r.id, title, requesterId: r.collectedBy, decision: 'REJECTED', note: n, amount: r.amount });
     const u = users.find((x) => x.id === r.collectedBy);
-    if (u) dispatch('APPROVAL_RESULT', { to: u, title: `Kế toán từ chối ${r.code}`, body: n.trim(), module: 'jobs' });
+    if (u) dispatch('APPROVAL_RESULT', { to: u, title: `Kế toán từ chối ${r.code}`, body: n, module: 'jobs' });
+    setWhy(null);
   };
+  if (why !== null) return (
+    <span className="flex flex-wrap items-center gap-1.5" data-receipt-reject>
+      <input className={cn(inputCls, 'h-8 w-56 py-1 text-[13px]')} value={why} onChange={(e) => setWhy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') reject(); if (e.key === 'Escape') setWhy(null); }} placeholder="Lý do từ chối" aria-label={`Lý do từ chối ${r.code}`} autoFocus />
+      <button className={cn(btnGhost, btnSm)} onClick={() => setWhy(null)}>Thôi</button>
+      <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))]')} disabled={why.trim().length < 3} onClick={reject}>Từ chối</button>
+    </span>
+  );
   return (
     <span className="flex flex-wrap gap-1.5">
       {r.status === 'HOLDING' && (r.collectedBy === me.id || canDo('receipt.confirm')) && (
@@ -138,7 +148,7 @@ export function ReceiptActions({ r, job }: { r: Receipt; job?: Job }) {
       {(r.status === 'SUBMITTED' || r.status === 'HOLDING') && canDo('receipt.confirm') && r.collectedBy !== me.id && (
         <>
           <button className={cn(btnBase, btnSm, 'border border-[rgb(var(--ink)/0.12)] bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))]')} onClick={confirm}>Xác nhận đã nhận</button>
-          <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))]')} onClick={reject}>Từ chối</button>
+          <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))]')} onClick={() => setWhy('')}>Từ chối</button>
         </>
       )}
     </span>

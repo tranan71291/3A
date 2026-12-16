@@ -85,57 +85,62 @@ export function PurchaseFormModal({ id, preset, onClose }: { id?: string; preset
   };
 
   return (
-    <Modal title={existing ? `Sửa đề xuất ${existing.code}` : 'Đề xuất mua hàng'} onClose={onClose} xl footer={(
+    <Modal title={existing ? `Sửa đề xuất ${existing.code}` : 'Đề xuất mua hàng'} onClose={onClose} wide footer={(
       <>
-        <span className="mr-auto self-center text-sm text-[rgb(var(--fg2))]">{clean.length} mặt hàng · Phòng Mua chọn NCC, giá và ngày về sau khi nhận</span>
+        <span className="mr-auto self-center text-sm tabular-nums text-[rgb(var(--fg2))]">{clean.length} mặt hàng</span>
         <button className={btnGhost} onClick={onClose}>Hủy</button>
         <button className={btnGhost} onClick={() => save(false)}>Lưu nháp</button>
         <button className={btnPrimary} onClick={() => save(true)}>Gửi đề xuất</button>
       </>
     )}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+      {/* v69: lưới 2 cột, nhãn ngắn trên ô nhập, không câu hướng dẫn */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
         <Field label="Mục đích">
           <select className={inputCls} value={purpose} onChange={(e) => setPurpose(e.target.value as PoPurpose)}>
             {(Object.keys(PO_PURPOSE) as PoPurpose[]).map((x) => <option key={x} value={x}>{PO_PURPOSE[x]}</option>)}
           </select>
         </Field>
         <Field label="Ngày cần hàng"><input className={inputCls} type="date" value={neededBy} min={existing ? undefined : today} onChange={(e) => setNeededBy(e.target.value)} /></Field>
-        <Field label="Nhà cung cấp gợi ý (tùy chọn)" className="sm:col-span-2">
-          <input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} list="pr-vendor-list" placeholder="Để trống nếu chưa biết" />
-        </Field>
-        <datalist id="pr-vendor-list">{vendorOpts.map((v) => <option key={v} value={v} />)}</datalist>
-        <Field label="Đơn bán liên quan" className="sm:col-span-2">
+        <Field label="Đơn bán liên quan">
           <select className={inputCls} value={salesOrderId} onChange={(e) => { const v = e.target.value; setSalesOrderId(v); const o = salesOrders.find((x) => x.id === v); if (o?.leadId && !projectId) setProjectId(o.leadId); }}>
             <option value="">Không liên kết</option>
             {salesOrders.filter((o) => o.status !== 'CANCELLED' || o.id === salesOrderId).slice(0, 300).map((o) => <option key={o.id} value={o.id}>{o.code}: {o.customer}</option>)}
           </select>
         </Field>
-        <Field label="Dự án liên quan" className="sm:col-span-2">
+        <Field label="Dự án liên quan">
           <select className={inputCls} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
             <option value="">Không liên kết</option>
             {leads.filter((l) => ['ACCEPTED', 'QUOTED', 'WON'].includes(l.status) || l.id === projectId).map((l) => <option key={l.id} value={l.id}>{l.code}: {l.company}</option>)}
           </select>
         </Field>
-        <Field label="Ghi chú yêu cầu kỹ thuật" className="sm:col-span-4"><textarea className={cn(inputCls, 'min-h-16')} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Thông số, quy cách, hãng / mã tương đương chấp nhận được, mục đích sử dụng…" /></Field>
+        <Field label="NCC gợi ý" className="sm:col-span-2">
+          <input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} list="pr-vendor-list" placeholder="VD: Công ty ABC" />
+        </Field>
+        <datalist id="pr-vendor-list">{vendorOpts.map((v) => <option key={v} value={v} />)}</datalist>
+        <Field label="Yêu cầu kỹ thuật" className="sm:col-span-2"><textarea className={cn(inputCls, 'min-h-16')} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: IP65, vỏ nhôm, hãng tương đương" /></Field>
       </div>
 
       <h3 className="mb-2 mt-5 text-sm font-semibold">Mặt hàng</h3>
-      <div className="mb-1 hidden grid-cols-12 gap-2 px-2 text-[11px] text-[rgb(var(--muted))] sm:grid"><span className="col-span-9">Mã SKU / tên hàng</span><span className="col-span-2 text-right">Số lượng</span><span /></div>
-      <div className="space-y-2">
-        {lines.map((l, i) => {
-          const k = skus.find((s) => s.sku === l.sku);
-          return (
-            <div key={i} className="grid grid-cols-12 items-start gap-2 rounded bg-[rgb(var(--raised))] p-2">
-              <div className="col-span-12 sm:col-span-9">
-                <SkuPicker value={l.sku} exclude={lines.filter((_, j) => j !== i).map((x) => x.sku)} onChange={(sku) => setLine(i, { sku })} />
-                {k && <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">{k.unit}, tồn {k.stock.toLocaleString('vi-VN')}, lead-time {k.leadTimeDays} ngày</p>}
-              </div>
-              <input className={cn(inputCls, 'col-span-9 py-1.5 text-right text-xs tabular-nums sm:col-span-2')} type="number" min={0} placeholder="Số lượng" value={l.qty || ''} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label={`Số lượng dòng ${i + 1}`} />
-              <button className="col-span-3 flex justify-center pt-2 text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))] disabled:opacity-40 sm:col-span-1" disabled={lines.length <= 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label={`Xóa dòng ${i + 1}`}><Trash2 className="h-4 w-4" /></button>
-            </div>
-          );
-        })}
-      </div>
+      {/* v69: bảng dòng hàng kẻ ô đầy đủ, tiêu đề in đậm */}
+      <table className="w-full text-[13px]">
+        <thead><tr className="text-left"><th className="w-12 px-2 py-1.5 text-center">STT</th><th className="px-2 py-1.5">Mã SKU / tên hàng</th><th className="w-32 px-2 py-1.5 text-right">Số lượng</th><th className="w-10 px-2 py-1.5"><span className="sr-only">Xóa</span></th></tr></thead>
+        <tbody>
+          {lines.map((l, i) => {
+            const k = skus.find((s) => s.sku === l.sku);
+            return (
+              <tr key={i} className="align-top">
+                <td className="px-2 py-1.5 text-center tabular-nums text-[rgb(var(--muted))]">{i + 1}</td>
+                <td className="px-2 py-1.5">
+                  <SkuPicker value={l.sku} exclude={lines.filter((_, j) => j !== i).map((x) => x.sku)} onChange={(sku) => setLine(i, { sku })} />
+                  {k && <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">{k.unit} · tồn {k.stock.toLocaleString('vi-VN')} · lead-time {k.leadTimeDays} ngày</p>}
+                </td>
+                <td className="px-2 py-1.5"><input className={cn(inputCls, 'py-1.5 text-right text-xs tabular-nums')} type="number" min={0} placeholder="VD: 10" value={l.qty || ''} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label={`Số lượng dòng ${i + 1}`} /></td>
+                <td className="px-2 py-1.5"><button className="flex w-full justify-center pt-1.5 text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))] disabled:opacity-40" disabled={lines.length <= 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label={`Xóa dòng ${i + 1}`}><Trash2 className="h-4 w-4" /></button></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
       <button className={cn(btnGhost, btnSm, 'mt-2')} onClick={() => setLines((ls) => [...ls, { sku: '', qty: 0 }])}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm mặt hàng</button>
       {touched && errs.length > 0 && <ul className="mt-3 space-y-0.5 text-xs text-[rgb(var(--danger-fg))]" role="alert">{errs.map((x) => <li key={x}>{x}</li>)}</ul>}
     </Modal>

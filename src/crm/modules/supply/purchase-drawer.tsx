@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertTriangle, CalendarClock, Check, PackageCheck, Paperclip, Pencil, Plus, RotateCcw, Save, Send, Ship, Trash2, Undo2, X, XCircle } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CommentButton } from '../../components/comments';
 import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
@@ -64,18 +64,22 @@ export function PoLinkList({ pos, empty }: { pos: VendorPO[]; empty?: ReactNode 
 
 type Mode = null | 'reject' | 'cancel' | 'recall' | 'eta' | 'close' | 'bodReturn' | 'bodReject' | 'receive';
 
-const MODE_TEXT: Record<Exclude<Mode, null | 'receive'>, { label: string; ok: string; hint: string }> = {
-  reject: { label: 'Lý do từ chối *', ok: 'Từ chối đề xuất', hint: 'Người đề xuất nhận được lý do này' },
-  cancel: { label: 'Lý do hủy *', ok: 'Hủy', hint: 'Đơn hủy không xóa dữ liệu, vẫn xem lại được' },
-  recall: { label: 'Lý do rút lại *', ok: 'Rút về Phòng Mua', hint: 'Đơn rời hàng chờ Ban Lãnh Đạo, sửa xong trình lại' },
-  eta: { label: 'Lý do dời ngày về *', ok: 'Dời ngày về', hint: 'Ngày về gốc giữ nguyên; người đề xuất, Sales của đơn bán / dự án nhận thông báo' },
-  close: { label: 'Lý do chốt thiếu hàng *', ok: 'Chốt thiếu, đóng PO', hint: 'Phần còn thiếu không về nữa, không tính đang đặt' },
-  bodReturn: { label: 'Nội dung cần Phòng Mua bổ sung *', ok: 'Trả lại Phòng Mua', hint: 'Đơn quay về Phòng Mua xử lý' },
-  bodReject: { label: 'Lý do từ chối *', ok: 'Từ chối đơn mua', hint: 'Đơn đóng, người đề xuất và Phòng Mua nhận lý do' },
+// v69: nhãn ngắn, không câu hướng dẫn dưới ô nhập
+const MODE_TEXT: Record<Exclude<Mode, null | 'receive'>, { label: string; ok: string }> = {
+  reject: { label: 'Lý do từ chối *', ok: 'Từ chối đề xuất' },
+  cancel: { label: 'Lý do hủy *', ok: 'Hủy' },
+  recall: { label: 'Lý do rút lại *', ok: 'Rút về Phòng Mua' },
+  eta: { label: 'Lý do dời ngày *', ok: 'Dời ngày về' },
+  close: { label: 'Lý do chốt thiếu *', ok: 'Chốt thiếu, đóng PO' },
+  bodReturn: { label: 'Cần bổ sung *', ok: 'Trả lại Phòng Mua' },
+  bodReject: { label: 'Lý do từ chối *', ok: 'Từ chối đơn mua' },
 };
 
+/** v69: trạng thái khối Xử lý mua hàng đưa lên chân bảng trượt (nút Lưu / Hoàn tác ghim ở chân) */
+type BuyState = { dirty: boolean; err?: string; busy: boolean; save: () => void; reset: () => void };
+
 export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { pos, setPos, skus, me, canDo, userName, salesOrders, leads, purchaseCfg, poAction, receivePo, receiveShipment, notify, go, setOpenSale, canSee, conversionOrders, setOpenConv } = useApp();
+  const { pos, setPos, skus, me, canDo, userName, salesOrders, leads, purchaseCfg, poAction, receivePo, receiveShipment, notify, go, setOpenSale, canSee, conversionOrders, setOpenConv, testFree, testRemove } = useApp();
   const hubOf = useHubItem();
   const allocName = useAllocName();
   const [mode, setMode] = useState<Mode>(null);
@@ -88,8 +92,11 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
   const [shipForm, setShipForm] = useState<{ shipmentId?: string } | null>(null);
   const [allocSku, setAllocSku] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  /** v68: khối Xử lý mua hàng còn thay đổi chưa lưu → khóa Duyệt / Trình BLĐ */
-  const [dirty, setDirty] = useState(false);
+  /** v68: khối Xử lý mua hàng còn thay đổi chưa lưu → khóa Duyệt / Trình BLĐ; v69: nút Lưu / Hoàn tác ghim ở chân */
+  const [buy, setBuy] = useState<BuyState | null>(null);
+  const dirty = !!buy?.dirty;
+  /** v69: Chế độ thử nghiệm — Giám đốc sửa tự do ở mọi trạng thái */
+  const [testEdit, setTestEdit] = useState(false);
   const po = pos.find((p) => p.id === id);
   if (!po || !me) return null;
   // v68: sửa nháp mở form thay cho bảng trượt (không chồng popup); đóng form thì quay lại bảng trượt
@@ -107,8 +114,9 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
   const preOrder = st === 'PENDING_PURCHASING' || st === 'PURCHASING_REVIEW';
   /** Chưa vào bước Phòng Mua xử lý: chưa có NCC chốt, giá, điều khoản, ngày về */
   const prOnly = st === 'DRAFT' || st === 'PENDING_PURCHASING';
-  /** Khối Xử lý mua hàng (sửa trực tiếp trong bảng trượt) */
-  const buyPanel = buyer && st === 'PURCHASING_REVIEW';
+  /** Khối Xử lý mua hàng (sửa trực tiếp trong bảng trượt); v69: Giám đốc ở Chế độ thử nghiệm mở được ở mọi trạng thái */
+  const testPanel = testFree && testEdit && st !== 'DRAFT';
+  const buyPanel = (buyer && st === 'PURCHASING_REVIEW') || testPanel;
   const orderErrs = poOrderErrors(po);
   const route = buyer && preOrder && !orderErrs.length ? purchaseRouting(po, { cfg: purchaseCfg, pos, skus, viewCost }) : null;
   const hub = st === 'PENDING_BOD' ? hubOf('PURCHASE', po.id) : undefined;
@@ -141,7 +149,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
     if (receivePo(po.id, lines, recvNote)) { setMode(null); setRecv({}); setRecvNote(''); }
   };
   const remove = () => setConfirm({
-    title: 'Xóa đề xuất / PO', message: <>Xóa <b>{po.code}</b>? Dữ liệu đơn sẽ bị xóa khỏi danh sách.</>,
+    title: 'Xóa đề xuất / PO', message: <>Xóa <b>{po.code}</b>?</>,
     blocked: received ? 'Đơn đã có hàng nhập kho, không xóa được.' : undefined,
     onConfirm: () => { setPos((all) => all.filter((x) => x.id !== po.id)); notify(`Đã xóa ${po.code}`, 'orange'); onClose(); },
   });
@@ -194,12 +202,23 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
   // PO cũ: chỉ Phòng Mua xóa (như trước); đề xuất v66 đã hủy / từ chối: người đề xuất hoặc Phòng Mua (máy chủ po_guard cùng luật)
   if ((st === 'CANCELLED' || st === 'REJECTED') && (buyer || (isReq && !legacy)) && !received) buttons.push(B('Xóa', remove, { icon: Trash2, danger: true }));
   if (legacy && st === 'APPROVED_ORDERED' && buyer && !received) buttons.push(B('Xóa PO', remove, { icon: Trash2, danger: true }));
+  // v69 Chế độ thử nghiệm: Giám đốc xóa / sửa ở mọi trạng thái (nháp dùng nút thường)
+  const testButtons: ReactNode[] = testFree && st !== 'DRAFT' ? [
+    B('Xóa (thử)', () => setConfirm({
+      title: 'Xóa (thử nghiệm)', confirmLabel: 'Xóa',
+      message: <>Xóa <b>{po.code}</b>?{received ? ' Phiếu nhập và tồn kho đã ghi giữ nguyên.' : ''}</>,
+      onConfirm: () => { if (testRemove('po', po.id)) onClose(); },
+    }), { icon: Trash2, danger: true }),
+    ...(buyer && st === 'PURCHASING_REVIEW' ? [] : [B('Sửa (thử)', () => setTestEdit(true), { icon: Pencil })]),
+  ] : [];
 
   const reasonMode = mode && mode !== 'receive' ? MODE_TEXT[mode] : null;
   const footer = reasonMode ? (
     <div className="w-full space-y-2">
-      {mode === 'eta' && <Field label="Ngày về mới *" hint={curEta ? `Hiện tại ${fmtDate(curEta)}${po.etaOriginal && po.etaOriginal !== curEta ? `, gốc ${fmtDate(po.etaOriginal)}` : ''}` : undefined}><input className={inputCls} type="date" value={eta} onChange={(e) => setEta(e.target.value)} /></Field>}
-      <Field label={reasonMode.label} hint={reasonMode.hint}><textarea className={cn(inputCls, 'min-h-16')} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></Field>
+      <div className={cn('grid gap-x-4 gap-y-3', mode === 'eta' && 'sm:grid-cols-2')}>
+        {mode === 'eta' && <Field label="Ngày về mới *" hint={curEta ? `Hiện tại ${fmtDate(curEta)}${po.etaOriginal && po.etaOriginal !== curEta ? `, gốc ${fmtDate(po.etaOriginal)}` : ''}` : undefined}><input className={inputCls} type="date" value={eta} onChange={(e) => setEta(e.target.value)} /></Field>}
+        <Field label={reasonMode.label}><textarea className={cn(inputCls, 'min-h-16')} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></Field>
+      </div>
       <div className="flex flex-wrap justify-end gap-2">
         <button className={btnGhost} onClick={() => setMode(null)}>Quay lại</button>
         <button className={btnPrimary} disabled={text.trim().length < 3 || (mode === 'eta' && !isDate(eta))} onClick={confirmMode}>{reasonMode.ok}</button>
@@ -210,7 +229,15 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
       <button className={btnGhost} onClick={() => setMode(null)}>Quay lại</button>
       <button className={btnPrimary} onClick={doReceive}><PackageCheck className="h-4 w-4" aria-hidden />Xác nhận nhập kho</button>
     </div>
-  ) : buttons.length ? <div className="flex w-full flex-wrap justify-end gap-2">{buttons}</div> : undefined;
+  ) : buy && (buy.dirty || testPanel) ? (
+    // v69: khối Xử lý mua hàng đang sửa: Lưu / Hoàn tác ghim ở chân (nút đặt hàng hiện lại sau khi lưu)
+    <div className="flex w-full flex-wrap items-center justify-end gap-2">
+      {buy.dirty && <span className="mr-auto text-[13px] text-[rgb(var(--accent-fg))]">Chưa lưu</span>}
+      {testPanel && <button className={btnGhost} onClick={() => setTestEdit(false)}>Thoát sửa</button>}
+      <button className={btnGhost} disabled={!buy.dirty || buy.busy} onClick={buy.reset}><RotateCcw className="h-4 w-4" aria-hidden />Hoàn tác</button>
+      <button className={btnPrimary} disabled={!buy.dirty || buy.busy || !!buy.err} title={buy.err} onClick={buy.save}><Save className="h-4 w-4" aria-hidden />{testPanel ? 'Lưu (thử)' : 'Lưu thông tin mua hàng'}</button>
+    </div>
+  ) : buttons.length || testButtons.length ? <div className="flex w-full flex-wrap justify-end gap-2">{testButtons.length > 0 && <span className="mr-auto flex flex-wrap gap-2">{testButtons}</span>}{buttons}</div> : undefined;
 
   return (
     <>
@@ -224,7 +251,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
         footer={footer}
       >
         {/* ---- Thông báo theo trạng thái ---- */}
-        {alert?.level === 'OVERDUE' && box('red', <p className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /><b>{alert.text}</b> so với ngày về {fmtDate(alert.eta)}. {buyer ? 'Liên hệ NCC, dời ngày về hoặc nhập kho phần đã nhận.' : 'Phòng Mua đang theo dõi với NCC.'}</p>)}
+        {alert?.level === 'OVERDUE' && box('red', <p className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /><b>{alert.text}</b> so với ngày về {fmtDate(alert.eta)}</p>)}
         {st === 'PENDING_BOD' && box('orange', <>
           <p className="font-semibold">Chờ Ban Lãnh Đạo duyệt{po.routing ? ` · trình bởi ${userName(po.routing.by)}, ${fmtDT(new Date(po.routing.at).toISOString())}` : ''}</p>
           {po.routing && <ul className="mt-1 list-disc pl-5">{po.routing.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
@@ -234,8 +261,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
         {st === 'REJECTED' && box('red', <p><b>Từ chối{po.rejectedBy ? ` bởi ${userName(po.rejectedBy)}` : ''}:</b> {po.rejectReason}</p>)}
         {st === 'CANCELLED' && (po.cancelReason || legacy) && box('muted', <p><b>Đã hủy{po.cancelledBy ? ` bởi ${userName(po.cancelledBy)}` : ''}</b>{po.cancelReason ? `: ${po.cancelReason}` : ''}</p>)}
         {po.closedShortReason && box('muted', <p><b>Chốt thiếu hàng:</b> {po.closedShortReason}</p>)}
-        {po.selfLog && box('muted', <p>Giám đốc duy nhất tự duyệt đơn này (đã ghi nhật ký bảo mật).</p>)}
-        {buyer && st === 'PENDING_PURCHASING' && box('muted', <p>Bấm <b>"Nhận xử lý"</b> để nhập nhà cung cấp, đơn giá mua, điều khoản thanh toán, tạm ứng, ngày về dự kiến và so sánh báo giá.</p>)}
+        {po.selfLog && box('muted', <p>Giám đốc tự duyệt (đã ghi nhật ký)</p>)}
 
         {/* ---- Thông tin (trước khi Phòng Mua xử lý chỉ hiện phần của người đề xuất) ---- */}
         <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
@@ -248,7 +274,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
           {/* v67: vật tư cho lệnh chuyển đổi: hàng về được giữ ngay cho lệnh */}
           {conv && row('Lệnh chuyển đổi', <button className="text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { onClose(); setOpenConv(conv.id); }}>{conv.code}: {conv.sourceSku} → {conv.targetSku}</button>)}
           {row('Mục đích', PO_PURPOSE[po.purpose])}
-          {prOnly ? row('Nhà cung cấp gợi ý', po.vendor || '—') : <>
+          {prOnly ? row('NCC gợi ý', po.vendor || '—') : <>
             {row('Giá trị', <span className="font-medium tabular-nums">{total ? vnd(total) : 'chưa có đơn giá'}</span>)}
             {row('Điều khoản thanh toán', po.paymentTerms || '—')}
             {row('Tạm ứng', po.advancePct ? `${po.advancePct}%` : '—')}
@@ -257,11 +283,11 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
             {row('Ngày về hiện tại', curEta ? <span className={cn('tabular-nums', alert?.level === 'OVERDUE' && 'font-semibold text-[rgb(var(--danger-fg))]')}>{fmtDate(curEta)}</span> : '—')}
             {row('Người duyệt', po.approvedBy ? `${userName(po.approvedBy)}${po.approvedAt ? `, ${fmtDT(new Date(po.approvedAt).toISOString())}` : ''}` : '—')}
           </>}
-          {po.note && <div className="sm:col-span-2">{row(prOnly ? 'Ghi chú yêu cầu kỹ thuật' : 'Ghi chú', po.note)}</div>}
+          {po.note && <div className="sm:col-span-2">{row(prOnly ? 'Yêu cầu kỹ thuật' : 'Ghi chú', po.note)}</div>}
         </dl>
 
-        {/* ---- v68: Phòng Mua xử lý ngay trong bảng trượt ---- */}
-        {buyPanel && <BuyerPanel key={`${po.id}-${po.revisions?.length ?? 0}`} po={po} onDirty={setDirty} />}
+        {/* ---- v68: Phòng Mua xử lý ngay trong bảng trượt; v69: Giám đốc sửa thử ở mọi trạng thái ---- */}
+        {buyPanel && <BuyerPanel key={`${po.id}-${po.revisions?.length ?? 0}-${testPanel ? 't' : 'b'}`} po={po} test={testPanel} onState={setBuy} onSaved={() => setTestEdit(false)} />}
 
         {/* ---- Dòng hàng (chỉ xem; khi Phòng Mua đang xử lý thì sửa ở khối trên) ---- */}
         {!buyPanel && prOnly && (
@@ -309,9 +335,8 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
             </table>
           </div>
           {mode === 'receive' && (
-            <div className="mt-3 space-y-2">
-              <Field label="Số phiếu giao hàng / hóa đơn NCC (nếu có)"><input className={inputCls} value={recvNote} onChange={(e) => setRecvNote(e.target.value)} /></Field>
-              <p className="text-xs text-[rgb(var(--muted))]">Nhận tối đa phần chưa có đợt hàng về; phần đã lên đợt (dưới đây) nhập ở chính đợt đó. Nhập kho cộng tồn tự do / giữ chỗ như trước, không sinh bút toán.</p>
+            <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2">
+              <Field label="Số phiếu giao / HĐ NCC"><input className={inputCls} value={recvNote} onChange={(e) => setRecvNote(e.target.value)} placeholder="VD: PGH-0123" /></Field>
             </div>
           )}
           {inbound && buyer && po.lines.some((l) => l.allocations.length) && (
@@ -363,7 +388,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
                   );
                 })}
               </div>
-            ) : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có đợt hàng. Hàng nội địa về một lần: bấm "Nhập kho" và nhập số nhận; hàng nhập khẩu nhiều đợt: "Thêm đợt hàng".</p>}
+            ) : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có đợt hàng</p>}
           </section>
         )}
 
@@ -413,7 +438,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
                 </tbody>
               </table>
             </div>
-          ) : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có thay đổi của Phòng Mua.</p>}
+          ) : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có thay đổi</p>}
         </section>}
 
         {/* ---- Lịch sử dời ngày về ---- */}
@@ -436,7 +461,6 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
             </table>
           </section>
         )}
-        {!buyer && !isReq && preOrder && <p className="mt-4 text-xs text-[rgb(var(--muted))]">Phòng Mua (quyền "Tạo / sửa PO") xử lý đề xuất này.</p>}
       </Drawer>
       {legacyForm && <POFormModal id={po.id} onClose={() => setLegacyForm(false)} />}
       {shipForm && <ShipmentModal poId={po.id} shipmentId={shipForm.shipmentId} onClose={() => setShipForm(null)} />}
@@ -451,8 +475,8 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
  * Nhập / sửa NCC, đơn giá mua, số lượng, dòng hàng, điều khoản thanh toán, tạm ứng, ngày về dự kiến, so sánh 2–3 báo giá.
  * Thẩm quyền tính ngay khi nhập (cùng công thức máy chủ); mỗi thay đổi ghi lịch sử, đổi NCC / giá / dời ngày về bắt buộc lý do (EDIT v66).
  */
-function BuyerPanel({ po, onDirty }: { po: VendorPO; onDirty: (dirty: boolean) => void }) {
-  const { pos, skus, me, canDo, org, notify, purchaseCfg, poAction, salesOrders } = useApp();
+function BuyerPanel({ po, test, onState, onSaved }: { po: VendorPO; test?: boolean; onState: (s: BuyState | null) => void; onSaved?: () => void }) {
+  const { pos, skus, me, canDo, org, notify, purchaseCfg, poAction, poTestEdit, salesOrders } = useApp();
   const viewCost = canDo('price.viewCost');
   const [vendor, setVendor] = useState(po.vendor ?? '');
   const [lines, setLines] = useState<PoLine[]>(() => po.lines.map((l) => ({ ...l })));
@@ -486,13 +510,11 @@ function BuyerPanel({ po, onDirty }: { po: VendorPO; onDirty: (dirty: boolean) =
   const needReason = revNeedsReason(revs);
   const quotesChanged = JSON.stringify(patch.quotes ?? []) !== JSON.stringify(po.quotes ?? []) || quoteNote.trim() !== (po.quoteNote ?? '').trim();
   const dirty = revs.length > 0 || quotesChanged;
-  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
-  useEffect(() => () => onDirty(false), [onDirty]);
 
   const errs: string[] = [...poRequestErrors({ lines: clean.length ? clean : lines })];
   if (etaOriginal && !isDate(etaOriginal)) errs.push('Ngày về dự kiến không hợp lệ');
   if (advancePct < 0 || advancePct > 100) errs.push('Tạm ứng trong khoảng 0–100%');
-  if (needReason && reason.trim().length < 3) errs.push('Nhập lý do thay đổi');
+  if (needReason && !test && reason.trim().length < 3) errs.push('Nhập lý do thay đổi');
   const missing = poOrderErrors(preview);
   const route = !missing.length ? purchaseRouting(preview, { cfg: purchaseCfg, pos, skus, viewCost }) : null;
   const total = clean.reduce((a, l) => a + l.qty * l.unitPrice, 0);
@@ -515,28 +537,32 @@ function BuyerPanel({ po, onDirty }: { po: VendorPO; onDirty: (dirty: boolean) =
   const save = () => {
     if (errs.length) return notify(errs[0], 'red');
     if (busy || !dirty) return;
+    if (test) { if (poTestEdit(po.id, patch, reason)) onSaved?.(); return; }
     poAction(po.id, { type: 'EDIT', patch, reason });
   };
+  // v69: nút Lưu / Hoàn tác ở chân bảng trượt luôn gọi bản mới nhất của save / reset
+  const fns = useRef({ save, reset });
+  fns.current = { save, reset };
+  const err = errs[0];
+  useEffect(() => { onState({ dirty, err, busy, save: () => fns.current.save(), reset: () => fns.current.reset() }); }, [dirty, err, busy, onState]);
+  useEffect(() => () => onState(null), [onState]);
 
   return (
-    <section className="mt-5 rounded-lg border border-[rgb(var(--line))] p-3">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Xử lý mua hàng (Phòng Mua)</h3>
-        {dirty && <span className="text-xs text-[rgb(var(--accent-fg))]">Có thay đổi chưa lưu</span>}
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-        <Field label="Nhà cung cấp *" className="sm:col-span-2">
+    <section className="mt-5 rounded-lg border border-[rgb(var(--line))] p-3" data-buy-panel={test ? 'test' : 'buyer'}>
+      <h3 className="mb-3 text-sm font-semibold">{test ? 'Sửa (thử nghiệm)' : 'Xử lý mua hàng (Phòng Mua)'}</h3>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        <Field label="Nhà cung cấp *">
           <div className="flex items-center gap-2">
             <input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} list="po-buy-vendor-list" placeholder="Tên NCC" />
             {vendorTag}
           </div>
         </Field>
         <datalist id="po-buy-vendor-list">{vendorOpts.map((v) => <option key={v} value={v} />)}</datalist>
-        <Field label="Ngày về dự kiến *" className="sm:col-span-2" hint={po.neededBy && etaOriginal > po.neededBy ? `Trễ so với ngày cần hàng ${fmtDate(po.neededBy)}` : po.neededBy ? `Cần hàng trước ${fmtDate(po.neededBy)}` : undefined}>
+        <Field label="Ngày về *" error={po.neededBy && etaOriginal > po.neededBy ? `Trễ so với ngày cần hàng ${fmtDate(po.neededBy)}` : undefined} hint={po.neededBy ? `Cần hàng ${fmtDate(po.neededBy)}` : undefined}>
           <input className={inputCls} type="date" value={etaOriginal} onChange={(e) => setEtaOriginal(e.target.value)} />
         </Field>
-        <Field label="Điều khoản thanh toán" className="sm:col-span-3"><input className={inputCls} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} placeholder="VD: tạm ứng 30%, còn lại 30 ngày sau giao" /></Field>
-        <Field label="Tạm ứng (%)"><input className={cn(inputCls, 'text-right tabular-nums')} type="number" min={0} max={100} value={advancePct || ''} onChange={(e) => setAdvancePct(Number(e.target.value))} /></Field>
+        <Field label="Điều khoản thanh toán"><input className={inputCls} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} placeholder="VD: tạm ứng 30%, 30 ngày" /></Field>
+        <Field label="Tạm ứng (%)"><input className={cn(inputCls, 'text-right tabular-nums')} type="number" min={0} max={100} value={advancePct || ''} onChange={(e) => setAdvancePct(Number(e.target.value))} placeholder="VD: 30" /></Field>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -570,7 +596,7 @@ function BuyerPanel({ po, onDirty }: { po: VendorPO; onDirty: (dirty: boolean) =
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-2">
-        <h4 className="text-[13px] font-semibold">So sánh báo giá NCC <span className="font-normal text-[rgb(var(--muted))]">(2–3 báo giá)</span></h4>
+        <h4 className="text-[13px] font-semibold">So sánh báo giá NCC</h4>
         <button className={cn(btnGhost, btnSm)} disabled={quotes.length >= 3} onClick={() => setQuotes((qs) => [...qs, { id: uid('pq'), vendor: '', amount: 0 }])}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm báo giá</button>
       </div>
       {quotes.length > 0 && (
@@ -596,35 +622,31 @@ function BuyerPanel({ po, onDirty }: { po: VendorPO; onDirty: (dirty: boolean) =
           ))}
         </div>
       )}
-      <Field label="Nhận xét so sánh báo giá" className="mt-3"><textarea className={cn(inputCls, 'min-h-14')} value={quoteNote} onChange={(e) => setQuoteNote(e.target.value)} placeholder="VD: chọn NCC A vì giá thấp hơn 4%, giao sớm 5 ngày" /></Field>
+      <Field label="Nhận xét báo giá" className="mt-3"><textarea className={cn(inputCls, 'min-h-14')} value={quoteNote} onChange={(e) => setQuoteNote(e.target.value)} placeholder="VD: NCC A rẻ hơn 4%, giao sớm 5 ngày" /></Field>
 
-      {missing.length > 0 ? (
-        <p className="mt-3 rounded-lg bg-[rgb(var(--raised))] px-3 py-2 text-[13px] text-[rgb(var(--fg2))]"><b>Cần đủ trước khi đặt hàng:</b> {missing.join('; ')}.</p>
+      {/* cảnh báo nghiệp vụ động: thiếu thông tin để đặt hàng / thẩm quyền */}
+      {!test && (missing.length > 0 ? (
+        <p className="mt-3 rounded-lg bg-[rgb(var(--raised))] px-3 py-2 text-[13px] text-[rgb(var(--fg2))]"><b>Thiếu để đặt hàng:</b> {missing.join('; ')}</p>
       ) : route && (
         <div className={cn('mt-3 rounded-lg px-3 py-2.5 text-[13px]', route.ok ? 'bg-[rgb(var(--ok)/0.1)]' : 'bg-[rgb(var(--accent)/0.08)]')} role="status">
-          {route.ok ? <p><b>Trong thẩm quyền Phòng Mua</b> ({vnd(route.total)}). {dirty ? 'Lưu rồi bấm "Duyệt & Đặt hàng ngay".' : 'Bấm "Duyệt & Đặt hàng ngay".'}</p> : (
+          {route.ok ? <p><b>Trong thẩm quyền Phòng Mua</b> · {vnd(route.total)}</p> : (
             <>
-              <p className="font-semibold">Vượt thẩm quyền Phòng Mua, cần trình Ban Lãnh Đạo:</p>
+              <p className="font-semibold">Vượt thẩm quyền Phòng Mua</p>
               <ul className="mt-1 list-disc pl-5">{route.reasons.map((r) => <li key={r.code + (r.sku ?? '')}>{r.text}</li>)}</ul>
             </>
           )}
         </div>
-      )}
+      ))}
 
       {revs.length > 0 && (
         <div className="mt-3 rounded-lg border border-[rgb(var(--line))] p-3">
-          <p className="text-[13px] font-semibold">Thay đổi sẽ ghi vào lịch sử ({revs.length})</p>
+          <p className="text-[13px] font-semibold">Thay đổi ({revs.length})</p>
           <ul className="mt-1 space-y-0.5 text-[12.5px] text-[rgb(var(--fg2))]">
             {revs.map((r, i) => <li key={i}>{REV_FIELD[r.field]}{r.sku ? ` ${r.sku}` : ''}: {fmtVal(r.oldValue, r.field)} → {fmtVal(r.newValue, r.field)}</li>)}
           </ul>
-          <Field label={needReason ? 'Lý do thay đổi *' : 'Lý do thay đổi'} className="mt-2"><textarea className={cn(inputCls, 'min-h-14')} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: NCC gợi ý hết hàng, chuyển sang NCC B giá tương đương" /></Field>
+          <Field label={needReason && !test ? 'Lý do *' : 'Lý do'} className="mt-2"><textarea className={cn(inputCls, 'min-h-14')} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: NCC B giá tương đương, giao sớm hơn" /></Field>
         </div>
       )}
-
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
-        <button className={btnGhost} disabled={!dirty || busy} onClick={reset}><RotateCcw className="h-4 w-4" aria-hidden />Hoàn tác</button>
-        <button className={btnPrimary} disabled={!dirty || busy || errs.length > 0} title={errs[0]} onClick={save}><Save className="h-4 w-4" aria-hidden />Lưu thông tin mua hàng</button>
-      </div>
     </section>
   );
 }

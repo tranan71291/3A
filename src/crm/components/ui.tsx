@@ -483,10 +483,11 @@ export function Table({ head, children, minW = 760, right, sort, stack = true, s
   const lastVis = Math.max(0, ...head.map((_, i) => i).filter((i) => !vis.includes(i)));
   const pick = head.length > 2 && colPick;
   return (
-    <div className={cn('relative -mx-5', stack && 'max-md:mx-0')}>
+    // v69: bảng kẻ ô đầy đủ có khung riêng → nằm trong lề thẻ (không tràn sát viền thẻ, tránh kẻ đôi)
+    <div className="relative">
       {css && <style>{css}</style>}
       {useSel && sel.length > 0 && (
-        <div className="mx-5 mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-[rgb(var(--accent)/0.08)] px-3 py-1.5 text-[13px]" role="toolbar" aria-label="Thao tác với các dòng đã chọn">
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-[rgb(var(--accent)/0.08)] px-3 py-1.5 text-[13px]" role="toolbar" aria-label="Thao tác với các dòng đã chọn">
           <span className="mr-1 font-medium">Đã chọn {sel.length}</span>
           {(bulk ?? []).map((b) => <button key={b.label} className={cn(btnGhost, btnSm, b.danger && 'text-[rgb(var(--danger-fg))]')} onClick={() => { b.run(sel); setPicked([]); }}>{b.icon && <b.icon className="h-3.5 w-3.5" aria-hidden />}{b.label}</button>)}
           <button className={cn(btnGhost, btnSm)} onClick={() => void copy()}><Copy className="h-3.5 w-3.5" aria-hidden />Sao chép</button>

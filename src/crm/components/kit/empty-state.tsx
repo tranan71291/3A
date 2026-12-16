@@ -33,15 +33,15 @@ export function EmptyArt({ kind }: { kind: EmptyKind }) {
   );
 }
 
-export function EmptyState({ text, hint, art, icon: Icon, steps, action, onAction, actionIcon: AIcon = Plus, secondary, compact }: {
-  /** Câu chính: vì sao trống (vd "Chưa có đơn hàng trong tháng này") */
+export function EmptyState({ text, art, icon: Icon, action, onAction, actionIcon: AIcon = Plus, secondary, compact }: {
+  /** Câu chính, ngắn (vd "Chưa có đơn hàng") */
   text: ReactNode;
-  /** Một câu gợi ý cách làm tiếp */
+  /** v69 (quy tắc mật độ cao): không còn hiển thị câu gợi ý — giữ tham số để không gãy chỗ gọi cũ */
   hint?: ReactNode;
   art?: EmptyKind;
   /** Dùng 1 biểu tượng thay cho hình minh họa (trong thẻ nhỏ, bảng trượt) */
   icon?: KitIcon;
-  /** Tối đa 3 bước ngắn, đánh số */
+  /** v69: không còn hiển thị các bước hướng dẫn — giữ tham số để không gãy chỗ gọi cũ */
   steps?: string[];
   action?: string;
   onAction?: () => void;
@@ -54,19 +54,7 @@ export function EmptyState({ text, hint, art, icon: Icon, steps, action, onActio
       {Icon
         ? <span className="grid h-11 w-11 place-items-center rounded-full bg-[rgb(var(--ink)/0.05)] text-[rgb(var(--fg2))]" aria-hidden><Icon className="h-5 w-5" /></span>
         : !compact && <EmptyArt kind={art ?? 'box'} />}
-      <div className="max-w-md space-y-1">
-        <p className="text-[14.5px] font-medium leading-6 text-[rgb(var(--fg))] [text-wrap:balance]">{text}</p>
-        {hint && <p className="text-[13px] leading-5 text-[rgb(var(--muted))] [text-wrap:pretty]">{hint}</p>}
-      </div>
-      {steps && steps.length > 0 && (
-        <ol className="mt-1 w-full max-w-sm space-y-1.5 text-left">
-          {steps.slice(0, 3).map((s, i) => (
-            <li key={s} className="flex items-start gap-2.5 text-[13px] leading-5 text-[rgb(var(--fg2))]">
-              <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full border border-[rgb(var(--border))] text-[11px] tabular-nums text-[rgb(var(--muted))]" aria-hidden>{i + 1}</span>{s}
-            </li>
-          ))}
-        </ol>
-      )}
+      <p className="max-w-md text-[14.5px] font-medium leading-6 text-[rgb(var(--fg))] [text-wrap:balance]">{text}</p>
       {((action && onAction) || secondary) && (
         <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
           {secondary && <button type="button" className={cn(btnGhost, 'py-2')} disabled={secondary.disabled} onClick={secondary.onClick}>{secondary.icon && <secondary.icon className="h-4 w-4" aria-hidden />}{secondary.label}</button>}

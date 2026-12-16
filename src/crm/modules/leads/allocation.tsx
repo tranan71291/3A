@@ -58,7 +58,7 @@ export function AssignModal({ lead, onClose }: { lead: Lead; onClose: () => void
         <p className="mt-1 text-xs text-[rgb(var(--muted))]">Phân về {d?.name}: {lead.routingReason}</p>
       </div>
       {reps.length === 0 ? (
-        <p className="text-sm text-[rgb(var(--danger-fg))]">Phòng chưa có Sales đang hoạt động. Thêm nhân sự ở Cài đặt &gt; Phòng ban & Nhân sự.</p>
+        <p className="text-sm text-[rgb(var(--danger-fg))]">Phòng chưa có Sales đang hoạt động</p>
       ) : (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-xs font-medium text-[rgb(var(--muted))]">Sales trực thuộc {d?.short}</legend>
@@ -109,7 +109,7 @@ export function LeadCard({ l, now, action, onMenu, compact: small }: { l: Lead; 
 }
 
 export function AllocationPage() {
-  const { myLeads: leads, setLeads, customers, now, routeLeads, acceptLead, canDo, routableDepts, me, role, openLeadForm, notify } = useApp();
+  const { myLeads: leads, setLeads, customers, now, routeLeads, acceptLead, canDo, routableDepts, me, role, openLeadForm, notify, testFree, audit } = useApp();
   const inR = useInRange();
   const [q, setQ] = useSticky('AllocationPage.q', '');
   const [reg, setReg] = useState<'ALL' | Region>('ALL');
@@ -132,14 +132,6 @@ export function AllocationPage() {
     return (!t || [l.company, l.code, l.taxCode ?? '', l.phone].some((v) => v.toLowerCase().includes(t))) && stMatch(st as LeadStatus | 'ALL', stM, (s) => l.status === s) && (reg === 'ALL' || l.region === reg) && (seg === 'ALL' || l.segment === seg) && inR(leadDate(l));
   };
   const scope = leads.filter((l) => inR(leadDate(l)));
-  const total = scope.length;
-  const atLeast = (arr: LeadStatus[]) => scope.filter((l) => arr.includes(l.status)).length;
-  const steps: [string, number][] = [
-    ['Phân về phòng ban', atLeast(['ROUTED', 'ASSIGNED', 'ACCEPTED', 'QUOTED', 'WON', 'LOST'])],
-    ['Trưởng phòng chỉ định', atLeast(['ASSIGNED', 'ACCEPTED', 'QUOTED', 'WON', 'LOST'])],
-    ['Sales tiếp nhận', atLeast(['ACCEPTED', 'QUOTED', 'WON', 'LOST'])],
-    ['Khảo sát & báo giá', atLeast(['QUOTED', 'WON', 'LOST'])],
-  ];
   const unrouted = leads.filter((l) => (l.status === 'NEW' || l.status === 'NURTURE') && match(l));
   const late = scope.filter((l) => isAcceptLate(l, now) || isQuoteOverdue(l, now)).length;
   const depts = role === 'BOD' || role === 'MKT_LEAD' ? routableDepts : routableDepts.filter((d) => d.code === me.dept);
@@ -156,7 +148,7 @@ export function AllocationPage() {
     ...(l.status === 'NURTURE' ? [{ label: 'Đưa về chờ phân phòng', icon: Inbox, onClick: () => setLeads((p) => p.map((x) => (x.id === l.id ? { ...x, status: 'NEW' as LeadStatus } : x))), disabled: !canRoute }] : []),
     ...(['NEW', 'NURTURE', 'ROUTED'].includes(l.status) ? routableDepts.filter((d) => d.code !== l.dept).map((d) => ({ label: `Phân về ${d.short}`, icon: ArrowRight, onClick: () => routeLeads([l.id], d.code), disabled: !canRoute })) : []),
     ...(l.phone ? [{ label: `Gọi ${l.phone}`, icon: Phone, onClick: () => { window.location.href = `tel:${l.phone.replace(/\s/g, '')}`; } }] : []),
-    { label: 'Xóa lead', icon: Trash2, danger: true, disabled: !canDo('lead.create'), onClick: () => setConfirm({ title: 'Xóa lead', message: <>Xóa lead <b>{l.code}</b> {l.company}?</>, onConfirm: () => removeWithUndo(setLeads, l, notify, `Đã xóa lead ${l.code}`) }) },
+    { label: !canDo('lead.create') && testFree ? 'Xóa (thử)' : 'Xóa lead', icon: Trash2, danger: true, disabled: !canDo('lead.create') && !testFree, onClick: () => setConfirm({ title: 'Xóa lead', message: <>Xóa lead <b>{l.code}</b> {l.company}?</>, onConfirm: () => { if (!canDo('lead.create')) audit('TEST_DELETE', `Xóa (thử nghiệm) lead ${l.code} · ${l.status}`, 'WARN'); removeWithUndo(setLeads, l, notify, `Đã xóa lead ${l.code}`); } }) },
   ];
   const limit = (key: string, arr: Lead[], n = 4) => (expanded.includes(key) ? arr : arr.slice(0, n));
   const more = (key: string, arr: Lead[], n = 4) => arr.length > n && (
@@ -223,16 +215,8 @@ export function AllocationPage() {
 
   return (
     <div className="space-y-4">
-      <ol className="kpi-strip grid grid-cols-2 lg:grid-cols-4" aria-label="Quy trình phân lead">
-        {steps.map(([title, n], i) => (
-          <li key={title} className="flex min-w-0 flex-col gap-1 px-4 py-3">
-            <p className="flex items-baseline gap-2 text-[12.5px] text-[rgb(var(--muted))]"><span className="font-mono text-[11px] text-[rgb(var(--faint))]">{String(i + 1).padStart(2, '0')}</span><span className="truncate">{title}</span></p>
-            <p className="text-[22px] font-medium leading-7 tabular-nums">{n}<span className="ml-1 text-xs font-normal text-[rgb(var(--muted))]">/ {total} lead</span></p>
-            <div className="mt-1 h-1 rounded-full bg-[rgb(var(--ink)/0.08)]"><div className="h-full rounded-full" style={{ width: `${total ? (n / total) * 100 : 0}%`, background: i === 3 ? 'rgb(var(--accent))' : 'rgb(var(--fg) / 0.75)' }} /></div>
-          </li>
-        ))}
-      </ol>
-      {late > 0 && <p className="flex items-center gap-2 text-sm text-[rgb(var(--fg2))]"><Clock className="h-4 w-4 text-[rgb(var(--danger-fg))]" aria-hidden />{late} lead quá SLA (tiếp nhận 2 giờ hoặc báo giá 24 giờ), xếp đầu bảng</p>}
+      {/* v70: bỏ dải 4 thẻ quy trình (KPI) — số đếm nằm trên chip trạng thái */}
+      {late > 0 && <p className="flex items-center gap-2 text-sm text-[rgb(var(--fg2))]"><Clock className="h-4 w-4 text-[rgb(var(--danger-fg))]" aria-hidden />{late} lead quá SLA</p>}
 
       <FilterBar q={q} onQ={setQ} placeholder="Tìm MST, tên khách hàng, mã lead…" status={st} onStatus={setSt} extraActive={(reg !== 'ALL' ? 1 : 0) + (seg !== 'ALL' ? 1 : 0)}
         actions={<>

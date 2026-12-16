@@ -22,14 +22,14 @@ const WIDTH: Record<DrawerSize, string> = { sm: 'max-w-[480px]', md: 'max-w-2xl'
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 export function SlideOverDrawer({
-  title, eyebrow, badge, description, onClose, children, footer, actions, size = 'md', primaryAction, secondaryActions, footerNote, bodyClassName,
+  title, eyebrow, badge, onClose, children, footer, actions, size = 'md', primaryAction, secondaryActions, footerNote, bodyClassName,
 }: {
   title: string;
   /** Dòng nhỏ phía trên tiêu đề (mã chứng từ, tên khách…) */
   eyebrow?: string;
   /** Nhãn trạng thái cạnh dòng nhỏ (StatusBadge) */
   badge?: ReactNode;
-  /** Một câu mô tả dưới tiêu đề */
+  /** v69: không còn hiển thị (quy tắc mật độ cao) — giữ để không gãy chỗ gọi cũ */
   description?: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -82,7 +82,7 @@ export function SlideOverDrawer({
               </div>
             )}
             <h2 id={hid} className="mt-0.5 text-[17px] font-semibold leading-6 text-[rgb(var(--fg))] [text-wrap:balance]">{title}</h2>
-            {description && <p className="mt-1 text-[13px] text-[rgb(var(--muted))]">{description}</p>}
+            {/* v69 (quy tắc mật độ cao): không hiển thị câu mô tả dưới tiêu đề — tham số description giữ để không gãy chỗ gọi cũ */}
             {actions && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
           </div>
           <button type="button" className={cn(btnGhost, 'h-8 w-8 shrink-0 p-0')} onClick={onClose} aria-label="Đóng"><X className="h-4 w-4" aria-hidden /></button>

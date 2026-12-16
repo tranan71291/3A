@@ -122,7 +122,7 @@ export function ProgramFormModal({ customerId, programId, onClose }: { customerI
           ))}
           <div className="border-t border-[rgb(var(--line))] pt-3 text-xs text-[rgb(var(--muted))]">
             <p className="mb-1 text-[rgb(var(--fg))]">Người duyệt nội bộ</p>
-            {hold > 0 ? approver : 'Nhập chi phí để xác định người duyệt.'}
+            {hold > 0 ? approver : '—'}
           </div>
         </div>
       </div>

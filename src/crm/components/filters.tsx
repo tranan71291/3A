@@ -9,6 +9,29 @@ import { btnGhost, inputBase, inputCls, inRangeOf, iso, useApp } from '../lib/co
 import type { Claim, DateRange, Opt, Period } from '../lib/types';
 import { cn } from '../lib/utils';
 
+/**
+ * v68 → v69: thanh lọc nhanh dạng chip có số đếm (thay hàng thẻ KPI trên đầu danh sách — v49).
+ * `red`: chip cần xử lý gấp (Trễ hạn, Chờ giải phóng…) hiện badge đỏ khi có; `redLabel` đọc cho trình đọc màn hình.
+ */
+export function QuickChips<T extends string>({ items, value, onChange, counts, red, redLabel = 'cần xử lý', label }: { items: { id: T; label: string }[]; value: T; onChange: (v: T) => void; counts: Record<T, number>; red?: T; redLabel?: string; label: string }) {
+  return (
+    <div className="flex max-w-full gap-1 overflow-x-auto rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--sunken))] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={label}>
+      {items.map((x) => {
+        const n = counts[x.id];
+        const isRed = x.id === red && n > 0;
+        return (
+          <button key={x.id} role="tab" aria-selected={value === x.id} onClick={() => onChange(x.id)}
+            className={cn('flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent))]', value === x.id ? 'bg-[rgb(var(--surface))] text-[rgb(var(--fg))] shadow-sm ring-1 ring-[rgb(var(--line))]' : 'text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]')}>
+            {x.label}
+            {isRed ? <span className="min-w-[18px] rounded-full bg-[rgb(var(--danger))] px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums" aria-label={`${n} ${redLabel}`}>{n}</span>
+              : <span className="font-mono text-[11.5px] font-normal tabular-nums text-[rgb(var(--muted))]">{n}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function periodRange(p: Period, fy: number): DateRange {
   if (p === 'YEAR') return { from: `${fy}-01-01`, to: `${fy}-12-31` };
   const q = Number(p[1]) - 1;
