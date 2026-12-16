@@ -1,4 +1,122 @@
-# 3A CRM v63 (AI Copilot Bước 0: định tuyến Skill, đọc đơn cũ + mới, tách lõi nghiệp vụ, Gemini toàn hệ thống, xác thực tên miền Zalo — nhánh v63)
+# 3A CRM v67 (Định mức vật tư BOM & Lệnh chuyển đổi / Tách–ghép — nhánh v67)
+
+> **Thứ tự triển khai v67:** deploy code v67, rồi chạy `supabase-v67.sql` (Supabase › SQL Editor) — file này **cần `supabase-v66.sql` đã chạy trước** (dùng lại `has_perm`, `po_prefix`). Chạy SQL v67 trước hay sau deploy đều không chặn app cũ (bảng mới, app v66 không ghi `conversionOrders`).
+>
+> **⚠️ THỨ TỰ TRIỂN KHAI v66 (bắt buộc, nếu chưa làm):**
+> 1. Gộp nhánh `v66` và **deploy code v66** (Vercel chạy xong bản v66, mọi người tải lại trang).
+> 2. **Sau đó** mới chạy `supabase-v66.sql` trong Supabase › SQL Editor.
+>
+> Chạy SQL trước khi app v66 lên mạng: app cũ tạo PO không có trạng thái sẽ bị máy chủ chặn ("po_invalid: đề xuất / PO mới phải có trạng thái") — không tạo được PO cho tới khi deploy xong v66. Muốn quay lại: xem đoạn HOÀN TÁC cuối file SQL.
+
+## Cập nhật v67 — Định mức vật tư (BOM) & Lệnh chuyển đổi / Tách–ghép (16/12)
+
+Không đổi định khoản: phiếu kho của lệnh **không gắn đơn bán** nên kế toán v58 không sinh bút toán (`SALE_REVENUE`, `SALE_COGS`, `IN_SALE` giữ nguyên). Lệnh chưa hoàn thành thì **không cộng / trừ tồn thực tế**. Mọi truy vấn chạy bằng JWT người dùng (RLS), không dùng service_role. Bảng mới `conversionOrders` khai báo trong `KEYED_COLLS` (mỗi lệnh 1 dòng), không thuộc `records_cf_guard`; định mức lưu trên sản phẩm (`skus.data.bom`) — sửa định mức không đổi `cf` nên `records_cf_guard` không kiểm tra lại. Không đổi phiên bản dữ liệu (DATA_VERSION giữ 33), không sửa route Next.js, không biến môi trường mới. Chỉ doanh nghiệp Thương mại (phân hệ Kho hàng / Sản phẩm).
+
+### Định mức vật tư (Sản phẩm › chi tiết SKU › Định mức vật tư)
+- **1 cấp**: chỉ ghi vật tư cấu thành trực tiếp cho 1 đơn vị sản phẩm (mã vật tư trong danh mục + số lượng, cho phép lẻ 3 số); vật tư có định mức riêng không tự bung thêm cấp.
+- Sửa ngay trong bảng trượt chi tiết (không popup chồng); người sửa = quyền sửa danh mục (`po.manage`). Kiểm tra: không chứa chính sản phẩm, không trùng dòng, số lượng > 0, mã có trong danh mục.
+- Menu dòng "Định mức vật tư", cột thêm "Định mức" (bộ chọn cột, mặc định ẩn).
+
+### Lệnh chuyển đổi (Kho hàng › Chuyển đổi / Tách–ghép, hoặc từ Đơn bán)
+Logic thuần ở `src/crm/lib/domain/conversion.ts` (không `'use client'`): `computeConversionDiff`, `conversionStockMaps`, `conversionCost`, `planConversion`, `suggestSources`, `convCoverage`, `completionPlan`, `convGuard`, `convSaleStatus`.
+- **Chênh lệch**: `delta = ĐM đích × N − ĐM nguồn × N`. Khả dụng = tồn thực tế kho tổng − đang giữ chỗ (mọi đích) − đơn bán chờ xuất đang giữ mềm − phiếu chờ xuất. Bảng xem trước 3 màu: **xanh dương** thừa (tháo ra nhập lại), **xanh lá** thiếu – lấy từ tồn, **đỏ** thiếu – phải mua (`qtyFromStock = max(0, khả dụng)`, `qtyToPurchase = delta − qtyFromStock`).
+- **Giá vốn đích / SP** = giá vốn nguồn − vật tư tháo ra / SP + vật tư lắp thêm / SP + nhân công / N (giá vốn chuẩn `costPrice`). Hao hụt ghi riêng "Hao hụt của lệnh", không cộng vào giá vốn đích. Không tự ghi đè `costPrice` của SP đích: hiện **giá bình quân gợi ý** và nút **"Cập nhật giá vốn"** (người có quyền xem giá vốn + sửa danh mục, 1 lần, có nhật ký).
+- Trạng thái: `DRAFT` Nháp → **Xác nhận lệnh** (giữ chỗ `CONVERSION` ở kho tổng cho N SP nguồn + vật tư lấy từ tồn; tồn thực tế không đổi) → `WAITING_MATERIAL` Chờ vật tư (có vật tư phải mua; tạo đề xuất mua v66 gắn `conversionOrderId` + `salesOrderId`, gom theo NCC gợi ý của SKU; hàng PR về được **giữ ngay cho lệnh**, đủ thì báo người tạo) → "Bắt đầu thực hiện" → `IN_PROGRESS` → **"Xác nhận hoàn thành"** → `COMPLETED`. `CANCELLED` bắt buộc lý do: nhả mọi giữ chỗ về tồn tự do, đề xuất chưa đặt hàng tự hủy, PO đã đặt giữ nguyên (hàng về vào tồn tự do).
+- **Xác nhận hoàn thành** chỉ Thủ kho (quyền duyệt phiếu kho hoặc quản lý kho tổng), **khác người tạo lệnh** (Giám đốc được, ghi `selfLog` + nhật ký WARN). N cố định; từng vật tư thừa nhập **số thực thu hồi** + phân loại: Hàng mới (nhập kho tổng) / Hàng tháo máy (nhập "Kho hàng tháo máy", tự tạo nếu chưa có) / Hao hụt (không nhập). Thu hồi thiếu tính hao hụt. Sinh phiếu **XK** (N SP nguồn + vật tư lắp thêm, lấy từ giữ chỗ) và **NK** (N SP đích theo giá vốn đích + vật tư thừa), trạng thái Hoàn tất, gắn `convId`. Phiếu của lệnh chỉ xem ở Kho, không hủy lẻ.
+- **Từ đơn bán**: dòng thiếu có định mức hiện nút **"Tạo lệnh chuyển đổi"** (điền sẵn đơn, mã thiếu, số thiếu; gợi ý SP nguồn đủ tồn, ít phải mua nhất). Thẻ trạng thái trên đơn: "Đang chuyển đổi — Chờ mua 2 vật tư", "… Đủ vật tư, chờ bắt đầu thực hiện", "… Đang thực hiện", "Đã chuyển đổi xong". Hoàn thành thì N SP đích được **giữ chỗ cho khách / dự án của đơn** (đơn tự thấy đủ hàng, đơn khác không lấy mất).
+- **Ẩn giá vốn theo quyền**: không có `price.viewCost` (VD Sales tạo lệnh từ đơn bán) thì không thấy giá vốn nguồn / đích, đơn giá vật tư, giá trị hao hụt, giá bình quân — kể cả đơn giá trên phiếu kho của lệnh.
+- Quyền mới `conversion.manage` (tạo / xác nhận / hủy lệnh; mặc định Giám đốc, Trưởng phòng, Sales, Kế toán; Phân quyền › Kho hàng › Lệnh chuyển đổi / tách–ghép). Hàng giữ cho lệnh hiện ở "Hàng giữ chỗ" với nhãn "Lệnh chuyển đổi CD-…", nút "Mở lệnh" (không xuất giao / trả về lẻ).
+
+### Máy chủ (`supabase-v67.sql`, trigger `conversion_guard`)
+Lệnh mới đứng tên chính mình và cần `conversion.manage`; nháp chỉ người tạo / Giám đốc sửa, xóa; sau khi xác nhận khóa SP nguồn / đích, số lượng, kho, nhân công, bảng vật tư, giá vốn dự kiến; danh sách đề xuất mua chỉ được thêm; hoàn thành chỉ Thủ kho, đúng người ghi, khác người tạo (Giám đốc kèm `selfLog`); hủy bắt buộc lý do; lệnh đã hủy / hoàn thành không sửa (trừ ghi 1 lần "đã cập nhật giá vốn"); không xóa lệnh đã xác nhận. `has_perm` thêm mặc định `conversion.manage`, `stock.approve`.
+
+### Tệp
+Mới: `src/crm/lib/domain/conversion.ts`, `src/crm/modules/warehouse/conversion.tsx`, `src/crm/modules/products/bom-editor.tsx`, `supabase-v67.sql`, `scripts/cai-dat-v67.ps1`. Sửa: `App.tsx`, `types.ts`, `core.tsx`, `domain/colls.ts`, `domain/perms.ts`, `catalog.tsx`, `orders.tsx`, `warehouse.tsx`, `inventory.tsx`, `purchase-orders.tsx`, `purchase-drawer.tsx`, `command-palette.tsx`, `src/lib/ai/skills/admin_ops/approvals.ts` (Trợ lý AI: hàng giữ cho lệnh không vào hàng chờ giải phóng, cùng luật app).
+
+## Cập nhật v66 — Đề xuất mua hàng & Đặt hàng (PR → PO → Nhập kho) (16/12)
+
+Không đổi định khoản (nhập kho PO vẫn không sinh bút toán như trước; trả NCC vẫn qua Sổ quỹ), không đổi phiếu kho, không phá quy tắc **không tự duyệt**. Mọi truy vấn chạy bằng JWT người dùng (RLS), không dùng service_role. Không bảng mới: PO vẫn ở `pos` (đã có trong `KEYED_COLLS`, không thuộc `records_cf_guard`); cấu hình ở `$/purchaseCfg`. Không đổi phiên bản dữ liệu (DATA_VERSION giữ 33), không sửa route Next.js, không biến môi trường mới.
+
+### Luồng trạng thái
+`DRAFT` Nháp → `PENDING_PURCHASING` Chờ Phòng Mua → `PURCHASING_REVIEW` Phòng Mua đang xử lý →
+- trong thẩm quyền: **"Duyệt & Đặt hàng ngay"** → `APPROVED_ORDERED` Đã đặt hàng;
+- ngoài thẩm quyền: hiện lý do (VD "Vượt hạn mức 20tr (tổng 25tr)") và **"Trình Ban Lãnh Đạo duyệt"** → `PENDING_BOD` (vào Trung tâm phê duyệt, loại "Đơn mua hàng") → Ban Lãnh Đạo duyệt / trả lại Phòng Mua / từ chối;
+
+→ nhập kho từng phần `PARTIAL_RECEIVED` Về một phần → `COMPLETED` Hoàn tất (hoặc "Chốt thiếu hàng" có lý do). `REJECTED` / `CANCELLED` bắt buộc lý do.
+- "Phòng Mua hàng" = người có quyền `po.manage` (mặc định Giám đốc, Trưởng phòng, Kế toán; đổi trong Phân quyền). Quyền mới `po.request` (tạo đề xuất) mặc định mọi vai trò.
+- "Đề xuất mua hàng" trên đơn bán (phần thiếu hàng) nay tạo **đề xuất chờ Phòng Mua**, không đặt hàng ngay. Người có `po.manage` tạo thì vào thẳng bước xử lý.
+- PO tạo trước v66 (không có trạng thái) giữ nguyên: tự suy Đã đặt / Về một phần / Hoàn tất / Đã hủy, sửa / hủy / mở lại như cũ.
+- Chỉ doanh nghiệp Thương mại (phân hệ "Đặt hàng & hàng về"); doanh nghiệp Sản xuất vẫn mua vật tư qua Kho vật tư.
+
+### Thẩm quyền Phòng Mua (Cài đặt › Quy trình & phê duyệt › Thẩm quyền Phòng Mua hàng — chỉ Giám đốc sửa)
+Vượt một điều kiện là phải trình Ban Lãnh Đạo: tổng đơn **≥ hạn mức** (mặc định 20.000.000 đ); đơn giá một SKU **tăng > X%** (mặc định 5%) so với lần mua gần nhất cùng SKU (PO đã đặt); đơn giá **vượt giá vốn chuẩn** (`costPrice` của SKU); **NCC mới** (chưa từng có PO đã đặt) hoặc **ngoài danh sách NCC chuẩn** (khi danh sách có tên); **tạm ứng > Y%** (mặc định 50%). Tên NCC so sánh sau khi chuẩn hóa (bỏ khoảng trắng thừa, không phân biệt hoa / thường) nên gõ lệch một chút không bị tính là NCC mới. Người không có quyền xem giá vốn không thấy số giá vốn trong lý do.
+Quy trình "Đơn mua hàng vượt thẩm quyền Phòng Mua" (nhóm Mua hàng) có người duyệt cố định là Ban Giám đốc (sửa được SLA); vắng mặt thì dùng Ủy quyền duyệt.
+
+### Không tự duyệt khi vượt thẩm quyền
+Người đề xuất và người đã sửa NCC / đơn giá / dòng hàng không thấy đơn trong hàng chờ và không duyệt được (kể cả khi tắt chính sách "Không tự duyệt"). Ngoại lệ: Giám đốc duy nhất khi bật "Giám đốc duy nhất được tự duyệt" — đơn ghi `selfLog`, nhật ký bảo mật ghi WF_SELF_APPROVE.
+
+### Lưu vết & ngày về
+- Phòng Mua sửa đề xuất đã gửi: mỗi thay đổi 1 dòng `revisions[] { at, by, field, sku, oldValue, newValue, reason }`; đổi NCC / đơn giá / số lượng / bỏ dòng / dời ngày về đã có **bắt buộc lý do**. Khối "Lịch sử chỉnh sửa" trong bảng trượt chi tiết. Báo người đề xuất khi đổi NCC hoặc ngày về muộn hơn ngày cần hàng.
+- So sánh 2–3 báo giá NCC (số tiền, thời gian giao, ghi chú, tệp đính kèm lên kho riêng `crm-attach/<dn>/supply/<mã PO>/`) + nhận xét chọn NCC.
+- `etaOriginal` chốt lúc đặt hàng, không ghi đè; `etaCurrent` + `etaHistory[] { at, by, from, to, reason }` khi "Dời ngày về" (báo người đề xuất, Sales của đơn bán, Sales phụ trách dự án).
+- Cảnh báo (hàm thuần `etaAlert`): Còn ≤ 2 ngày / Về hôm nay / **Trễ X ngày** (đỏ). Màn Đề xuất & PO: lọc nhanh Tất cả / Chờ mua hàng / Chờ BOD duyệt / Đang về / **Trễ hạn** (badge đỏ đếm số), PO trễ lên đầu, dải cảnh báo đỏ. Đơn bán và hồ sơ dự án hiện danh sách đề xuất / PO kèm cảnh báo.
+- Nhập kho từng phần ngay trong bảng trượt (Đặt / Đã nhận / Còn thiếu / Nhận lần này) hoặc theo đợt hàng như cũ; tồn tự do / giữ chỗ / lịch sử kho giữ nguyên cách tính. "Đang đặt Hãng" (Sản phẩm, Trợ lý AI) chỉ tính PO đã đặt, chưa về đủ.
+
+### Máy chủ (`supabase-v66.sql`, trigger `po_guard`)
+Đề xuất mới phải có trạng thái và đứng tên chính người tạo; Phòng Mua tự đặt hàng chỉ khi máy chủ tính lại thấy trong thẩm quyền (`po_route_reasons`, cùng công thức app); đơn chờ Ban Lãnh Đạo chỉ Giám đốc / quản trị doanh nghiệp / người được Giám đốc ủy quyền duyệt, chặn tự duyệt; sau khi đặt khóa NCC, giá, số lượng, ngày về gốc, điều khoản; lịch sử chỉ được thêm; từ chối / hủy / chốt thiếu bắt buộc lý do; nhập kho chỉ PO đã đặt. `$/purchaseCfg` chỉ Giám đốc / quản trị doanh nghiệp ghi được.
+
+### Tệp
+Mới: `src/crm/lib/domain/purchase.ts` (logic thuần, không 'use client'), `src/crm/modules/supply/purchase-form.tsx`, `src/crm/modules/supply/purchase-drawer.tsx`, `src/crm/modules/settings/purchase-authority.tsx`, `supabase-v66.sql`, `scripts/cai-dat-v66.ps1`.
+
+## Cập nhật v65 — AI Copilot Bước 2 + Bước 3 (15/12)
+
+Không đổi định khoản, luồng duyệt, quy tắc không tự duyệt. Mọi truy vấn chạy bằng JWT người hỏi (RLS), không dùng service_role. Không có SQL mới, không có biến môi trường mới, không đổi phiên bản dữ liệu (DATA_VERSION giữ 33 nên quay lại v64 không bị khóa dữ liệu).
+
+### Bước 2 — 4 công cụ đọc (cùng hàm tính với app)
+- `marketing_hub__get_campaign_roi`: đã chi / ngân sách, lead, chốt, doanh thu, CPL, ROI theo chiến dịch hoặc theo tháng — `campaignStats()` trên "lead của tôi" như tab Ngân sách.
+- `marketing_hub__get_content_tasks`: nhiệm vụ nội dung theo ngày / tháng / trạng thái / người phụ trách (mã, họ tên hoặc email); trạng thái thực tế bằng `taskStatusOf()`. Enum trạng thái đủ 5 giá trị (thêm "Đã duyệt").
+- `alux_production__check_production_status`: giai đoạn đơn (`jobStageOf`), câu trạng thái (`jobDetailOf`, giờ Việt Nam), tiền đã thu / còn phải thu, từng lệnh sản xuất (% hoàn thành, trễ hạn, vật tư cần / đã xuất, bản vẽ), lắp đặt gần nhất. Xem được màn Sản xuất thì thấy mọi lệnh; chỉ xem được Đơn hàng thì theo phạm vi đơn (`jobInScope`).
+- `alux_production__get_installation_schedule`: lịch lắp đặt / nghiệm thu trong khoảng ngày (mặc định tuần này), đội, lỗi còn tồn, trạng thái `installView()`, kèm lệnh đã xong chưa hẹn lắp.
+- Skill Sản xuất & lắp đặt bật lại; Skill Marketing Hub hết công cụ khung.
+
+### Bước 3 — 2 công cụ ghi, phải xác nhận
+- `sales_crm__create_quote_draft`: tạo **nháp báo giá** (bảng mới `aiQuoteDrafts`), giá theo bảng giá của loại khách (`TX_TYPE[guessTx(phân khúc)]`, `tierPrice()` như Soạn báo giá). Không ghi thẳng vào `quotes`: báo giá thật vẫn do nhân viên bấm Tạo báo giá nên duyệt giá / GM% giữ nguyên. Nháp hiện ở **Khách hàng › Báo giá › Nháp từ Trợ lý AI** và link `#/<dn>/customers/<mã nháp>`; mở ra là Soạn báo giá điền sẵn, tạo xong nháp tự chuyển "đã dùng".
+- `alux_production__report_material_issue`: ghi **báo cáo sự cố vật tư** (bảng mới `materialIssues`), giá trị ước tính theo giá bình quân (`stockOf()`). Không tự trừ tồn. Kho xem ở **Kho vật tư › Sự cố vật tư** (bảng trượt bên phải): Xác nhận / Không đúng (người báo không tự xác nhận, Giám đốc được và có nhật ký), rồi Lập phiếu kiểm kê như thường.
+- Cả 2 bảng mới khai báo trong `KEYED_COLLS`. `records_cf_guard` và các guard kế toán v58 không áp cho 2 bảng này (chỉ áp đơn bán / khách / lead / sản phẩm / nhiệm vụ nội dung / bút toán / yêu cầu hóa đơn / cấu hình kế toán), chính sách `can_write` của doanh nghiệp vẫn áp dụng.
+- Chống ghi trùng: cùng người, cùng nội dung trong 10 phút thì dùng lại bản đã ghi.
+
+### Cơ chế xác nhận mới (lõi Copilot)
+- Công cụ ghi có `preview`: trước khi hỏi xác nhận, lõi tính bản xem trước CHỈ ĐỌC (khách, dòng hàng, giá, tồn khả dụng, giá trị…). Đầu vào sai (mã hàng không có…) thì báo lỗi luôn, không hỏi xác nhận.
+- App hiện **thẻ xác nhận** dưới câu trả lời của Trợ lý AI; bấm Xác nhận gửi `POST /api/chat` với `execute: [{ tool, input }]` — chạy đúng đầu vào đã xem, không qua AI (AI không đổi được tham số sau khi người dùng duyệt). Cách cũ `confirmed: [tool]` vẫn chạy. Lịch hẹn (`add_calendar_event`) giữ hành vi cũ.
+- `scripts/copilot-test.mjs ask "…" --yes` = bấm Xác nhận từ dòng lệnh (đặt `--yes` sau câu hỏi).
+
+### Tách lõi dùng chung (không đổi kết quả app)
+Chép nguyên văn sang `src/crm/lib/domain/`: `TASK_STATUS`, `CAMP_STATUS`, `WRITER` (marketing); `INSTALL_VIEW`, `installView`, `DESIGN_STATUS` (workshop); `TX_TYPE`, `PRICE_TIER`, `tierPrice`, `guessTx` (sales). `core.tsx` xuất lại đúng tên cũ.
+
+## Cập nhật v64 — AI Copilot Bước 1: 3 công cụ đọc (15/12)
+
+Chỉ ĐỌC dữ liệu, không thêm công cụ ghi; không đổi định khoản, luồng duyệt, quy tắc không tự duyệt. Mọi truy vấn chạy bằng JWT người hỏi (RLS tách doanh nghiệp), không dùng service_role. Không cần SQL mới, không cần biến môi trường mới.
+
+### 1. `admin_ops__get_pending_approvals` — việc đang chờ tôi duyệt
+- Đủ **17 loại** của Trung tâm phê duyệt (thêm Phân lead, Phiếu thu, Nộp tiền mặt, Nội dung, Phiếu kho, Đơn bán, Tiền thu đơn bán, Báo giá xưởng, Bản vẽ, Đề nghị tự tạo). Enum `kind` trong `tools/schema.ts` khớp `ApprovalKind` (kiểm tra lúc biên dịch).
+- Không viết lại luật duyệt: tách phần "chọn việc + bước quy trình" của `useApprovalQueue` thành hàm thuần `approvalCandidates()` (`src/crm/lib/domain/approvals.ts`). App và Trợ lý AI gọi cùng hàm (người duyệt theo bước, ủy quyền, nghỉ phép, quá hạn chuyển cấp trên, không tự duyệt, Giám đốc duyệt thay).
+- Máy chủ chạy giờ UTC nên đọc ngày giờ theo giờ Việt Nam (`VN_CLOCK`); trả hạn xử lý, cờ quá hạn, bước k/n, "duyệt thay" / "đã chuyển cấp trên". GM% chỉ hiện khi có quyền `price.viewCost`. Xem hàng chờ của người khác: chỉ Giám đốc / quản trị 3A.
+
+### 2. `sales_crm__get_product_inventory` — tồn kho và giá
+- Cùng cách tính với thẻ sản phẩm / màn Kho (`stockFigures`): **Thực tế** = tồn tự do + hàng giữ chỗ; **Khả dụng** = tồn tự do − phiếu xuất chờ duyệt (lưu ý: `skus.stock` đã là tồn tự do, hàng giữ chỗ trừ ra lúc giữ, nên không trừ thêm lần nữa). Thêm theo từng kho, giữ chỗ cho dự án, **đang đặt Hãng** (PO chưa về), mức tồn so Min/Max.
+- Giá như catalog.tsx: bán lẻ; đại lý / dự án trống thì theo bán lẻ. Giá vốn và % lãi gộp chỉ trả khi có quyền `price.viewCost`. Chặn nếu tài khoản không xem được phân hệ Sản phẩm.
+- Tìm không dấu: đúng mã > mã bắt đầu bằng > cả cụm > đủ mọi từ; chỉ trả "gần đúng" khi không có mã nào khớp đủ. Hàng lưu trữ chỉ hiện khi gõ đúng mã.
+
+### 3. `sales_crm__get_recent_orders` — đơn đã chốt gần nhất của khách
+- Gộp đơn bán (cả dòng kiểu cũ trước v55.1), đơn Getfly, dự án đã chốt (bỏ dự án đã có đơn tương ứng), đơn xưởng đã nhận cọc (ALUX). Ghi rõ số tiền gồm VAT / trước VAT, đã thu, còn nợ, trạng thái.
+- **Phạm vi giống hệt app:** khối tính "khách của tôi / đơn của tôi / lead của tôi" trong `App.tsx` chuyển nguyên văn sang `src/crm/lib/domain/scope.ts`; App và AI gọi cùng hàm (gồm phạm vi tùy chỉnh trong bảng Phân quyền, quyền xem tất cả, người liên quan của đơn). Khách ngoài phạm vi trả "không tìm thấy". Đơn bán chỉ hiện khi xem được phân hệ Bán hàng.
+- `listRecordsMerged()` nhận thêm `filter` + `match` cho nhóm kiểu cũ: lọc ở cơ sở dữ liệu mà kết quả vẫn giống đọc hết rồi lọc.
+
+### 4. Tách lõi dùng chung (không đổi kết quả của app)
+Chép nguyên văn sang `src/crm/lib/domain/` (perms, workflow, sales, stock, supply, scope, approvals; thêm vào format, colls, workshop); `core.tsx`, `utils.tsx`, `business.tsx`, `getfly.tsx`, `storage.tsx` xuất lại đúng tên cũ. Màn Trung tâm phê duyệt, Kho, Sản phẩm, App (phạm vi), Đơn xưởng gọi hàm dùng chung. Quyền phía máy chủ đọc bảng Phân quyền giống App (`src/lib/ai/core/app-perms.ts`).
+
+### 5. Kiểm thử
+Xem `kiem-thu-v64/ket-qua-kiem-thu-v64.txt` trong gói: TypeScript chặt (React types thật) không thêm lỗi nào so với `main`; hàng chờ duyệt app main vs v64 trùng 100%; Trợ lý AI vs app (cùng dữ liệu, TZ Việt Nam) trùng 100% cả danh sách lẫn số tiền / hạn / người gửi; tồn kho và đơn gần đây so với chính mã app `main` trùng 100%; kiểm thử đột biến xác nhận bộ so sánh bắt được lỗi.
 
 ## Cập nhật v63 — AI Copilot Bước 0 (03/12)
 

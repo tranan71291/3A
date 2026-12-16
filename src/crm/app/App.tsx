@@ -10,16 +10,22 @@ import { Skeleton } from '../components/ui';
 import { fundUsage, scoreLead, shipmentAllocation } from '../lib/business';
 import { canon, cloudMessage, statsOf } from '../lib/cloud';
 import { industryProfilesEff, tenantIndustry, termsOf } from '../lib/industry';
-import { addDaysISO, AVATARS, bizMode, blockersOf, btnBase, btnGhost, BUSINESS_PROFILE, C, canSeeConv, cloud, CLOUD_ON, CloudError, compact, CONSOLE_TABS, Ctx, DATA_VERSION, dataKey, DATE_PAGES, daysTo, DEFAULT_MFG_CONFIG, DEFAULT_SCOPE, defaultTenantReg, DEMO_PASSWORD, EMAIL_PRESET, EMPTY_CUSTOMER, findByTax, fmtDate, fmtN, fold, GF_ALL, GRAD, INITIAL_AI_QUOTA, INITIAL_BUDGET, INITIAL_CATEGORIES, INITIAL_CLAIMS, INITIAL_COMPANY, INITIAL_CUSTOMERS, INITIAL_DEPARTMENTS, INITIAL_DOCS, INITIAL_EMAIL, INITIAL_GETFLY, INITIAL_GETFLY_ORDERS, INITIAL_HUB_CFG, INITIAL_MKT_ITEMS, INITIAL_NOTIFY_RULES, INITIAL_PERMS, INITIAL_PLATFORM_ADMINS, INITIAL_POLICY, INITIAL_POP_DOCS, INITIAL_PROGRAMS, INITIAL_SECURITY, INITIAL_SEGMENTS, INITIAL_SKUS, INITIAL_SOURCES, INITIAL_TIER_RULES, INITIAL_USERS, INITIAL_WAREHOUSES, INITIAL_ZNS, inputCls, isAcceptLate, isoDay, isPlatformEmail, isQuoteOverdue, LAST_ORG_KEY, LEGACY_STORE_KEY, lineNet, LOST_REASON, MAIN_WH, MODULE_ICON, MODULE_LABEL, MODULE_SHORT, ModuleBoundary, moduleEnabled, MODULES, NAV_GROUPS, nextCode, nextVoucherCode, oldDataKey, orgByEmail, orgIdIssue, orgOf, ORGS, PLATFORM_KEY, PLATFORM_TENANT, QUOTE_SLA_MS, receivedReservedFor, ROLE_LABEL, ROLE_PERSONA, ROLES, saleGoodsBack, saleIssQ, saleIssued, saleLineNet, salePaid, saleResOf, saleRetQ, secretKeep, secretless, SESSION_KEY, snapPrefix, sourceFromChannel, stickyReset, stickyStore, storage, TENANT_PLAN, tenantCloudStats, TenantSync, THEME_CSS, TIERS, todayISO, UI_KEY, uid, v18DataKey, vnd, WF_POLICY, wfAmountOf, wfFormVals, wfNeeds, wfReasons, znsPhone } from '../lib/core';
+import { addDaysISO, AVATARS, bizMode, blockersOf, btnBase, btnGhost, BUSINESS_PROFILE, C, canSeeConv, cloud, CLOUD_ON, CloudError, compact, CONSOLE_TABS, Ctx, DATA_VERSION, dataKey, DATE_PAGES, daysTo, DEFAULT_MFG_CONFIG, defaultTenantReg,DEMO_PASSWORD, EMAIL_PRESET, EMPTY_CUSTOMER, findByTax, fmtDate, fmtN, fold, GF_ALL, GRAD, INITIAL_AI_QUOTA, INITIAL_BUDGET, INITIAL_CATEGORIES, INITIAL_CLAIMS, INITIAL_COMPANY, INITIAL_CUSTOMERS, INITIAL_DEPARTMENTS, INITIAL_DOCS, INITIAL_EMAIL, INITIAL_GETFLY, INITIAL_GETFLY_ORDERS, INITIAL_HUB_CFG, INITIAL_MKT_ITEMS, INITIAL_NOTIFY_RULES, INITIAL_PERMS, INITIAL_PLATFORM_ADMINS, INITIAL_POLICY, INITIAL_POP_DOCS, INITIAL_PROGRAMS, INITIAL_SECURITY, INITIAL_SEGMENTS, INITIAL_SKUS, INITIAL_SOURCES, INITIAL_TIER_RULES, INITIAL_USERS, INITIAL_WAREHOUSES, INITIAL_ZNS, inputCls, isAcceptLate, isoDay, isPlatformEmail, isQuoteOverdue, LAST_ORG_KEY, LEGACY_STORE_KEY, lineNet, LOST_REASON, MAIN_WH, MODULE_ICON, MODULE_LABEL, MODULE_SHORT, ModuleBoundary, moduleEnabled, MODULES, NAV_GROUPS, nextCode, nextVoucherCode, oldDataKey, orgByEmail, orgIdIssue, orgOf, ORGS, PLATFORM_KEY, PLATFORM_TENANT, QUOTE_SLA_MS, receivedReservedFor, ROLE_LABEL, ROLE_PERSONA, ROLES, saleGoodsBack, saleIssQ, saleIssued, saleLineNet, salePaid, saleResOf, saleRetQ, secretKeep, secretless, SESSION_KEY, snapPrefix, sourceFromChannel, stickyReset, stickyStore, storage, TENANT_PLAN, tenantCloudStats, TenantSync, THEME_CSS, TIERS, todayISO, UI_KEY, uid, v18DataKey, vnd, WF_POLICY, wfAmountOf, wfFormVals, wfNeeds, wfReasons, znsPhone } from '../lib/core';
 import { buildGetflyPayload, financialsFromOrders, salePendingQ, saleReturned, saleStock, saleTotals } from '../lib/getfly';
 import { diffJournal, expectedEntries, invCode, invFromLegacy, invoiceView } from '../lib/accounting';
 import { LoginScreen, orgDefaults, pathOrgOf, registerOrgs, regsFromStored, setPathOrg } from '../lib/modules';
 import { initialNotices } from '../lib/notify';
 import { encryptBackup, hashPassword, verifyPassword } from '../lib/security';
 import { listSnapshots, migrateData, takeSnapshot, withDefaults } from '../lib/storage';
-import type { CustomerFormOpts, InvoiceInfo, InvoiceReq, JEntry, SaleFile, UserPrefs,Action, Activity, AiQuotaCfg, AllocSnapshot, AnyRec, AppCtx, ApprovalDecision, ApprovalKind, ApprovalLog, Audience, AuditLevel, AuditLog, Automation, AutoRun, BannerSpec, Brief, Budget, BudgetCategory, Campaign, CashDraft, CashEntry, CfDef, IndustryProfile, Resource, Channel, ChatChannel, Claim, CompanyInfo, ConsoleTab, ContentVersion, Customer, CustomerSource, DataScope, DateRange, Department, DeptCode, DocItem, DocTemplate, DraftProduct, EmailConfig, GeneratedDoc, GetflyConfig, GetflyLog, GetflyOrderRec, GlobalFilter, HubCfg, InstallJob, InvMove, InvMoveType, Job, KbItem, KpiTarget, LayoutAssign, LayoutVer, Lead, LostReason, MfgConfig, MktContent, MktImage, MktItem, MktTask, Module, MsgLog, Notice, NoticeKind, NotifyEvent, Org, OrgChoices, Perms, PlatformLog, PoAllocation, Policy, PopDocDef, Post, PriceItem, Program, Quote, QuoteStatus, Receipt, RemoteBatch, Role, RowComment, SaleDelivery, SaleInvReq, SaleLine, SalePay, SalePayExtra, SalePayment, SalesOrder, SaleStatus, SaleStockData, SecurityPolicy, SegmentDef, SegmentRules, SkuItem, SocialPost, StockItem, StockMove, StockMoveType, StockReservation, StockVoucher, StoredData, SyncInfo, TenantPlan, TenantReg, TierRule, ToastT, Tone, User, UserPerm, VendorPO, WarehouseInfo, WfCtx, WfDecideArgs, WfDecision, WfDef, WfDelegation, WfPolicy, WfRun, WfRunStatus, WfSubject, WorkOrder, ZaloConv, ZaloMsg, ZnsConfig, ZnsTemplateKey } from '../lib/types';
+import type { ConversionOrder, ResKind, CustomerFormOpts, InvoiceInfo, InvoiceReq, JEntry, SaleFile, UserPrefs,Action, Activity, AiQuotaCfg, AllocSnapshot, AnyRec, AppCtx, ApprovalDecision, ApprovalKind, ApprovalLog, Audience, AuditLevel, AuditLog, Automation, AutoRun, BannerSpec, Brief, Budget, BudgetCategory, Campaign, CashDraft, CashEntry, CfDef, IndustryProfile, Resource, Channel, ChatChannel, Claim, CompanyInfo, ConsoleTab, ContentVersion, Customer, CustomerSource, DateRange,Department, DeptCode, DocItem, DocTemplate, DraftProduct, EmailConfig, GeneratedDoc, GetflyConfig, GetflyLog, GetflyOrderRec, GlobalFilter, HubCfg, InstallJob, InvMove, InvMoveType, Job, MaterialIssue, AiQuoteDraft, KbItem, KpiTarget, LayoutAssign, LayoutVer, Lead, LostReason, MfgConfig, MktContent, MktImage, MktItem, MktTask, Module, MsgLog, Notice, NoticeKind, NotifyEvent, Org, OrgChoices, Perms, PlatformLog, PoAllocation, Policy, PopDocDef, Post, PriceItem, Program, Quote, QuoteStatus, Receipt, RemoteBatch, Role, RowComment, SaleDelivery, SaleInvReq, SaleLine, SalePay, SalePayExtra, SalePayment, SalesOrder, SaleStatus, SaleStockData, SecurityPolicy, SegmentDef, SegmentRules, SkuItem, SocialPost, StockItem, StockMove, StockMoveType, StockReservation, StockVoucher, StoredData, SyncInfo, TenantPlan, TenantReg, TierRule, ToastT, Tone, User, UserPerm, VendorPO, PoAct, PurchaseCfg, Shipment, WarehouseInfo, WfCtx, WfDecideArgs, WfDecision, WfDef, WfDelegation, WfPolicy, WfRun, WfRunStatus, WfSubject, WorkOrder, ZaloConv, ZaloMsg, ZnsConfig, ZnsTemplateKey } from '../lib/types';
 import { cn, initialLeads, initialMoves, initialPOs, initialQuotes, initialReservations, syncCatalog, wfApprovers, wfMerge, wfPath } from '../lib/utils';
 import { stockOf } from '../lib/workshop';
+import { dataScopes, scopedCustomers, scopedLeads, scopedSales } from '../lib/domain/scope';
+import { applyPoAction, PURCHASE_CFG_DEFAULT, statusAfterReceive, vendorClean, type PoActCtx } from '../lib/domain/purchase';
+import { poLineStats, poStatusOf, PO_INBOUND, PO_PRE_ORDER } from '../lib/domain/supply';
+import { availableOf, avgCostSuggest, completionPlan, consumeConvHeld, conversionStockMaps, convCoverage, convGuard, convReceiveTake, convSelfComplete, CONV_REASON_IN, CONV_REASON_OUT, findUsedWh, nextConvCode, planConversion, r3, releaseConvHeld, surplusErrors, USED_WH_CODE, USED_WH_NAME, type ConvCtx } from '../lib/domain/conversion';
+import { whQty } from '../lib/domain/stock';
+import { wfBods, wfHasPerm } from '../lib/domain/workflow';
 import { AiChatBot } from '../modules/ai/copilot-plus';
 import { InstallModule } from '../modules/alux/install';
 import { InventoryModule } from '../modules/alux/materials';
@@ -54,6 +60,7 @@ import { StaffModule } from '../modules/staff/staff';
 import { SupplyModule } from '../modules/supply/purchase-orders';
 import { TaskBadge, TasksModule } from '../modules/tasks/tasks';
 import { applyVoucher, WarehouseModule } from '../modules/warehouse/warehouse';
+import { ConversionDrawer } from '../modules/warehouse/conversion';
 import { ZaloHubPage } from '../modules/zalo/zalo-hub';
 
 export default function DashboardApp() {
@@ -102,10 +109,18 @@ export default function DashboardApp() {
   const [quotes, setQuotes] = useState<Quote[]>(initialQuotes);
   const [skus, setSkus] = useState<SkuItem[]>(INITIAL_SKUS);
   const [pos, setPos] = useState<VendorPO[]>(initialPOs);
+  /** v66: thẩm quyền Phòng Mua; PO đang mở ở bảng trượt (mở từ hàng chờ duyệt, đơn bán, dự án) */
+  const [purchaseCfg, setPurchaseCfg] = useState<PurchaseCfg>(PURCHASE_CFG_DEFAULT);
+  const [openPo, setOpenPo] = useState<string | null>(null);
   const [reservations, setReservations] = useState<StockReservation[]>(initialReservations);
   const [moves, setMoves] = useState<StockMove[]>(initialMoves);
   const [warehouses, setWarehouses] = useState<WarehouseInfo[]>(INITIAL_WAREHOUSES);
   const [stockVouchers, setStockVouchers] = useState<StockVoucher[]>([]);
+  /** v67: lệnh chuyển đổi / tách–ghép (mỗi lệnh 1 dòng, KEYED_COLLS); lệnh đang mở ở bảng trượt */
+  const [conversionOrders, setConversionOrders] = useState<ConversionOrder[]>([]);
+  const [openConv, setOpenConv] = useState<string | null>(null);
+  const [convPreset, setConvPreset] = useState<Partial<ConversionOrder> | null>(null);
+  const startConversion = (preset?: Partial<ConversionOrder>) => { setConvPreset(preset ?? {}); setOpenConv('new'); };
   const [zaloConvs, setZaloConvs] = useState<ZaloConv[]>([]);
   const [zaloMsgs, setZaloMsgs] = useState<ZaloMsg[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -133,6 +148,9 @@ export default function DashboardApp() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [stockMoves, setStockMoves] = useState<InvMove[]>([]);
+  /** v65: báo cáo hao hụt vật tư; nháp báo giá do Trợ lý AI tạo (mỗi bản ghi 1 dòng, KEYED_COLLS) */
+  const [materialIssues, setMaterialIssues] = useState<MaterialIssue[]>([]);
+  const [aiQuoteDrafts, setAiQuoteDrafts] = useState<AiQuoteDraft[]>([]);
   const [cashEntries, setCashEntries] = useState<CashEntry[]>([]);
   // v58: yêu cầu xuất hóa đơn (bảng riêng) + bút toán đã ghi sổ
   const [invoiceRequests, setInvoiceRequests] = useState<InvoiceReq[]>([]);
@@ -168,7 +186,7 @@ export default function DashboardApp() {
   const [cloudBusy, setCloudBusy] = useState(false);
   const orgRef = useRef<string>(ORGS[0].id);
   const [openJobId, setOpenJobId] = useState<string | null>(null);
-  const [composer, setComposer] = useState<{ leadId?: string; customerId?: string; docId?: string; quoteId?: string; mode?: 'QUOTE' | 'CONTRACT'; view?: boolean; edit?: boolean; reviseOf?: string } | null>(null);
+  const [composer, setComposer] = useState<{ leadId?: string; customerId?: string; docId?: string; quoteId?: string; mode?: 'QUOTE' | 'CONTRACT'; view?: boolean; edit?: boolean; reviseOf?: string; aiDraftId?: string } | null>(null);
   const [winFor, setWinFor] = useState<string | null>(null);
   const [range, setRange] = useState<DateRange>(() => periodRange('YEAR', INITIAL_BUDGET.fiscalYear));
   const [leadForm, setLeadForm] = useState<{ asProject?: boolean; id?: string } | null>(null);
@@ -208,15 +226,15 @@ export default function DashboardApp() {
     policy: [policy, setPolicy, INITIAL_POLICY], programs: [programs, setPrograms, INITIAL_PROGRAMS], claims: [claims, setClaims, INITIAL_CLAIMS],
     perms: [perms, setPerms, INITIAL_PERMS], segments: [segments, setSegments, INITIAL_SEGMENTS], categories: [categories, setCategories, INITIAL_CATEGORIES],
     popDocs: [popDocs, setPopDocs, INITIAL_POP_DOCS], sources: [sources, setSources, INITIAL_SOURCES], mktItems: [mktItems, setMktItems, INITIAL_MKT_ITEMS],
-    company: [company, setCompany, INITIAL_COMPANY], quotes: [quotes, setQuotes, initialQuotes], skus: [skus, setSkus, INITIAL_SKUS], pos: [pos, setPos, initialPOs],
-    reservations: [reservations, setReservations, initialReservations], moves: [moves, setMoves, initialMoves], warehouses: [warehouses, setWarehouses, INITIAL_WAREHOUSES], stockVouchers: [stockVouchers, setStockVouchers, []], zaloConvs: [zaloConvs, setZaloConvs, []], zaloMsgs: [zaloMsgs, setZaloMsgs, []], campaigns: [campaigns, setCampaigns, []], contents: [contents, setContents, []], banners: [banners, setBanners, []], audiences: [audiences, setAudiences, []], automations: [automations, setAutomations, []], autoRuns: [autoRuns, setAutoRuns, []], kb: [kb, setKb, []], mktTasks: [mktTasks, setMktTasks, []], briefs: [briefs, setBriefs, []], draftProducts: [draftProducts, setDraftProducts, []], socialPosts: [socialPosts, setSocialPosts, []], kpiTargets: [kpiTargets, setKpiTargets, []], contentVersions: [contentVersions, setContentVersions, []], mktImages: [mktImages, setMktImages, []], aiQuota: [aiQuota, setAiQuota, INITIAL_AI_QUOTA], hubCfg: [hubCfg, setHubCfg, INITIAL_HUB_CFG], docTemplates: [docTemplates, setDocTemplates, []],
+    company: [company, setCompany, INITIAL_COMPANY], quotes: [quotes, setQuotes, initialQuotes], skus: [skus, setSkus, INITIAL_SKUS], pos: [pos, setPos, initialPOs], purchaseCfg: [purchaseCfg, setPurchaseCfg, PURCHASE_CFG_DEFAULT],
+    reservations: [reservations, setReservations, initialReservations], moves: [moves, setMoves, initialMoves], warehouses: [warehouses, setWarehouses, INITIAL_WAREHOUSES], stockVouchers: [stockVouchers, setStockVouchers, []], conversionOrders: [conversionOrders, setConversionOrders, []], zaloConvs: [zaloConvs, setZaloConvs, []], zaloMsgs: [zaloMsgs, setZaloMsgs, []], campaigns: [campaigns, setCampaigns, []], contents: [contents, setContents, []], banners: [banners, setBanners, []], audiences: [audiences, setAudiences, []], automations: [automations, setAutomations, []], autoRuns: [autoRuns, setAutoRuns, []], kb: [kb, setKb, []], mktTasks: [mktTasks, setMktTasks, []], briefs: [briefs, setBriefs, []], draftProducts: [draftProducts, setDraftProducts, []], socialPosts: [socialPosts, setSocialPosts, []], kpiTargets: [kpiTargets, setKpiTargets, []], contentVersions: [contentVersions, setContentVersions, []], mktImages: [mktImages, setMktImages, []], aiQuota: [aiQuota, setAiQuota, INITIAL_AI_QUOTA], hubCfg: [hubCfg, setHubCfg, INITIAL_HUB_CFG], docTemplates: [docTemplates, setDocTemplates, []],
     genDocs: [genDocs, setGenDocs, []], salesOrders: [salesOrders, setSalesOrders, []], wfDefs: [wfDefs, setWfDefs, []], wfRuns: [wfRuns, setWfRuns, []], wfPolicy: [wfPolicy, setWfPolicy, WF_POLICY], wfDelegations: [wfDelegations, setWfDelegations, []], tierRules: [tierRules, setTierRules, INITIAL_TIER_RULES], getflyOrders: [getflyOrders, setGetflyOrders, INITIAL_GETFLY_ORDERS],
     getfly: [getfly, setGetfly, INITIAL_GETFLY], notices: [notices, setNotices, initialNotices], emailCfg: [emailCfg, setEmailCfg, INITIAL_EMAIL], zns: [zns, setZns, INITIAL_ZNS],
     userPrefs: [userPrefs, setUserPrefs, []],
     invoiceRequests: [invoiceRequests, setInvoiceRequests, []], journalEntries: [journalEntries, setJournalEntries, []],
     notifyRules: [notifyRules, setNotifyRules, INITIAL_NOTIFY_RULES], docs: [docs, setDocs, INITIAL_DOCS], comments: [comments, setComments, []], channels: [channels, setChannels, []], posts: [posts, setPosts, []], approvalLogs: [approvalLogs, setApprovalLogs, []],
     auditLogs: [auditLogs, setAuditLogs, []], security: [security, setSecurity, INITIAL_SECURITY], workOrders: [workOrders, setWorkOrders, []], installJobs: [installJobs, setInstallJobs, []],
-    jobs: [jobs, setJobs, []], receipts: [receipts, setReceipts, []], stockItems: [stockItems, setStockItems, []], stockMoves: [stockMoves, setStockMoves, []], cashEntries: [cashEntries, setCashEntries, []], priceItems: [priceItems, setPriceItems, []], mfgConfig: [mfgConfig, setMfgConfig, DEFAULT_MFG_CONFIG],
+    jobs: [jobs, setJobs, []], receipts: [receipts, setReceipts, []], stockItems: [stockItems, setStockItems, []], stockMoves: [stockMoves, setStockMoves, []], materialIssues: [materialIssues, setMaterialIssues, []], aiQuoteDrafts: [aiQuoteDrafts, setAiQuoteDrafts, []], cashEntries: [cashEntries, setCashEntries, []], priceItems: [priceItems, setPriceItems, []], mfgConfig: [mfgConfig, setMfgConfig, DEFAULT_MFG_CONFIG],
   };
   /** Đọc toàn bộ dữ liệu để lưu / sao lưu; bỏ khóa bí mật (API key, mật khẩu SMTP, secret ZNS) */
   const collectData = (): Record<string, unknown> => {
@@ -492,25 +510,14 @@ export default function DashboardApp() {
   const gfLead = (l: Lead) => (gf.region === 'ALL' || l.region === gf.region) && (gf.dept === 'ALL' || l.dept === gf.dept) && (gf.brand === 'ALL' || !!l.boqItems?.some((b) => brandOf(b.code) === gf.brand));
   /** Phạm vi lead theo vai trò (+ bộ lọc toàn cục) */
   /** Phạm vi dữ liệu: ngoại lệ tài khoản > cấu hình vai trò > mặc định (BOD, Marketing toàn bộ; Trưởng phòng theo phòng; Sales của mình; Kế toán đơn đã chốt) */
-  const scope: DataScope = (me && (perms.users?.[me.id]?.scope ?? perms.scope?.[role])) || DEFAULT_SCOPE[role];
+  // v64: cách tính phạm vi chuyển nguyên văn sang lib/domain/scope.ts (Trợ lý AI dùng cùng hàm), kết quả không đổi
   const canX = (a: Action) => myPerm?.actions?.[a] ?? (perms.actions[a] ?? INITIAL_PERMS.actions[a] ?? []).includes(role);
-  const leadScope: DataScope = canX('lead.viewAll') ? 'ALL' : scope;
-  const custScope: DataScope = canX('customer.viewAll') ? 'ALL' : scope;
-  const saleScope: DataScope = canX('sale.viewAll') ? 'ALL' : scope;
-  const myLeads = (!me ? [] : leadScope === 'ALL' ? leads
-    : leadScope === 'DEPT' ? leads.filter((l) => l.dept === me.dept)
-    : leadScope === 'OWN' ? leads.filter((l) => l.assignee === me.id)
-    : leads.filter((l) => l.status === 'WON')).filter(gfLead);
+  const { leadScope, custScope, saleScope } = dataScopes(perms, me, role, canX);
+  const myLeads = (!me ? [] : scopedLeads(leadScope, me, leads)).filter(gfLead);
   /** Phạm vi khách hàng: của mình = khách phụ trách (AM, đơn hàng, lead được giao); phòng ban = khách của phòng */
-  const myCustomers = !me ? [] : custScope === 'OWN'
-    ? customers.filter((c) => c.amId === me.id || jobs.some((j) => j.customerId === c.id && j.ownerId === me.id) || leads.some((l) => l.assignee === me.id && (l.customerId === c.id || (!!l.taxCode && l.taxCode === c.taxCode))))
-    : custScope === 'DEPT' ? customers.filter((c) => c.dept === me.dept || users.find((u) => u.id === c.amId)?.dept === me.dept || jobs.some((j) => j.customerId === c.id && j.dept === me.dept))
-    : customers;
+  const myCustomers = !me ? [] : scopedCustomers(custScope, me, { customers, jobs, leads, users });
   // v61: người được thêm vào "Người liên quan" của đơn thấy đơn đó dù ngoài phạm vi; phòng ban của đơn (nếu ghi) tính cho phạm vi phòng ban
-  const watching = (o: SalesOrder) => !!me && !!o.watchers?.includes(me.id);
-  const mySales = !me ? [] : saleScope === 'OWN' ? salesOrders.filter((o) => o.by === me.id || watching(o))
-    : saleScope === 'DEPT' ? salesOrders.filter((o) => o.by === me.id || watching(o) || (!!me.dept && (o.dept ? o.dept === me.dept : users.find((u) => u.id === o.by)?.dept === me.dept)))
-    : salesOrders;
+  const mySales = !me ? [] : scopedSales(saleScope, me, { salesOrders, users });
   /** v55.1: tùy chọn cá nhân của người đang đăng nhập; ghi một khóa = cập nhật bản ghi của chính mình (RLS chỉ cho ghi hàng của mình) */
   const myPrefs = (me ? userPrefs.find((p) => p.id === me.id)?.prefs : undefined) ?? {};
   const setMyPref = (key: string, value: unknown) => {
@@ -807,7 +814,7 @@ export default function DashboardApp() {
   };
 
   const [reqOpen, setReqOpen] = useState<string | null>(null);
-  useEffect(() => { setReqOpen(null); setOpenSale(null); }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setReqOpen(null); setOpenSale(null); setOpenPo(null); }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   const wfFirstApprovers = (key: string, s: WfSubject) => { const d = wfDef(key); const st = d ? wfPath(d, s)[0] : undefined; return st ? wfApprovers(st, s, wfCtx()).map((x) => x.u) : []; };
   const tellApprovers = (who: User[], title: string, body: string) => who.filter((u) => u.id !== me?.id).forEach((u) => dispatch('APPROVAL_RESULT', { to: u, title, body, module: 'tasks' }));
   const wfSubmit: AppCtx['wfSubmit'] = (key, title, form, files, runId) => {
@@ -988,10 +995,14 @@ export default function DashboardApp() {
     notify(`Đã tách: ${o.code} giao phần có sẵn, ${code} chờ hàng về`, 'teal');
   };
 
+  /**
+   * v66: phần thiếu của đơn bán → ĐỀ XUẤT mua hàng (chờ Phòng Mua), không đặt hàng ngay. NCC gợi ý theo SKU (Phòng Mua đổi được,
+   * có lưu vết); đơn giá điền sẵn giá vốn chỉ khi người đề xuất được xem giá vốn. Người có quyền Phòng Mua tạo thì vào thẳng bước xử lý.
+   */
   const purchaseForSale = (id: string) => {
     const o = salesOrders.find((x) => x.id === id);
     if (!o || !me) return;
-    if (!canAct('po.manage')) return notify('Bạn chưa có quyền lập phiếu đặt hàng, báo Trưởng phòng hoặc Kế toán', 'red');
+    if (!canAct('po.request') && !canAct('po.manage')) return notify('Bạn chưa có quyền tạo đề xuất mua hàng', 'red');
     const short = saleStock(o, stockData()).filter((x) => x.short > 0 && x.l.kind === 'SKU' && x.l.ref);
     if (!short.length) return notify(saleStock(o, stockData()).some((x) => x.short > 0) ? 'Vật tư thiếu: lập phiếu nhập ở phân hệ Vật tư' : 'Đơn đủ hàng, không cần đặt thêm', 'orange');
     const byVendor = new Map<string, { k: SkuItem; qty: number }[]>();
@@ -1003,21 +1014,31 @@ export default function DashboardApp() {
     }
     let seq = Math.max(0, ...pos.map((p) => Number(p.code.match(/(\d+)$/)?.[1] ?? 0)));
     const d = todayISO();
-    const made: VendorPO[] = [...byVendor.entries()].map(([vendor, ls]) => {
+    const ctx = poCtx();
+    if (!ctx) return;
+    const seeCost = canAct('price.viewCost');
+    const made: VendorPO[] = [];
+    for (const [vendor, ls] of byVendor.entries()) {
       seq += 1;
       const prefix = fold(vendor).replace(/[^a-z0-9]/g, '').slice(0, 6).toUpperCase() || 'NCC';
       const lead = Math.max(0, ...ls.map((x) => x.k.leadTimeDays || 0));
-      return {
-        id: uid('po'), code: `PO-${prefix}-${d.slice(0, 4)}-${String(seq).padStart(4, '0')}`, vendor, orderDate: d, expectedDate: addDaysISO(d, lead), purpose: o.customerId || o.leadId ? 'MIXED' : 'STOCK',
+      const need = o.deliverAt?.slice(0, 10);
+      const draft: VendorPO = {
+        id: uid('po'), code: `PO-${prefix}-${d.slice(0, 4)}-${String(seq).padStart(4, '0')}`, vendor: vendorClean(vendor), orderDate: d, expectedDate: need || addDaysISO(d, lead), purpose: o.customerId || o.leadId ? 'MIXED' : 'STOCK',
         note: `Đề xuất từ đơn bán ${o.code} (${o.customer})`, shipments: [], createdBy: me.id,
-        lines: ls.map((x) => ({ sku: x.k.sku, qty: x.qty, unitPrice: x.k.costPrice || x.k.dealerPrice || x.k.basePrice, allocations: o.leadId ? [{ kind: 'LEAD' as const, refId: o.leadId, qty: x.qty }] : o.customerId ? [{ kind: 'CUSTOMER' as const, refId: o.customerId, qty: x.qty }] : [] })),
+        status: 'DRAFT', requestedBy: me.id, salesOrderId: o.id, ...(o.leadId ? { projectId: o.leadId } : {}), ...(need ? { neededBy: need } : {}),
+        lines: ls.map((x) => ({ sku: x.k.sku, qty: x.qty, unitPrice: seeCost ? x.k.costPrice || 0 : 0, allocations: o.leadId ? [{ kind: 'LEAD' as const, refId: o.leadId, qty: x.qty }] : o.customerId ? [{ kind: 'CUSTOMER' as const, refId: o.customerId, qty: x.qty }] : [] })),
       };
-    });
+      const r = applyPoAction(draft, { type: 'SUBMIT' }, ctx);
+      if (!r.ok) return notify(r.error, 'red');
+      made.push(r.po);
+      poTell(r.tell);
+    }
     if (!made.length) return;
     setPos((all) => [...made, ...all]);
     setSalesOrders((all) => all.map((x) => (x.id === id ? { ...x, poIds: [...(x.poIds ?? []), ...made.map((p) => p.id)] } : x)));
-    writeAudit('SALE_PO', `Đơn bán ${o.code}: lập ${made.map((p) => p.code).join(', ')} cho phần thiếu`, 'INFO', realUserId ?? me.id);
-    notify(`Đã lập ${made.map((p) => p.code).join(', ')}. Hàng về sẽ tự giữ chỗ cho ${o.customer}`, 'teal');
+    writeAudit('SALE_PO', `Đơn bán ${o.code}: đề xuất mua ${made.map((p) => p.code).join(', ')} cho phần thiếu`, 'INFO', realUserId ?? me.id);
+    notify(`Đã tạo đề xuất ${made.map((p) => p.code).join(', ')}${made[0].status === 'PENDING_PURCHASING' ? ', chờ Phòng Mua xử lý' : ''}. Hàng về sẽ tự giữ chỗ cho ${o.customer}`, 'teal');
   };
 
   const saleCash = (o: SalesOrder, p: SalePayment): CashDraft => ({ kind: p.refund ? 'OUT' : 'IN', account: p.method === 'CASH' ? 'CASH' : 'BANK', category: p.refund ? 'Hoàn tiền bán hàng' : 'Thu tiền bán hàng', amount: Math.abs(p.amount), partner: p.payer || o.customer, ref: o.code, note: p.note || `Đơn bán ${o.code}`, date: p.date, source: 'SALE', sourceId: p.id, saleId: o.id });
@@ -1375,14 +1396,29 @@ export default function DashboardApp() {
   //  KHO: NHẬP KHO CHỐT PHÂN BỔ, XUẤT GIAO, GIẢI PHÓNG GIỮ CHỖ
   // =================================================================
   const addMoves = (m: Omit<StockMove, 'id'>[]) => setMoves((p) => [...m.map((x) => ({ ...x, id: uid('mv') })), ...p].slice(0, 5000));
-  const targetDept = (kind: PoAllocation['kind'], refId: string) => (kind === 'LEAD' ? leads.find((l) => l.id === refId)?.dept : customers.find((c) => c.id === refId)?.dept);
+  const targetDept = (kind: ResKind, refId: string) => (kind === 'LEAD' ? leads.find((l) => l.id === refId)?.dept : kind === 'CUSTOMER' ? customers.find((c) => c.id === refId)?.dept : undefined);
+  /** v67: hàng giữ cho lệnh chuyển đổi chỉ nhả khi hủy lệnh (không giải phóng / xuất giao lẻ) */
   const canRelease = (r: StockReservation) =>
-    !!me && perms.actions['stock.release'].includes(role) && (role === 'BOD' || (role === 'DEPT_HEAD' && targetDept(r.kind, r.refId) === me.dept));
+    !!me && r.kind !== 'CONVERSION' && perms.actions['stock.release'].includes(role) && (role === 'BOD' || (role === 'DEPT_HEAD' && targetDept(r.kind, r.refId) === me.dept));
 
   const receiveShipment = (poId: string, shipmentId: string) => {
     const po = pos.find((p) => p.id === poId);
     const sh = po?.shipments.find((x) => x.id === shipmentId);
     if (!po || !sh || sh.status === 'RECEIVED') return;
+    // v66: chỉ nhập kho PO đã đặt hàng, chưa về đủ (đề xuất chưa duyệt / PO đã hủy, đã đóng thì không)
+    if (!PO_INBOUND.includes(poStatusOf(po))) return notify(`${po.code} chưa đặt hàng hoặc đã đóng: chưa nhập kho được`, 'red');
+    receiveCore(po, sh, false);
+  };
+
+  /**
+   * Nhập kho 1 đợt hàng: chốt phân bổ của đợt, phần giữ chỗ vào kho giữ chỗ, phần tự do cộng tồn.
+   * v66: tách từ receiveShipment (nội dung giữ nguyên) để nhập nhanh từng phần (đợt mới tạo ngay lúc nhận, isNew) và
+   * cập nhật trạng thái PO v66: về một phần / hoàn tất. PO cũ (không có trạng thái) giữ nguyên như trước.
+   */
+  const receiveCore = (po0: VendorPO, sh: Shipment, isNew: boolean) => {
+    const po: VendorPO = isNew ? { ...po0, shipments: [...po0.shipments, sh] } : po0;
+    const shipmentId = sh.id;
+    const poId = po.id;
     const d = todayISO();
     // Chốt phân bổ của đợt tại thời điểm nhập kho
     const snap: AllocSnapshot[] = sh.lines.map((l) => {
@@ -1394,23 +1430,122 @@ export default function DashboardApp() {
       const isLost = r.kind === 'LEAD' && lost.has(r.refId);
       return { id: uid('r'), sku: x.sku, kind: r.kind, refId: r.refId, qty: r.qty, delivered: 0, poId, shipmentId, receivedAt: d, status: isLost ? 'PENDING_RELEASE' : 'HELD', releaseRequest: isLost ? { at: d, by: me?.id, reason: 'Dự án đã Trượt trước khi hàng về' } : undefined } as StockReservation;
     }));
-    setPos((all) => all.map((p) => (p.id !== poId ? p : { ...p, shipments: p.shipments.map((x) => (x.id === shipmentId ? { ...x, status: 'RECEIVED', receivedAt: d, allocSnapshot: snap } : x)) })));
-    setSkus((all) => all.map((k) => { const f = snap.find((x) => x.sku === k.sku); return f?.free ? { ...k, stock: k.stock + f.free } : k; }));
-    setReservations((p) => [...newRes, ...p]);
+    const recv: Shipment = { ...sh, status: 'RECEIVED', receivedAt: d, allocSnapshot: snap };
+    const withRecv = (p: VendorPO): VendorPO => {
+      const np = { ...p, shipments: isNew ? [...p.shipments, recv] : p.shipments.map((x) => (x.id === shipmentId ? recv : x)) };
+      return np.status ? { ...np, status: statusAfterReceive(np) } : np;
+    };
+    setPos((all) => all.map((p) => (p.id !== poId ? p : withRecv(p))));
+    // v66: báo người đề xuất và người theo dõi đơn bán / dự án khi hàng về (một phần / đủ)
+    if (po0.status) {
+      const after = withRecv(po0).status;
+      const what = after === 'COMPLETED' ? 'đã về đủ' : 'về một phần';
+      poTell([...new Set([po0.requestedBy, ...poWatchers(po0)].filter((x): x is string => !!x))].map((to) => ({ to, title: `Hàng ${what}: ${po0.code}`, body: `${sh.code}: ${sh.lines.map((l) => `${l.sku} ×${l.qty.toLocaleString('vi-VN')}`).join(', ')}` })));
+    }
+    // v67: đề xuất / PO của lệnh chuyển đổi: phần tự do vừa về được giữ ngay cho lệnh (tối đa phần còn thiếu), không lọt sang bán
+    const conv = po.conversionOrderId ? conversionOrders.find((c) => c.id === po.conversionOrderId) : undefined;
+    const convRes: StockReservation[] = conv
+      ? snap.map((x) => ({ x, q: convReceiveTake(conv, reservations, x.sku, x.free) })).filter((y) => y.q > 0)
+        .map(({ x, q }) => ({ id: uid('r'), sku: x.sku, kind: 'CONVERSION' as const, refId: conv.id, qty: q, delivered: 0, poId, shipmentId, receivedAt: d, status: 'HELD' as const }))
+      : [];
+    const convQ = (sku: string) => convRes.filter((r) => r.sku === sku).reduce((a, r) => a + r.qty, 0);
+    setSkus((all) => all.map((k) => { const f = snap.find((x) => x.sku === k.sku); return f?.free ? { ...k, stock: r3(k.stock + f.free - convQ(k.sku)) } : k; }));
+    setReservations((p) => [...newRes, ...convRes, ...p]);
     const ref = `${po.code} ${sh.code}`;
     addMoves([
       ...snap.filter((x) => x.free > 0).map((x) => ({ at: d, sku: x.sku, type: 'RECEIVE_FREE' as StockMoveType, qty: x.free, poId, by: me?.id, note: ref })),
       ...newRes.map((r) => ({ at: d, sku: r.sku, type: 'RECEIVE_RESERVED' as StockMoveType, qty: r.qty, kind: r.kind, refId: r.refId, poId, by: me?.id, note: ref })),
+      ...convRes.map((r) => ({ at: d, sku: r.sku, type: 'RESERVE_FROM_STOCK' as StockMoveType, qty: r.qty, kind: r.kind, refId: r.refId, poId, by: me?.id, note: `${ref} · giữ cho lệnh ${conv?.code}` })),
     ]);
     const freeSum = snap.reduce((a, x) => a + x.free, 0);
     const resSum = newRes.reduce((a, r) => a + r.qty, 0);
-    notify(`Đã nhập kho ${ref}: ${resSum.toLocaleString('vi-VN')} giữ chỗ, ${freeSum.toLocaleString('vi-VN')} vào tồn tự do`, 'teal');
+    const convSum = convRes.reduce((a, r) => a + r.qty, 0);
+    notify(`Đã nhập kho ${ref}: ${resSum.toLocaleString('vi-VN')} giữ chỗ, ${(freeSum - convSum).toLocaleString('vi-VN')} vào tồn tự do${convSum ? `, ${convSum.toLocaleString('vi-VN')} giữ cho lệnh ${conv?.code}` : ''}`, 'teal');
+    if (conv && convRes.length && conv.status === 'WAITING_MATERIAL' && !conv.readyAt && convCoverage(conv, [...convRes, ...reservations]).ready) {
+      setConversionOrders((all) => all.map((c) => (c.id === conv.id ? { ...c, readyAt: Date.now() } : c)));
+      convTell(conv, `Đủ vật tư: ${conv.code}`, `Vật tư mua cho lệnh đã về đủ (${ref}). Mở lệnh, bấm "Bắt đầu thực hiện"`);
+    }
     newRes.filter((r) => r.status === 'PENDING_RELEASE').forEach((r) => dispatch('STOCK_RELEASE', { lead: leads.find((l) => l.id === r.refId) }));
+  };
+
+  // ---------------- v66: đề xuất mua hàng → Phòng Mua → (Ban Lãnh Đạo) → đặt hàng → nhập kho ----------------
+  /** Người có quyền Phòng Mua (po.manage) đang hoạt động */
+  const poBuyers = () => { const c = wfCtx(); return users.filter((u) => u.active && wfHasPerm(u, 'po.manage', c)).map((u) => u.id); };
+  const poCtx = (extra: Partial<PoActCtx> = {}): PoActCtx | null => (me ? {
+    me, can: canAct, now: Date.now(), today: todayISO(), cfg: purchaseCfg, pos, skus, viewCost: canAct('price.viewCost'),
+    soleBodSelf: role === 'BOD' && wfPolicy.soleBodSelf && wfBods(wfCtx()).length === 1, buyers: poBuyers(), ...extra,
+  } : null);
+  const poTell = (tell: { to: string; title: string; body: string }[]) => tell.forEach((t) => {
+    const u = users.find((x) => x.id === t.to && x.active);
+    if (u && u.id !== me?.id) dispatch('APPROVAL_RESULT', { to: u, title: t.title, body: t.body, module: 'supply' });
+  });
+  /** Người theo dõi PO qua liên kết: Sales lên đơn bán, Sales phụ trách dự án */
+  const poWatchers = (po: VendorPO) => [...new Set([salesOrders.find((o) => o.id === po.salesOrderId)?.by, leads.find((l) => l.id === po.projectId)?.assignee].filter((x): x is string => !!x))];
+
+  const createPurchase: AppCtx['createPurchase'] = (draft, submit) => {
+    const ctx = poCtx();
+    if (!ctx || !me) return null;
+    if (!canAct('po.request') && !canAct('po.manage')) { notify('Bạn chưa có quyền tạo đề xuất mua hàng', 'red'); return null; }
+    const base: VendorPO = { ...draft, status: 'DRAFT', requestedBy: me.id, createdBy: me.id, shipments: [] };
+    if (!submit) {
+      setPos((all) => [base, ...all]);
+      notify(`Đã lưu nháp ${base.code}. Bấm "Gửi Phòng Mua" khi sẵn sàng`, 'teal');
+      return base;
+    }
+    const r = applyPoAction(base, { type: 'SUBMIT' }, ctx);
+    if (!r.ok) { notify(r.error, 'red'); return null; }
+    setPos((all) => [r.po, ...all]);
+    if (r.po.salesOrderId) setSalesOrders((all) => all.map((o) => (o.id === r.po.salesOrderId && !(o.poIds ?? []).includes(r.po.id) ? { ...o, poIds: [...(o.poIds ?? []), r.po.id] } : o)));
+    poTell(r.tell);
+    notify(r.msg, 'teal');
+    return r.po;
+  };
+
+  const poAction: AppCtx['poAction'] = (id, act) => {
+    const po = pos.find((p) => p.id === id);
+    if (!po || !me) return false;
+    const total = po.lines.reduce((a, l) => a + l.qty * l.unitPrice, 0);
+    const bodApprovers = act.type === 'SUBMIT_BOD' ? wfFirstApprovers('PURCHASE', { requesterId: po.requestedBy ?? po.createdBy, amount: total, vals: { amount: total } }).map((u) => u.id) : undefined;
+    const ctx = poCtx(bodApprovers ? { bodApprovers } : {});
+    if (!ctx) return false;
+    const r = applyPoAction(po, act, ctx);
+    if (!r.ok) { notify(r.error, 'red'); return false; }
+    setPos((all) => all.map((p) => (p.id === id ? r.po : p)));
+    if (act.type === 'EDIT' && r.po.salesOrderId && r.po.salesOrderId !== po.salesOrderId) setSalesOrders((all) => all.map((o) => (o.id === r.po.salesOrderId && !(o.poIds ?? []).includes(id) ? { ...o, poIds: [...(o.poIds ?? []), id] } : o)));
+    poTell(r.tell);
+    // Đã đặt hàng mà dời ngày về / hủy / chốt thiếu: báo Sales của đơn bán, phụ trách dự án
+    if (r.linked) poTell(poWatchers(po).filter((u) => !r.tell.some((t) => t.to === u)).map((to) => ({ to, title: `Đơn mua ${po.code} (hàng cho đơn / dự án của bạn)`, body: r.msg })));
+    const revs = (r.po.revisions?.length ?? 0) - (po.revisions?.length ?? 0);
+    if (r.audit) writeAudit(r.audit.action, r.audit.detail, r.audit.level, realUserId ?? me.id);
+    if (!['SUBMIT', 'WITHDRAW', 'TAKE', 'EDIT'].includes(act.type) || revs > 0) writeAudit(`PO_${act.type}`, `${po.code}: ${r.msg}${'reason' in act && act.reason?.trim() ? `. Lý do: ${act.reason.trim()}` : ''}`, 'INFO', realUserId ?? me.id);
+    notify(r.msg, ['REJECT', 'BOD_REJECT', 'CANCEL', 'BOD_RETURN', 'RECALL'].includes(act.type) ? 'orange' : 'teal');
+    return true;
+  };
+
+  /** Nhập kho nhanh từng phần: số nhận lần này (≤ phần chưa có đợt hàng) thành 1 đợt mới và nhập ngay */
+  const receivePo: AppCtx['receivePo'] = (poId, lines, note) => {
+    const po = pos.find((p) => p.id === poId);
+    if (!po || !me) return false;
+    if (!canAct('po.manage')) { notify('Cần quyền Phòng Mua (Tạo / sửa PO) để nhập kho', 'red'); return false; }
+    if (!PO_INBOUND.includes(poStatusOf(po))) { notify(`${po.code} chưa đặt hàng hoặc đã đóng: chưa nhập kho được`, 'red'); return false; }
+    const clean = lines.filter((l) => l.qty > 0);
+    if (!clean.length) { notify('Nhập số lượng nhận ít nhất 1 dòng', 'red'); return false; }
+    for (const l of clean) {
+      const line = po.lines.find((x) => x.sku === l.sku);
+      if (!line) { notify(`${l.sku} không có trong PO`, 'red'); return false; }
+      const left = poLineStats(po, line).unscheduled;
+      if (l.qty > left) { notify(`${l.sku}: nhận tối đa ${left.toLocaleString('vi-VN')}${left < poLineStats(po, line).backorder ? ' (phần còn lại đã có đợt hàng về: nhập kho ở đợt đó)' : ''}`, 'red'); return false; }
+    }
+    const d = todayISO();
+    const sh: Shipment = { id: uid('s'), code: `Nhận ${d.slice(8, 10)}/${d.slice(5, 7)} (đợt ${po.shipments.length + 1})`, mode: 'ROAD', docNo: (note ?? '').trim(), eta: d, status: 'ARRIVED', lines: clean };
+    receiveCore(po, sh, true);
+    return true;
   };
 
   const deliverReservation = (id: string, qty: number, note: string) => {
     const r = reservations.find((x) => x.id === id);
     if (!r || qty <= 0 || qty > r.qty) return notify('Số lượng xuất giao không hợp lệ', 'red');
+    if (r.kind === 'CONVERSION') return notify('Hàng giữ cho lệnh chuyển đổi: xuất khi Thủ kho xác nhận hoàn thành lệnh', 'red');
     if (r.status !== 'HELD') return notify('Suất giữ chỗ đang chờ xác nhận giải phóng, chưa xuất giao được', 'red');
     setReservations((p) => p.map((x) => (x.id === id ? { ...x, qty: x.qty - qty, delivered: x.delivered + qty, status: x.qty - qty === 0 ? 'DELIVERED' : x.status } : x)));
     addMoves([{ at: todayISO(), sku: r.sku, type: 'DELIVER', qty, kind: r.kind, refId: r.refId, poId: r.poId, by: me?.id, note }]);
@@ -1420,6 +1555,7 @@ export default function DashboardApp() {
   const requestRelease = (id: string, reason: string) => {
     const r = reservations.find((x) => x.id === id);
     if (!r || r.status !== 'HELD') return;
+    if (r.kind === 'CONVERSION') return notify('Hàng giữ cho lệnh chuyển đổi: hủy lệnh để trả về tồn tự do', 'red');
     setReservations((p) => p.map((x) => (x.id === id ? { ...x, status: 'PENDING_RELEASE', releaseRequest: { at: todayISO(), by: me?.id, reason } } : x)));
     dispatch('STOCK_RELEASE', { lead: r.kind === 'LEAD' ? leads.find((l) => l.id === r.refId) : undefined, body: `${r.sku} x ${r.qty}: ${reason}` });
     notify('Đã gửi yêu cầu, chờ Trưởng phòng / Giám đốc xác nhận', 'teal');
@@ -1469,6 +1605,274 @@ export default function DashboardApp() {
     setReservations((p) => [{ id: uid('r'), sku, kind, refId, qty, delivered: 0, receivedAt: d, status: 'HELD' }, ...p]);
     addMoves([{ at: d, sku, type: 'RESERVE_FROM_STOCK', qty, kind, refId, by: me?.id, note }]);
     notify(`Đã giữ ${qty.toLocaleString('vi-VN')} ${sku} từ tồn tự do`, 'teal');
+  };
+
+  // ---------------- v67: lệnh chuyển đổi / tách–ghép ----------------
+  // Chưa hoàn thành thì không đổi tồn thực tế: xác nhận lệnh chỉ chuyển tồn tự do kho tổng sang giữ chỗ CONVERSION.
+  // Chỉ "Xác nhận hoàn thành" (Thủ kho, khác người tạo) sinh phiếu xuất / nhập DONE gắn convId, không saleId → không bút toán (v58).
+  const convData = () => ({ skus, warehouses, reservations, stockVouchers, salesOrders });
+  const convCtx = (): ConvCtx | null => (me ? { meId: me.id, role, can: canAct, mainKeeper: warehouses.find((w) => w.main)?.managerId === me.id } : null);
+  /** Báo người tạo lệnh, Sales của đơn bán liên kết (và người thêm), trừ chính mình */
+  const convTell = (o: ConversionOrder, title: string, body: string, extra: (string | undefined)[] = []) =>
+    [...new Set([o.requestedBy, salesOrders.find((s) => s.id === o.salesOrderId)?.by, ...extra].filter((x): x is string => !!x))].forEach((to) => {
+      const u = users.find((x) => x.id === to && x.active);
+      if (u && u.id !== me?.id) dispatch('APPROVAL_RESULT', { to: u, title, body, module: 'warehouse' });
+    });
+  /** Thủ kho kho tổng + người có quyền duyệt phiếu kho */
+  const convKeepers = () => { const c = wfCtx(); const m = warehouses.find((w) => w.main)?.managerId; return users.filter((u) => u.active && (u.id === m || wfHasPerm(u, 'stock.approve', c))).map((u) => u.id); };
+  const newUsedWh = (whs: WarehouseInfo[]): WarehouseInfo => ({ id: uid('wh'), code: whs.some((w) => w.code === USED_WH_CODE) ? `${USED_WH_CODE}${whs.length + 1}` : USED_WH_CODE, name: USED_WH_NAME, address: '', active: true });
+  const addUsedWarehouse: AppCtx['addUsedWarehouse'] = () => {
+    const ex = findUsedWh(warehouses);
+    if (ex) return ex;
+    if (!canAct('stock.manage') && !canAct('stock.approve') && !canAct('conversion.manage')) { notify('Cần quyền quản lý kho để tạo kho', 'red'); return null; }
+    const w = newUsedWh(warehouses);
+    setWarehouses((all) => [...all, w]);
+    notify(`Đã tạo "${w.name}" (${w.code})`, 'teal');
+    return w;
+  };
+  /** Giữ chỗ CONVERSION từ tồn tự do kho tổng cho các mã (đã kiểm tra đủ) */
+  const convReserve = (o: ConversionOrder, items: { sku: string; qty: number }[], note: string) => {
+    const m = new Map<string, number>();
+    items.forEach((t) => { if (t.qty > 0) m.set(t.sku, r3((m.get(t.sku) ?? 0) + t.qty)); });
+    const d = todayISO();
+    const main = mainWhId();
+    for (const [sku, qty] of m) {
+      const k = skus.find((x) => x.sku === sku);
+      const free = k ? whQty(k, main, warehouses) : 0;
+      if (free < qty) { notify(`${sku}: kho tổng chỉ còn ${free.toLocaleString('vi-VN')} tự do, không giữ được ${qty.toLocaleString('vi-VN')}`, 'red'); return null; }
+    }
+    const rs: StockReservation[] = [...m].map(([sku, qty]) => ({ id: uid('r'), sku, kind: 'CONVERSION', refId: o.id, qty, delivered: 0, receivedAt: d, status: 'HELD' }));
+    setSkus((all) => all.map((k) => (m.has(k.sku) ? { ...k, stock: r3(k.stock - (m.get(k.sku) ?? 0)) } : k)));
+    setReservations((p) => [...rs, ...p]);
+    addMoves(rs.map((r) => ({ at: d, sku: r.sku, type: 'RESERVE_FROM_STOCK' as StockMoveType, qty: r.qty, kind: 'CONVERSION' as const, refId: o.id, by: me?.id, note })));
+    return rs;
+  };
+  /** Đề xuất mua (v66) cho phần vật tư còn thiếu, gom theo NCC gợi ý của SKU; hàng về tự giữ cho lệnh (không phân bổ cho khách) */
+  const convMakePr = (o: ConversionOrder, items: { sku: string; qty: number }[]): VendorPO[] | null => {
+    const ctx = poCtx();
+    if (!ctx || !me) return null;
+    const so = salesOrders.find((s) => s.id === o.salesOrderId);
+    const byVendor = new Map<string, { k: SkuItem; qty: number }[]>();
+    for (const x of items) {
+      const k = skus.find((s) => s.sku === x.sku);
+      if (!k || !(x.qty > 0)) continue;
+      const v = (k.supplier || k.brand || 'Nhà cung cấp').trim();
+      byVendor.set(v, [...(byVendor.get(v) ?? []), { k, qty: Math.ceil(x.qty) }]);
+    }
+    if (!byVendor.size) { notify('Không có vật tư cần mua', 'orange'); return null; }
+    let seq = Math.max(0, ...pos.map((p) => Number(p.code.match(/(\d+)$/)?.[1] ?? 0)));
+    const d = todayISO();
+    const seeCost = canAct('price.viewCost');
+    const need = so?.deliverAt?.slice(0, 10);
+    const made: VendorPO[] = [];
+    for (const [vendor, ls] of byVendor.entries()) {
+      seq += 1;
+      const prefix = fold(vendor).replace(/[^a-z0-9]/g, '').slice(0, 6).toUpperCase() || 'NCC';
+      const lead = Math.max(0, ...ls.map((x) => x.k.leadTimeDays || 0));
+      const draft: VendorPO = {
+        id: uid('po'), code: `PO-${prefix}-${d.slice(0, 4)}-${String(seq).padStart(4, '0')}`, vendor: vendorClean(vendor), orderDate: d, expectedDate: need || addDaysISO(d, lead), purpose: 'STOCK',
+        note: `Vật tư cho lệnh chuyển đổi ${o.code} (${o.sourceSku} → ${o.targetSku})${so ? `, đơn bán ${so.code}` : ''}`, shipments: [], createdBy: me.id,
+        status: 'DRAFT', requestedBy: me.id, conversionOrderId: o.id, ...(so ? { salesOrderId: so.id } : {}), ...(need ? { neededBy: need } : {}),
+        lines: ls.map((x) => ({ sku: x.k.sku, qty: x.qty, unitPrice: seeCost ? x.k.costPrice || 0 : 0, allocations: [] })),
+      };
+      const r = applyPoAction(draft, { type: 'SUBMIT' }, ctx);
+      if (!r.ok) { notify(r.error, 'red'); return null; }
+      made.push(r.po);
+      poTell(r.tell);
+    }
+    // Không ghi vào poIds của đơn bán: hàng PR này giữ cho lệnh (vật tư), không phải hàng giao cho đơn; đơn thấy qua salesOrderId
+    setPos((all) => [...made, ...all]);
+    writeAudit('CONV_PR', `Lệnh ${o.code}: đề xuất mua ${made.map((p) => p.code).join(', ')} cho vật tư thiếu`, 'INFO', realUserId ?? me.id);
+    return made;
+  };
+
+  const saveConversion: AppCtx['saveConversion'] = (o0) => {
+    const c = convCtx();
+    if (!c || !me) return null;
+    const prev = conversionOrders.find((x) => x.id === o0.id);
+    const err = convGuard(prev, 'SAVE', c);
+    if (err) { notify(err, 'red'); return null; }
+    const p = planConversion(o0, convData());
+    if (p.errors.length) { notify(p.errors[0], 'red'); return null; }
+    const note = o0.note?.trim();
+    const o: ConversionOrder = {
+      ...o0, id: prev?.id ?? uid('cv'), code: prev?.code ?? nextConvCode(conversionOrders, Number(todayISO().slice(0, 4))), status: 'DRAFT', whId: mainWhId(),
+      laborCost: Math.round(Number(o0.laborCost) || 0), note: note || undefined, lines: p.lines, sourceUnitCost: p.sourceUnitCost, targetUnitCost: p.targetUnitCost,
+      requestedBy: prev?.requestedBy ?? me.id, createdAt: prev?.createdAt ?? Date.now(),
+    };
+    setConversionOrders((all) => (prev ? all.map((x) => (x.id === o.id ? o : x)) : [o, ...all]));
+    notify(prev ? `Đã lưu ${o.code}` : `Đã tạo nháp ${o.code}. Bấm "Xác nhận lệnh" để giữ hàng`, 'teal');
+    return o;
+  };
+
+  const convAction: AppCtx['convAction'] = (id, act, given) => {
+    const o = given?.id === id ? given : conversionOrders.find((x) => x.id === id);
+    const c = convCtx();
+    if (!c || !me) return false;
+    const err = convGuard(o, act.type, c);
+    if (err || !o) { notify(err ?? 'Không tìm thấy lệnh chuyển đổi', 'red'); return false; }
+    const now = Date.now();
+    const d = todayISO();
+    const by = realUserId ?? me.id;
+    const put = (n: ConversionOrder) => setConversionOrders((all) => all.map((x) => (x.id === id ? n : x)));
+    switch (act.type) {
+      case 'CONFIRM': {
+        const p = planConversion(o, convData());
+        const stop = [...p.errors, ...p.blockers][0];
+        if (stop) { notify(stop, 'red'); return false; }
+        const held = convReserve(o, [{ sku: o.sourceSku, qty: o.qty }, ...p.lines.filter((l) => l.qtyFromStock > 0).map((l) => ({ sku: l.sku, qty: l.qtyFromStock }))], `Giữ cho lệnh ${o.code}`);
+        if (!held) return false;
+        const waiting = p.toPurchase.length > 0;
+        let n: ConversionOrder = { ...o, lines: p.lines, sourceUnitCost: p.sourceUnitCost, targetUnitCost: p.targetUnitCost, status: waiting ? 'WAITING_MATERIAL' : 'IN_PROGRESS', confirmedAt: now, confirmedBy: me.id, ...(waiting ? {} : { startedAt: now, startedBy: me.id, readyAt: now }) };
+        let prMsg = '';
+        if (waiting && act.createPr) {
+          if (canAct('po.request') || canAct('po.manage')) {
+            const prs = convMakePr(n, p.toPurchase.map((l) => ({ sku: l.sku, qty: l.qtyToPurchase })));
+            if (prs) { n = { ...n, prIds: [...(n.prIds ?? []), ...prs.map((x) => x.id)] }; prMsg = `, đã gửi đề xuất ${prs.map((x) => x.code).join(', ')}`; }
+          } else prMsg = ', chưa tạo đề xuất mua (bạn chưa có quyền đề xuất mua hàng)';
+        }
+        put(n);
+        writeAudit('CONV_CONFIRM', `Xác nhận lệnh ${o.code}: ${o.qty} ${o.sourceSku} → ${o.targetSku}${waiting ? `, thiếu ${p.toPurchase.length} vật tư phải mua` : ''}`, 'INFO', by);
+        if (!waiting) poTell(convKeepers().map((to) => ({ to, title: `Lệnh chuyển đổi cần thực hiện: ${o.code}`, body: `${o.qty} ${o.sourceSku} → ${o.targetSku}: đủ vật tư, đã giữ hàng ở kho tổng` })));
+        notify(waiting ? `${o.code}: đã giữ hàng có sẵn, chờ mua ${p.toPurchase.length} vật tư${prMsg}` : `${o.code}: đủ vật tư, đã giữ hàng, chuyển sang Đang thực hiện`, 'teal');
+        return true;
+      }
+      case 'CREATE_PR': {
+        const cov = convCoverage(o, reservations, pos);
+        if (!cov.uncovered.length) { notify('Phần thiếu đã có đề xuất mua đang xử lý, không cần tạo thêm', 'orange'); return false; }
+        const prs = convMakePr(o, cov.uncovered);
+        if (!prs) return false;
+        put({ ...o, prIds: [...(o.prIds ?? []), ...prs.map((x) => x.id)] });
+        notify(`Đã gửi đề xuất ${prs.map((x) => x.code).join(', ')}${prs[0].status === 'PENDING_PURCHASING' ? ', chờ Phòng Mua xử lý' : ''}. Hàng về tự giữ cho ${o.code}`, 'teal');
+        return true;
+      }
+      case 'TOP_UP': {
+        const { stockMap, reservationMap } = conversionStockMaps(convData());
+        const cov = convCoverage(o, reservations, pos);
+        const adds = cov.rows.filter((r) => r.missing > 0 && !r.source).map((r) => ({ sku: r.sku, qty: r3(Math.min(r.missing, availableOf(r.sku, stockMap, reservationMap))) })).filter((x) => x.qty > 0);
+        if (!adds.length) { notify('Kho tổng chưa có thêm vật tư còn thiếu (đã trừ hàng giữ chỗ, đơn chờ xuất)', 'orange'); return false; }
+        const rs = convReserve(o, adds, `Giữ thêm cho lệnh ${o.code}`);
+        if (!rs) return false;
+        const ready = convCoverage(o, [...rs, ...reservations], pos).ready;
+        if (ready && !o.readyAt) put({ ...o, readyAt: now });
+        notify(`Đã giữ thêm ${adds.map((a) => `${a.sku} ×${a.qty.toLocaleString('vi-VN')}`).join(', ')}${ready ? '. Đủ vật tư: bấm "Bắt đầu thực hiện"' : ''}`, 'teal');
+        return true;
+      }
+      case 'START': {
+        if (!convCoverage(o, reservations, pos).ready) { notify('Chưa đủ vật tư: chờ hàng về hoặc bấm "Lấy thêm từ tồn"', 'red'); return false; }
+        put({ ...o, status: 'IN_PROGRESS', startedAt: now, startedBy: me.id, readyAt: o.readyAt ?? now });
+        poTell(convKeepers().map((to) => ({ to, title: `Lệnh chuyển đổi cần thực hiện: ${o.code}`, body: `${o.qty} ${o.sourceSku} → ${o.targetSku}: đủ vật tư` })));
+        writeAudit('CONV_START', `Bắt đầu thực hiện ${o.code}`, 'INFO', by);
+        notify(`${o.code}: đang thực hiện. Thủ kho xác nhận hoàn thành khi xong`, 'teal');
+        return true;
+      }
+      case 'COMPLETE': {
+        if (!convCoverage(o, reservations, pos).ready) { notify('Hàng giữ cho lệnh chưa đủ, không hoàn thành được', 'red'); return false; }
+        const errs = surplusErrors(o, act.surplus);
+        if (errs.length) { notify(errs[0], 'red'); return false; }
+        const plan = completionPlan(o, act.surplus, skus);
+        const main = mainWhId();
+        // 1) Xuất: lấy toàn bộ từ giữ chỗ của lệnh (N SP nguồn + vật tư lắp thêm)
+        let resNext = reservations;
+        const mv: Omit<StockMove, 'id'>[] = [];
+        for (const l of plan.out) {
+          const r = consumeConvHeld(resNext, o.id, l.sku, l.qty, d, me.id, `Chuyển đổi ${o.code}`);
+          if (r.taken < l.qty) { notify(`${l.sku}: hàng giữ cho lệnh chỉ còn ${r.taken.toLocaleString('vi-VN')}`, 'red'); return false; }
+          resNext = r.reservations; mv.push(...r.moves);
+        }
+        // 2) Nhập: SP đích + vật tư thừa hàng mới vào kho tổng; hàng tháo máy vào kho riêng (chưa có thì tạo nhanh)
+        let whs = warehouses;
+        let usedWh = plan.inUsed.length ? (act.usedWhId ? warehouses.find((w) => w.id === act.usedWhId && w.active && !w.main) : findUsedWh(warehouses)) : undefined;
+        if (plan.inUsed.length && !usedWh) { usedWh = newUsedWh(warehouses); whs = [...warehouses, usedWh]; }
+        const base = { status: 'DONE' as const, date: d, ref: o.code, note: `Lệnh chuyển đổi ${o.code}: ${o.qty} ${o.sourceSku} → ${o.targetSku}`, requestedBy: o.requestedBy, approvedBy: me.id, approvedAt: now, createdAt: now, convId: o.id };
+        const vOut: StockVoucher = { ...base, id: uid('sv'), code: nextVoucherCode('OUT', stockVouchers), type: 'OUT', whId: main, reason: CONV_REASON_OUT, lines: plan.out };
+        const vIn: StockVoucher = { ...base, id: uid('sv'), code: nextVoucherCode('IN', stockVouchers), type: 'IN', whId: main, reason: CONV_REASON_IN, lines: plan.inMain };
+        const vUsed: StockVoucher | null = plan.inUsed.length && usedWh ? { ...base, id: uid('sv'), code: nextVoucherCode('IN', [vIn, ...stockVouchers]), type: 'IN', whId: usedWh.id, reason: CONV_REASON_IN, lines: plan.inUsed } : null;
+        let ns = skus;
+        for (const v of [vIn, vUsed]) {
+          if (!v) continue;
+          const r = applyVoucher(v, 1, ns, whs, me.id);
+          if (r.error) { notify(r.error, 'red'); return false; }
+          ns = r.skus; mv.push(...r.moves);
+        }
+        // 3) Giá vốn bình quân gợi ý cho SP đích (không tự ghi đè giá vốn chuẩn)
+        const tk = skus.find((k) => k.sku === o.targetSku);
+        const oldQty = (tk?.stock ?? 0) + reservations.filter((r) => r.sku === o.targetSku && (r.status === 'HELD' || r.status === 'PENDING_RELEASE')).reduce((a, r) => a + r.qty, 0);
+        const avg = avgCostSuggest(oldQty, tk?.costPrice ?? 0, o.qty, plan.targetUnitCost);
+        // 4) Đơn bán có khách / dự án: giữ chỗ SP đích cho đơn để không bị đơn khác lấy mất
+        const so = salesOrders.find((s) => s.id === o.salesOrderId);
+        let keptForSale = 0;
+        if (so && so.status === 'PENDING' && (so.customerId || so.leadId)) {
+          const line = so.lines.find((l) => l.id === o.salesLineId) ?? so.lines.find((l) => l.kind === 'SKU' && l.ref === o.targetSku);
+          const remain = line && line.ref === o.targetSku ? Math.max(0, line.qty - (so.issuedQ?.[line.id] ?? 0)) : 0;
+          const already = saleResOf(so, o.targetSku, resNext).reduce((a, r) => a + r.qty, 0);
+          keptForSale = Math.min(o.qty, Math.max(0, remain - already));
+          if (keptForSale > 0) {
+            const kind = so.customerId ? 'CUSTOMER' as const : 'LEAD' as const;
+            const refId = (so.customerId ?? so.leadId) as string;
+            ns = ns.map((k) => (k.sku === o.targetSku ? { ...k, stock: r3(k.stock - keptForSale) } : k));
+            resNext = [{ id: uid('r'), sku: o.targetSku, kind, refId, qty: keptForSale, delivered: 0, receivedAt: d, status: 'HELD' }, ...resNext];
+            mv.push({ at: d, sku: o.targetSku, type: 'RESERVE_FROM_STOCK', qty: keptForSale, kind, refId, by: me.id, note: `Giữ cho đơn ${so.code} sau lệnh ${o.code}` });
+          }
+        }
+        const self = convSelfComplete(o, c);
+        const vs = [vOut, vIn, ...(vUsed ? [vUsed] : [])];
+        if (whs !== warehouses) setWarehouses(whs);
+        setSkus(ns);
+        setReservations(resNext);
+        addMoves(mv);
+        setStockVouchers((all) => [...vs, ...all]);
+        put({
+          // lines / giá vốn dự kiến giữ nguyên bản chốt lúc xác nhận (máy chủ khóa); giá vốn thực tế nằm ở completion
+          ...o, status: 'COMPLETED',
+          completion: { at: now, by: me.id, targetUnitCost: plan.targetUnitCost, scrapValue: plan.scrapValue, ...(usedWh && vUsed ? { usedWhId: usedWh.id } : {}), voucherIds: vs.map((v) => v.id), surplus: plan.surplus, avgCostSuggest: avg, ...(self ? { selfLog: `Giám đốc ${me.name} tự xác nhận hoàn thành lệnh mình tạo` } : {}) },
+        });
+        writeAudit('CONV_COMPLETE', `Hoàn thành ${o.code}: xuất ${vOut.code}, nhập ${[vIn, vUsed].filter(Boolean).map((v) => v!.code).join(', ')}${plan.scrapValue ? `, hao hụt ${vnd(plan.scrapValue)}` : ''}${self ? ' (Giám đốc tự xác nhận lệnh mình tạo)' : ''}`, self ? 'WARN' : 'INFO', by);
+        convTell(o, `Đã chuyển đổi xong ${o.code}`, `${o.qty} ${o.sourceSku} → ${o.targetSku}${keptForSale ? `, đã giữ ${keptForSale} cho đơn ${so?.code}` : ''}`);
+        notify(`${o.code} hoàn thành: ${vOut.code} xuất, ${[vIn, vUsed].filter(Boolean).map((v) => v!.code).join(', ')} nhập${whs !== warehouses ? `, đã tạo "${USED_WH_NAME}"` : ''}${keptForSale ? `. Giữ ${keptForSale} ${o.targetSku} cho đơn ${so?.code}` : ''}`, 'teal');
+        return true;
+      }
+      case 'CANCEL': {
+        const reason = act.reason.trim();
+        if (reason.length < 3) { notify('Nhập lý do hủy (ít nhất 3 ký tự)', 'red'); return false; }
+        const rel = releaseConvHeld(reservations, o.id, d, me.id, `Hủy lệnh ${o.code}: ${reason}`);
+        setReservations(rel.reservations);
+        setSkus((all) => all.map((k) => (rel.back[k.sku] ? { ...k, stock: r3(k.stock + rel.back[k.sku]) } : k)));
+        if (rel.moves.length) addMoves(rel.moves);
+        // Đề xuất chưa đặt hàng của lệnh tự hủy; PO đã đặt giữ nguyên (hàng về vào tồn tự do)
+        const ctx = poCtx();
+        let nextPos = pos;
+        const done: string[] = [];
+        const left: VendorPO[] = [];
+        for (const p of pos.filter((x) => x.conversionOrderId === o.id && PO_PRE_ORDER.includes(poStatusOf(x)))) {
+          const r = ctx ? applyPoAction(p, { type: 'CANCEL', reason: `Lệnh chuyển đổi ${o.code} đã hủy: ${reason}` }, ctx) : null;
+          if (r?.ok) { nextPos = nextPos.map((x) => (x.id === p.id ? r.po : x)); done.push(p.code); poTell(r.tell); } else left.push(p);
+        }
+        if (done.length) setPos(nextPos);
+        left.forEach((p) => poTell([...new Set([p.requestedBy, p.buyerId].filter((x): x is string => !!x))].map((to) => ({ to, title: `Lệnh ${o.code} đã hủy: xem lại đề xuất ${p.code}`, body: `Đề xuất mua vật tư cho lệnh không còn cần. Lý do hủy lệnh: ${reason}` }))));
+        const ordered = pos.filter((x) => x.conversionOrderId === o.id && PO_INBOUND.includes(poStatusOf(x))).map((x) => x.code);
+        put({ ...o, status: 'CANCELLED', cancelReason: reason, cancelledBy: me.id, cancelledAt: now });
+        writeAudit('CONV_CANCEL', `Hủy lệnh ${o.code}: ${reason}${done.length ? `; hủy đề xuất ${done.join(', ')}` : ''}`, 'INFO', by);
+        convTell(o, `Đã hủy lệnh chuyển đổi ${o.code}`, reason);
+        notify(`Đã hủy ${o.code}, trả hàng giữ chỗ về tồn tự do${done.length ? `; hủy đề xuất ${done.join(', ')}` : ''}${left.length ? `; đã báo người xử lý ${left.map((p) => p.code).join(', ')}` : ''}${ordered.length ? `; PO đã đặt ${ordered.join(', ')} giữ nguyên, hàng về vào tồn tự do` : ''}`, 'orange');
+        return true;
+      }
+      case 'DELETE':
+        setConversionOrders((all) => all.filter((x) => x.id !== id));
+        notify(`Đã xóa nháp ${o.code}`, 'teal');
+        return true;
+      case 'UPDATE_COST': {
+        const avg = o.completion?.avgCostSuggest;
+        const k = skus.find((x) => x.sku === o.targetSku);
+        if (!o.completion || avg == null || !k) { notify('Không có giá vốn gợi ý', 'red'); return false; }
+        setSkus((all) => all.map((x) => (x.sku === o.targetSku ? { ...x, costPrice: avg } : x)));
+        put({ ...o, completion: { ...o.completion, costUpdatedAt: now, costUpdatedBy: me.id } });
+        writeAudit('CONV_COST', `${o.targetSku}: giá vốn ${vnd(k.costPrice)} → ${vnd(avg)} theo lệnh ${o.code}`, 'INFO', by);
+        notify(`Đã cập nhật giá vốn ${o.targetSku}: ${vnd(avg)}`, 'teal');
+        return true;
+      }
+    }
+    return false;
   };
 
   const reopenLead = (id: string) => {
@@ -1976,7 +2380,19 @@ export default function DashboardApp() {
     if (a !== orgId) { if (platformId && ORGS.some((o) => o.id === a)) switchTenant(a); return; }
     if (routeConsole) setConsoleView(false);
     if ((MODULES as string[]).includes(b) && seeModule(b as Module) && moduleEnabled(company, b as Module)) { setPresetQuery(''); setPage(b as Module); }
+    // v65: link "mở nháp báo giá" của Trợ lý AI: #/<dn>/<phân hệ>/aiq-<mã nháp> => mở Soạn báo giá khi nháp đã đồng bộ về
+    if (sub && /^aiq-[\w-]+$/.test(sub)) setPendingAiDraft(sub);
   };
+  const [pendingAiDraft, setPendingAiDraft] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pendingAiDraft) return;
+    const d = aiQuoteDrafts.find((x) => x.id === pendingAiDraft);
+    if (!d) return;
+    setPendingAiDraft(null);
+    if (d.status !== 'OPEN') { notify(d.status === 'USED' ? `Nháp đã dùng để tạo báo giá ${d.quoteCode ?? ''}` : 'Nháp báo giá này đã bị bỏ', 'orange'); return; }
+    setComposer({ mode: 'QUOTE', customerId: d.customerId, leadId: d.leadId, aiDraftId: d.id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAiDraft, aiQuoteDrafts]);
   useEffect(() => {
     if (!me) { routeReady.current = false; return; }
     if (!ready || cloudBoot) return;
@@ -2127,13 +2543,15 @@ export default function DashboardApp() {
     range, setRange, skus, setSkus, pos, setPos,
     docTemplates, setDocTemplates, genDocs, setGenDocs, openComposer: (o) => setComposer(o), openWin: (id) => setWinFor(id),
     reservations, moves, receiveShipment, deliverReservation, requestRelease, decideRelease, reserveFromStock, canRelease, reopenLead,
+    purchaseCfg, setPurchaseCfg, createPurchase, poAction, receivePo, openPo, setOpenPo,
+    conversionOrders, setConversionOrders, saveConversion, convAction, addUsedWarehouse, openConv, setOpenConv, startConversion, convPreset,
     openLeadForm: (asProject, id) => setLeadForm({ asProject, id }),
     openPalette: () => setPaletteOpen(true),
     askAi: (q) => { setHub('ai'); if (q) setHubAsk(q); },
     openHub: (t) => setHub(t),
     notify,
     intent, setIntent,
-    go: (m, query = '') => { setPresetQuery(query); setPage(m); setOpenSale(null); setOpenCustomerId(null); setOpenClaimId(null); setDrawerOpen(false); window.scrollTo({ top: 0 }); },
+    go: (m, query = '') => { setPresetQuery(query); setPage(m); setOpenSale(null); setOpenPo(null); setOpenCustomerId(null); setOpenClaimId(null); setDrawerOpen(false); window.scrollTo({ top: 0 }); },
     presetQuery,
     openClaim: (id) => setOpenClaimId(id),
     openCustomer: (id) => setOpenCustomerId(id),
@@ -2172,7 +2590,7 @@ export default function DashboardApp() {
       } catch { notify('Bản chụp bị lỗi, không khôi phục được', 'red'); }
     },
     workOrders, setWorkOrders, installJobs, setInstallJobs,
-    jobs, setJobs, receipts, setReceipts, stockItems, setStockItems, stockMoves, setStockMoves, cashEntries, setCashEntries, priceItems, setPriceItems, mfgConfig, setMfgConfig, openJob: setOpenJobId,
+    jobs, setJobs, receipts, setReceipts, stockItems, setStockItems, stockMoves, setStockMoves, materialIssues, setMaterialIssues, aiQuoteDrafts, setAiQuoteDrafts, cashEntries, setCashEntries, priceItems, setPriceItems, mfgConfig, setMfgConfig, openJob: setOpenJobId,
     canDo: (a) => myPerm?.actions?.[a] ?? (perms.actions[a] ?? INITIAL_PERMS.actions[a] ?? []).includes(role),
     userName, dept, routableDepts, routeLeads, acceptLead,
     getflyOrders, setGetflyOrders, getfly, setGetfly, getflyLogs, addGetflyLog, winLead, winDraftQuote, syncLeadToGetfly, recomputeLinked,
@@ -2551,8 +2969,10 @@ export default function DashboardApp() {
         ]} />}
         {mustChange && <ChangePasswordModal forced onClose={() => setMustChange(false)} />}
         {openJobId && <JobDrawer key={openJobId} id={openJobId} onClose={() => setOpenJobId(null)} />}
+        {/* v67: lệnh chuyển đổi / tách–ghép: mở được từ Kho, Đơn bán, Hàng giữ chỗ, Đề xuất mua */}
+        {openConv && <ConversionDrawer key={openConv} id={openConv} onClose={() => { setOpenConv(null); setConvPreset(null); }} />}
         {winFor && <WinModal leadId={winFor} onClose={() => setWinFor(null)} />}
-        {composer && <DocComposerModal key={`${composer.docId ?? ''}${composer.leadId ?? ''}${composer.customerId ?? ''}${composer.quoteId ?? ''}${composer.mode ?? ''}${composer.view ? 'v' : ''}${composer.edit ? 'e' : ''}${composer.reviseOf ?? ''}`} mode={composer.mode} leadId={composer.leadId} customerId={composer.customerId} docId={composer.docId} quoteId={composer.quoteId} view={composer.view} edit={composer.edit} reviseOf={composer.reviseOf} onClose={() => setComposer(null)} />}
+        {composer && <DocComposerModal key={`${composer.docId ?? ''}${composer.leadId ?? ''}${composer.customerId ?? ''}${composer.quoteId ?? ''}${composer.mode ?? ''}${composer.view ? 'v' : ''}${composer.edit ? 'e' : ''}${composer.reviseOf ?? ''}${composer.aiDraftId ?? ''}`} mode={composer.mode} leadId={composer.leadId} customerId={composer.customerId} docId={composer.docId} quoteId={composer.quoteId} view={composer.view} edit={composer.edit} reviseOf={composer.reviseOf} aiDraftId={composer.aiDraftId} onClose={() => setComposer(null)} />}
 
         {toast && (
           <div key={toast.id} role={toast.tone === 'red' ? 'alert' : 'status'} className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[80] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-3 rounded-lg border border-[rgb(var(--line))] bg-[rgb(var(--raised))] px-4 py-3 text-sm shadow-[var(--shadow-lg)] motion-safe:animate-[toastIn_.2s_ease-out] lg:bottom-6">

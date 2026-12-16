@@ -4,6 +4,7 @@
  * để route máy chủ nhập được. core.tsx xuất lại nguyên các tên này, nên chỗ gọi cũ không phải sửa.
  * Nội dung chuyển nguyên văn từ core.tsx (v61), không đổi giá trị.
  */
+import type { AnyRec } from '../types';
 
 /** Nhóm dữ liệu lưu theo từng bản ghi (khóa = trường định danh); nhóm khác lưu nguyên khối */
 export const KEYED_COLLS: Record<string, string> = {
@@ -18,6 +19,10 @@ export const KEYED_COLLS: Record<string, string> = {
   resources: 'id',
   // v58: yêu cầu xuất hóa đơn, bút toán đã ghi sổ (mỗi bản ghi 1 dòng; bút toán chỉ thêm, không sửa đè — trigger journal_guard)
   invoiceRequests: 'id', journalEntries: 'id',
+  // v65: nháp báo giá do Trợ lý AI tạo; báo cáo hao hụt / lỗi vật tư tại công trình (mỗi bản ghi 1 dòng)
+  aiQuoteDrafts: 'id', materialIssues: 'id',
+  // v67: lệnh chuyển đổi / tách–ghép (mỗi lệnh 1 dòng; trigger conversion_guard kiểm soát trạng thái)
+  conversionOrders: 'id',
 };
 
 /**
@@ -30,3 +35,17 @@ export const LEGACY_WHOLE = ['salesOrders'];
 export const WHOLE = '$';
 
 export const META = '$meta';
+
+
+/**
+ * Lấp giá trị mặc định cho các khóa mới (vd. phân hệ / quyền / sự kiện vừa thêm ở bản app mới).
+ * v64: chuyển nguyên văn từ storage.tsx để máy chủ (Trợ lý AI) đọc cấu hình đã lưu (quyền, chính sách duyệt) giống app.
+ */
+export function withDefaults<T extends AnyRec>(value: unknown, defaults: T): T {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
+  const out: AnyRec = { ...defaults };
+  for (const [k, v] of Object.entries(value as AnyRec)) {
+    out[k] = v && typeof v === 'object' && !Array.isArray(v) && defaults[k] && typeof defaults[k] === 'object' && !Array.isArray(defaults[k]) ? withDefaults(v, defaults[k]) : v;
+  }
+  return out as T;
+}

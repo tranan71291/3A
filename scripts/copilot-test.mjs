@@ -6,6 +6,7 @@
  *   node --env-file=.env.local scripts/copilot-test.mjs ingest  docs/quy-dinh-mdf.md --tenant vassh --ns mdf_policy --title "Quy định quỹ MDF 2026"
  *   node --env-file=.env.local scripts/copilot-test.mjs search  "hóa đơn VAT cần những gì" --tenant vassh --ns mdf_policy
  *   node --env-file=.env.local scripts/copilot-test.mjs ask     "Quỹ 3M năm nay còn bao nhiêu?" --tenant vassh
+ *   node --env-file=.env.local scripts/copilot-test.mjs ask     "Tạo nháp báo giá cho ..." --tenant vassh [--yes]   (v65: --yes = bấm Xác nhận thao tác ghi)
  *   node --env-file=.env.local scripts/copilot-test.mjs reembed --tenant vassh [--ns mdf_policy,tech_alux] [--dry]
  *   node scripts/copilot-test.mjs chunks docs/quy-dinh-mdf.md          (xem cách cắt đoạn, không cần mạng)
  *
@@ -287,6 +288,24 @@ const commands = {
     console.log(`\n${d.text ?? d.answer ?? JSON.stringify(d, null, 2)}\n`);
     const meta = { ...d }; delete meta.text; delete meta.answer; delete meta.ok;
     console.log('— chi tiết:', JSON.stringify(meta, null, 2));
+    // v65: thao tác ghi chờ xác nhận — in bản xem trước; thêm --yes để bấm "Xác nhận" (gửi execute đúng đầu vào đã xem)
+    if (Array.isArray(d.confirm) && d.confirm.length) {
+      console.log(`\n⚠ Có ${d.confirm.length} thao tác GHI chờ xác nhận (chưa ghi gì):`);
+      d.confirm.forEach((c, i) => console.log(`  ${i + 1}. ${c.tool}\n${JSON.stringify(c.preview ?? c.input, null, 2).replace(/^/gm, '     ')}`));
+      if (!flag('yes')) return console.log('\n→ Chạy lại cùng câu với --yes để xác nhận (giống bấm nút Xác nhận trên app).');
+      const r2 = await fetch(`${app}/api/chat`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant: t, messages: [{ role: 'user', content: 'Xác nhận thực hiện' }], execute: d.confirm.map((c) => ({ tool: c.tool, input: c.input })) }),
+      }).catch((e) => die(`Không gọi được ${app}/api/chat: ${e.message}`));
+      const d2 = await r2.json().catch(() => ({}));
+      if (!r2.ok || !d2.ok) die(`HTTP ${r2.status}: ${d2.error ?? ''} ${d2.message ?? ''}`);
+      console.log(`\n✓ Đã xác nhận:\n${d2.text}\n`);
+      for (const x of d2.executed ?? []) {
+        const path = x.result?.open_path;
+        console.log(`  ${x.ok ? '✓' : '✗'} ${x.tool}${path ? ` — mở trên app: ${app}${path}` : ''}`);
+      }
+    }
   },
 };
 

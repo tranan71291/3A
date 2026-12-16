@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from 'react';
 import { Chip, EmptyState, Field, Panel, Table } from '../../components/ui';
 import { claimFinance } from '../../lib/business';
+import { PO_ORDERED, poStatusOf } from '../../lib/domain/supply';
 import { btnPrimary, btnSm, CASH_ACCOUNT, compact, fmtDate, inputCls, rowCls, SURPLUS_LABEL, tdCls, tdFirst, tdLast, useApp, vnd } from '../../lib/core';
 import type { CashAccount, Claim } from '../../lib/types';
 import { cn } from '../../lib/utils';
@@ -49,7 +50,8 @@ export function MdfSettlementPanel({ claim }: { claim: Claim }) {
         <Field label="Credit Note cấn trừ vào PO">
           <select className={inputCls} disabled={!can || !claim.creditNote} value={claim.offsetPoId ?? ''} onChange={(e) => { update({ offsetPoId: e.target.value || undefined, offset: !!e.target.value || claim.offset }); if (e.target.value) audit('MDF_OFFSET_PO', `${claim.code}: cấn trừ vào PO ${pos.find((p) => p.id === e.target.value)?.code}`); }}>
             <option value="">{claim.creditNote ? 'Chọn PO nhập khẩu…' : 'Chờ nhận Credit Note'}</option>
-            {pos.filter((p) => !p.cancelled).map((p) => <option key={p.id} value={p.id}>{p.code}: {p.vendor}, {fmtDate(p.orderDate)}</option>)}
+            {/* v66: chỉ PO đã đặt hàng (đề xuất chưa duyệt / đã hủy không cấn trừ được); giữ PO đang chọn */}
+            {pos.filter((p) => PO_ORDERED.includes(poStatusOf(p)) || p.id === claim.offsetPoId).map((p) => <option key={p.id} value={p.id}>{p.code}: {p.vendor}, {fmtDate(p.orderDate)}</option>)}
           </select>
         </Field>
         {canDo('mdf.margin') && (

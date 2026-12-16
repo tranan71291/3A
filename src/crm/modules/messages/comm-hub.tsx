@@ -7,7 +7,7 @@ import { MentionComposer, MentionText, useDeepLinks } from '../../components/com
 import { Avatar } from '../../components/controls';
 import { EmptyState, monthly, useSticky } from '../../components/ui';
 import { AI_NAME, AI_STARTERS, aiErrText, aiMsgText, bizMode, boqTotal, btnGhost, BUSINESS_RE, CLOUD_ON, compact, COPILOT_ROUTE, copilotStyle, fold, inputCls, jobCustName, LEAD_STATUS, maskPii, mdInline, ROLE_LABEL, SMALLTALK_RE, threadKey, uid, useApp } from '../../lib/core';
-import type { AiItem, AiMsg, CommentEntity, Insight, Lead, RowComment, Thread } from '../../lib/types';
+import type { AiConfirm, AiItem, AiMsg, AiQuoteDraft, CommentEntity, Insight, Lead, MaterialIssue, RowComment, Thread } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { apiPost, buildAiContext, useAi } from '../ai/ai-core';
 import { useCopilotExtra } from '../ai/copilot-plus';
@@ -195,7 +195,42 @@ export function useCopilot(): (q: string) => AiMsg {
   };
 }
 
-export function AiBubble({ m, onChip }: { m: AiMsg; onChip: (q: string) => void }) {
+/**
+ * v65: thẻ xác nhận thao tác ghi của Trợ lý AI — hiện đúng bản xem trước do công cụ tính (khách, dòng hàng, giá, số lượng…).
+ * Chỉ khi bấm "Xác nhận" app mới gửi lệnh chạy đúng đầu vào này (AI không đổi được tham số sau khi đã xem).
+ */
+function ConfirmCard({ c, onConfirm, onCancel }: { c: AiConfirm; onConfirm?: () => void; onCancel?: () => void }) {
+  const p = (c.preview ?? {}) as Record<string, unknown>;
+  const str = (x: unknown) => (typeof x === 'string' ? x : undefined);
+  const num = (x: unknown) => (typeof x === 'number' ? x.toLocaleString('vi-VN') : undefined);
+  const lines = Array.isArray(p.lines) ? (p.lines as Record<string, unknown>[]) : [];
+  const cust = p.customer && typeof p.customer === 'object' ? str((p.customer as Record<string, unknown>).name) : undefined;
+  const item = p.item && typeof p.item === 'object' ? (p.item as Record<string, unknown>) : undefined;
+  const warns = [str(p.warning), str(p.note_duplicate), ...lines.map((l) => (str(l.warning) ? `${str(l.sku)}: ${str(l.warning)}` : undefined))].filter((x): x is string => !!x);
+  const stateText = { PENDING: '', RUNNING: 'Đang thực hiện…', DONE: 'Đã thực hiện', CANCELLED: 'Đã hủy, chưa ghi gì', FAILED: 'Chưa thực hiện được' }[c.state];
+  return (
+    <div className="rounded border border-[rgb(var(--accent)/0.5)] bg-[rgb(var(--surface))] p-2.5 text-[13px]" role="group" aria-label="Xác nhận thao tác ghi dữ liệu">
+      <p className="font-semibold text-[rgb(var(--fg))]">{str(p.action) ?? 'Thao tác ghi dữ liệu'}</p>
+      {cust && <p className="mt-0.5 text-xs text-[rgb(var(--muted))]">Khách: {cust}{str(p.price_list) ? ` · ${str(p.price_list)}` : ''}</p>}
+      {item && <p className="mt-0.5 text-xs text-[rgb(var(--muted))]">Vật tư: {str(item.code)} {str(item.name)} · {num(p.quantity_lost)} {str(item.unit)}{num(p.estimated_value) ? ` · ~${num(p.estimated_value)} đ` : ''}</p>}
+      {str(p.order) && <p className="text-xs text-[rgb(var(--muted))]">Công trình: {str(p.order)}</p>}
+      {str(p.description) && <p className="mt-0.5 text-xs text-[rgb(var(--muted))]">{str(p.description)}</p>}
+      {lines.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5">
+          {lines.slice(0, 8).map((l, i) => <li key={i} className="flex justify-between gap-2 text-xs"><span className="min-w-0 truncate">{str(l.sku)} · {str(l.name)}</span><span className="shrink-0 tabular-nums">{num(l.qty)} × {num(l.price)}</span></li>)}
+          {lines.length > 8 && <li className="text-xs text-[rgb(var(--muted))]">… {lines.length - 8} dòng nữa</li>}
+        </ul>
+      )}
+      {num(p.amount_before_vat) && <p className="mt-1 text-xs font-medium tabular-nums">Cộng trước VAT: {num(p.amount_before_vat)} đ{num(p.gm_pct) ? ` · GM ${num(p.gm_pct)}%` : ''}</p>}
+      {warns.map((w) => <p key={w} className="mt-1 text-xs text-[rgb(var(--danger-fg))]">{w}</p>)}
+      {c.state === 'PENDING' && onConfirm && onCancel
+        ? <div className="mt-2 flex justify-end gap-1.5"><button className={cn(btnGhost, 'px-2.5 py-1 text-xs')} onClick={onCancel}>Hủy</button><button className="g-brand rounded px-2.5 py-1 text-xs font-medium text-[rgb(var(--on-accent))]" onClick={onConfirm}>Xác nhận</button></div>
+        : <p className="mt-1.5 text-xs text-[rgb(var(--muted))]" role="status">{stateText}</p>}
+    </div>
+  );
+}
+
+export function AiBubble({ m, onChip, onConfirm, onCancel }: { m: AiMsg; onChip: (q: string) => void; onConfirm?: (msgId: string, idx: number) => void; onCancel?: (msgId: string, idx: number) => void }) {
   /** v36: khi AI đã viết câu trả lời, thẻ chi tiết chỉ hiện 3 mục đầu, phần còn lại mở khi cần */
   const [more, setMore] = useState(false);
   const items = m.items && m.ai && !more ? m.items.slice(0, 3) : m.items;
@@ -220,6 +255,7 @@ export function AiBubble({ m, onChip }: { m: AiMsg; onChip: (q: string) => void 
           </ul>
         )}
         {m.items && items && m.items.length > items.length && <button className="text-xs font-medium text-[rgb(var(--accent-fg))] hover:underline" onClick={() => setMore(true)}>Xem thêm {m.items.length - items.length} mục chi tiết</button>}
+        {m.confirm?.map((c, i) => <ConfirmCard key={`${c.tool}-${i}`} c={c} onConfirm={onConfirm ? () => onConfirm(m.id, i) : undefined} onCancel={onCancel ? () => onCancel(m.id, i) : undefined} />)}
         {m.note && <p className="text-[11px] italic text-[rgb(var(--faint))]">{m.note}</p>}
         {m.chips && <div className="flex flex-wrap gap-1.5">{m.chips.map((c) => <button key={c} className="rounded-full border border-[rgb(var(--ink)/0.1)] px-2.5 py-1 text-[11px] text-[rgb(var(--muted))] hover:border-[rgb(var(--secondary))] hover:text-[rgb(var(--fg))]" onClick={() => onChip(c)}>{c}</button>)}</div>}
       </div>
@@ -269,16 +305,55 @@ export function AiCopilotTab({ ask, onAsked }: { ask: string | null; onAsked: ()
     if (!CLOUD_ON || COPILOT_ROUTE.missing) return viaAiRoute();
     const mask = (x: string) => (app.hubCfg.ai.maskPii ? maskPii(x) : x);
     const context = small ? '' : mask(`${buildAiContext(app, app.now ?? Date.now())}${free ? '' : `\n\n[Kết quả tính sẵn cho câu hỏi "${v}"]\n${aiMsgText({ ...local, note: undefined })}`}`);
-    void apiPost<{ text: string; skills: string[]; tools: { tool: string; ok: boolean }[]; provider: string; model: string }>('/api/chat', { tenant: app.org.id, context, messages: [...hist.map((h) => ({ ...h, content: mask(h.content) })), { role: 'user', content: mask(v) }] })
+    void apiPost<{ text: string; skills: string[]; tools: { tool: string; ok: boolean }[]; provider: string; model: string; confirm?: { tool: string; input: Record<string, unknown>; preview?: unknown }[] }>('/api/chat', { tenant: app.org.id, context, messages: [...hist.map((h) => ({ ...h, content: mask(h.content) })), { role: 'user', content: mask(v) }] })
       .then((r) => {
         if (r.ok) {
           const used = (r.tools ?? []).filter((x) => x.ok).length;
-          return show(r.text.trim(), `${r.provider === 'anthropic' ? 'Claude' : r.provider === 'gemini' ? 'Gemini' : r.provider} · ${r.model}${used ? ` · tra ${used} công cụ` : ''}${r.skills?.length ? ` · ${r.skills.join(', ')}` : ''}`);
+          show(r.text.trim(), `${r.provider === 'anthropic' ? 'Claude' : r.provider === 'gemini' ? 'Gemini' : r.provider} · ${r.model}${used ? ` · tra ${used} công cụ` : ''}${r.skills?.length ? ` · ${r.skills.join(', ')}` : ''}`);
+          // v65: thao tác ghi chờ xác nhận => gắn thẻ xem trước vào câu trả lời
+          const pend = (r.confirm ?? []).map((c): AiConfirm => ({ tool: c.tool, input: c.input, preview: c.preview && typeof c.preview === 'object' ? c.preview as Record<string, unknown> : undefined, state: 'PENDING' }));
+          if (pend.length) setMsgs((p) => p.map((m) => (m.id === local.id ? { ...m, confirm: pend } : m)));
+          return;
         }
         // Chưa cài route / chưa cấu hình khóa trên máy chủ => quay về cách cũ
         if (['not_found', 'http_404', 'not_configured', 'ai_not_configured', 'supabase_not_configured'].includes(String(r.error))) { if (r.error === 'not_found' || r.error === 'http_404') COPILOT_ROUTE.missing = true; return viaAiRoute(); }
         show(null, `AI chưa trả lời được (${aiErrText(r.error)}), hiển thị phân tích cục bộ`);
       });
+  };
+  /** v65: đặt trạng thái một thẻ xác nhận */
+  const setConfirmState = (msgId: string, idx: number, state: AiConfirm['state']) =>
+    setMsgs((p) => p.map((m) => (m.id === msgId && m.confirm ? { ...m, confirm: m.confirm.map((c, i) => (i === idx ? { ...c, state } : c)) } : m)));
+  /**
+   * v65: người dùng bấm Xác nhận => gửi `execute` chạy ĐÚNG đầu vào đã xem (không qua AI), hiện kết quả.
+   * Bản ghi vừa tạo được thêm ngay vào dữ liệu trên máy (cùng mã) để mở được liền, không chờ lần đồng bộ sau.
+   */
+  const confirmAction = (msgId: string, idx: number) => {
+    const c = msgs.find((m) => m.id === msgId)?.confirm?.[idx];
+    if (!c || c.state !== 'PENDING') return;
+    setConfirmState(msgId, idx, 'RUNNING');
+    void apiPost<{ text: string; executed?: { tool: string; ok: boolean; result: unknown }[] }>('/api/chat', { tenant: app.org.id, messages: [{ role: 'user', content: 'Xác nhận thực hiện' }], execute: [{ tool: c.tool, input: c.input }] })
+      .then((r) => {
+        const ex = r.ok ? r.executed?.[0] : undefined;
+        const res = (ex?.result && typeof ex.result === 'object' ? ex.result : {}) as { draft?: AiQuoteDraft; issue?: MaterialIssue; message?: string };
+        setConfirmState(msgId, idx, ex?.ok ? 'DONE' : 'FAILED');
+        const items: AiItem[] = [];
+        if (ex?.ok && res.draft) {
+          const d = res.draft;
+          app.setAiQuoteDrafts((all) => (all.some((x) => x.id === d.id) ? all : [d, ...all]));
+          items.push({ title: `Nháp báo giá: ${d.customerName}`, detail: `${d.lines.length} dòng, ${compact(d.amount)} trước VAT`, tone: 'teal', action: { label: 'Mở để hoàn thiện', run: () => app.openComposer({ mode: 'QUOTE', customerId: d.customerId, leadId: d.leadId, aiDraftId: d.id }) } });
+        }
+        if (ex?.ok && res.issue) {
+          const s = res.issue;
+          app.setMaterialIssues((all) => (all.some((x) => x.id === s.id) ? all : [s, ...all]));
+          items.push({ title: `${s.code}: ${s.itemName}`, detail: `Hao hụt ${s.qty.toLocaleString('vi-VN')} ${s.unit}, chờ kho kiểm tra`, tone: 'orange', action: { label: 'Xem ở Kho vật tư', run: () => app.go('inventory') } });
+        }
+        const text = r.ok ? (r.text || res.message || 'Đã thực hiện.') : `Chưa thực hiện được (${aiErrText(r.error)}).`;
+        setMsgs((p) => [...p, { id: uid('ai'), role: 'ai', ai: true, text, ...(items.length ? { items } : {}) }]);
+      });
+  };
+  const cancelAction = (msgId: string, idx: number) => {
+    setConfirmState(msgId, idx, 'CANCELLED');
+    setMsgs((p) => [...p, { id: uid('ai'), role: 'ai', text: 'Đã hủy, chưa ghi gì vào hệ thống.' }]);
   };
   /** Trả lời xã giao khi chưa kết nối AI (hoặc AI lỗi) */
   const smallTalk = (raw: string): AiMsg => {
@@ -301,7 +376,7 @@ export function AiCopilotTab({ ask, onAsked }: { ask: string | null; onAsked: ()
             <p className="text-[11px] text-[rgb(var(--faint))]">{ai.available ? `Đã kết nối ${ai.label}` : 'Phân tích cục bộ (chưa kết nối AI)'}</p>
           </div>
         )}
-        {msgs.map((m) => <AiBubble key={m.id} m={m} onChip={send} />)}
+        {msgs.map((m) => <AiBubble key={m.id} m={m} onChip={send} onConfirm={confirmAction} onCancel={cancelAction} />)}
         <div ref={endRef} />
       </div>
       <form className="border-t border-[rgb(var(--ink)/0.06)] p-3" onSubmit={(e) => { e.preventDefault(); send(text); }}>

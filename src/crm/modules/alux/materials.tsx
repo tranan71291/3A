@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, ClipboardCheck, Download, Pencil, Plus, Trash2, Warehouse } from 'lucide-react';
 import { Pagination, usePaged } from '../../components/controls';
 import { ConfirmDialog } from '../../components/crud';
+import { Drawer } from '../../components/drawer';
 import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, StatCard, Table, Tabs, useSticky } from '../../components/ui';
 import { btnGhost, btnPrimary, btnSm, C, compact, digits, fmtDate, inputCls, iso, jobCustName, kpiGrid, nextCode, rangeBounds, rowCls, STOCK_MOVE, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
-import type { CashAccount, ConfirmState, InvMove, InvMoveType, StockItem, VoucherLine } from '../../lib/types';
+import type { CashAccount, ConfirmState, InvMove, InvMoveType, MaterialIssueStatus, StockItem, Tone, VoucherLine } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { stockOf } from '../../lib/workshop';
 import { SearchBox } from './orders';
@@ -137,9 +138,77 @@ export function StockItemModal({ item, onClose }: { item?: StockItem; onClose: (
   );
 }
 
+/** v65: trạng thái báo cáo sự cố vật tư */
+export const ISSUE_STATUS: Record<MaterialIssueStatus, { label: string; tone: Tone }> = {
+  OPEN: { label: 'Chờ kho kiểm tra', tone: 'orange' },
+  CONFIRMED: { label: 'Đã xác nhận', tone: 'teal' },
+  REJECTED: { label: 'Không đúng', tone: 'muted' },
+};
+
+/**
+ * v65: chi tiết + xử lý một báo cáo sự cố vật tư (bảng trượt bên phải). Kho (stock.manage) xác nhận / bác bỏ; người báo không
+ * tự xác nhận (Giám đốc được, có ghi nhật ký). Xác nhận KHÔNG tự trừ tồn: bấm "Lập phiếu kiểm kê" để điều chỉnh như thường.
+ */
+export function MaterialIssueDrawer({ id, onClose, onAdjust }: { id: string; onClose: () => void; onAdjust: () => void }) {
+  const { materialIssues, setMaterialIssues, stockItems, stockMoves, jobs, customers, me, role, canDo, userName, audit, notify } = useApp();
+  const [note, setNote] = useState('');
+  const x = materialIssues.find((m) => m.id === id);
+  if (!x) return null;
+  const it = stockItems.find((s) => s.id === x.itemId);
+  const bal = stockOf(x.itemId, stockMoves);
+  const job = jobs.find((j) => j.id === x.jobId);
+  const self = x.by === me.id;
+  const canDecide = x.status === 'OPEN' && canDo('stock.manage') && (!self || role === 'BOD');
+  const decide = (status: MaterialIssueStatus) => {
+    if (status === 'REJECTED' && note.trim().length < 5) return notify('Nhập lý do (tối thiểu 5 ký tự)', 'red');
+    setMaterialIssues((all) => all.map((m) => (m.id === x.id ? { ...m, status, decidedBy: me.id, decidedAt: Date.now(), ...(note.trim() ? { decisionNote: note.trim() } : {}) } : m)));
+    audit('MATERIAL_ISSUE', `${x.code}: ${ISSUE_STATUS[status].label}${self ? ' (Giám đốc tự xác nhận báo cáo của mình)' : ''}${note.trim() ? `. ${note.trim()}` : ''}`, self ? 'WARN' : 'INFO');
+    notify(`${x.code}: ${ISSUE_STATUS[status].label.toLowerCase()}`, status === 'CONFIRMED' ? 'teal' : 'orange');
+  };
+  const row = (k: string, v: ReactNode) => <div className="flex justify-between gap-3 border-b border-[rgb(var(--ink)/0.06)] py-1.5 text-sm"><dt className="text-[rgb(var(--muted))]">{k}</dt><dd className="text-right">{v}</dd></div>;
+  const n = (q: number) => q.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+  return (
+    <Drawer title={x.itemName} eyebrow={`${x.code} · ${x.itemCode}`} badge={<Chip tone={ISSUE_STATUS[x.status].tone}>{ISSUE_STATUS[x.status].label}</Chip>} onClose={onClose}
+      actions={x.status === 'CONFIRMED' && canDo('stock.manage') ? <button className={cn(btnGhost, btnSm)} onClick={() => { onClose(); onAdjust(); }}><ClipboardCheck className="h-3.5 w-3.5" aria-hidden />Lập phiếu kiểm kê</button> : undefined}>
+      <dl>
+        {row('Số lượng hao hụt', <span className="tabular-nums">{n(x.qty)} {x.unit}</span>)}
+        {row('Giá bình quân lúc báo', <span className="tabular-nums">{vnd(x.unitCost)}</span>)}
+        {row('Giá trị ước tính', <span className="font-medium tabular-nums">{vnd(x.value)}</span>)}
+        {row('Tồn sổ sách hiện tại', <span className="tabular-nums">{n(bal.qty)} {it?.unit ?? x.unit}</span>)}
+        {row('Công trình', job ? `${job.code}: ${jobCustName(job, customers)}` : x.jobCode ?? '—')}
+        {row('Người báo', `${userName(x.by)}, ${fmtDate(iso(new Date(x.at)))}`)}
+        {row('Nguồn', x.source === 'AI' ? 'Trợ lý AI' : 'Nhập trên app')}
+        {x.decidedBy && row('Người xử lý', `${userName(x.decidedBy)}${x.decidedAt ? `, ${fmtDate(iso(new Date(x.decidedAt)))}` : ''}`)}
+      </dl>
+      <section className="mt-4">
+        <h3 className="mb-1 text-sm font-semibold">Mô tả</h3>
+        <p className="whitespace-pre-wrap text-sm text-[rgb(var(--fg2))]">{x.description}</p>
+        {x.decisionNote && <p className="mt-2 text-sm text-[rgb(var(--muted))]">Ghi chú xử lý: {x.decisionNote}</p>}
+      </section>
+      {x.status === 'OPEN' && (
+        <section className="mt-4 space-y-2">
+          {self && role !== 'BOD' && <p className="text-xs text-[rgb(var(--muted))]">Người báo không tự xác nhận báo cáo của mình.</p>}
+          {!canDo('stock.manage') && <p className="text-xs text-[rgb(var(--muted))]">Kho (quyền quản lý kho) kiểm tra và xử lý báo cáo này.</p>}
+          {canDecide && (
+            <>
+              <Field label="Ghi chú xử lý (bắt buộc khi bác bỏ)"><textarea className={cn(inputCls, 'min-h-20')} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+              <div className="flex justify-end gap-2">
+                <button className={btnGhost} onClick={() => decide('REJECTED')}>Không đúng</button>
+                <button className={btnPrimary} onClick={() => decide('CONFIRMED')}>Xác nhận hao hụt</button>
+              </div>
+              <p className="text-xs text-[rgb(var(--muted))]">Xác nhận không tự trừ tồn. Sau khi xác nhận, bấm "Lập phiếu kiểm kê" để điều chỉnh tồn.</p>
+            </>
+          )}
+        </section>
+      )}
+    </Drawer>
+  );
+}
+
 export function InventoryModule() {
-  const { stockItems, setStockItems, stockMoves, setStockMoves, range, canDo, userName, jobs, workOrders, customers } = useApp();
-  const [tab, setTab] = useSticky<'stock' | 'moves' | 'report' | 'items'>('InventoryModule.tab', 'stock');
+  const { stockItems, setStockItems, stockMoves, setStockMoves, range, canDo, userName, jobs, workOrders, customers, materialIssues } = useApp();
+  const [tab, setTab] = useSticky<'stock' | 'moves' | 'report' | 'items' | 'issues'>('InventoryModule.tab', 'stock');
+  const [issueId, setIssueId] = useState<string | null>(null);
   const [q, setQ] = useSticky('InventoryModule.q', '');
   const [voucher, setVoucher] = useState<InvMoveType | null>(null);
   const [edit, setEdit] = useState<StockItem | null | 'new'>(null);
@@ -173,10 +242,15 @@ export function InventoryModule() {
   const pagedV = usePaged(vouchers, 20);
   const n = (x: number) => x.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
   const viewV = vouchers.find((v) => v.code === view) ?? (view ? { code: view, ms: stockMoves.filter((m) => m.code === view), first: stockMoves.find((m) => m.code === view)!, value: 0 } : null);
+  // v65: sự cố vật tư — việc chờ kho kiểm tra lên trước, rồi mới nhất trước
+  const openIssues = materialIssues.filter((m) => m.status === 'OPEN').length;
+  const issues = materialIssues.filter((m) => !t || `${m.code} ${m.itemCode} ${m.itemName} ${m.jobCode ?? ''} ${m.description}`.toLowerCase().includes(t))
+    .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN') || b.at - a.at);
+  const pagedI = usePaged(issues, 20);
   const target = (m: InvMove) => { const w = workOrders.find((x) => x.id === m.woId); const j = jobs.find((x) => x.id === (m.jobId ?? w?.jobId)); return j ? `${w?.code ?? j.code}: ${jobCustName(j, customers)}` : m.partner ?? ''; };
   return (
     <div className="space-y-4">
-      <Tabs tabs={[{ id: 'stock', label: 'Tồn kho' }, { id: 'moves', label: 'Phiếu nhập / xuất' }, { id: 'report', label: 'Nhập xuất tồn' }, { id: 'items', label: 'Danh mục' }]} value={tab} onChange={setTab} 
+      <Tabs tabs={[{ id: 'stock', label: 'Tồn kho' }, { id: 'moves', label: 'Phiếu nhập / xuất' }, { id: 'report', label: 'Nhập xuất tồn' }, { id: 'items', label: 'Danh mục' }, { id: 'issues', label: 'Sự cố vật tư', ...(openIssues ? { count: openIssues } : {}) }]} value={tab} onChange={setTab}
         aside={<>
           <button className={cn(btnGhost, btnSm, 'border-0')} disabled={!can} onClick={() => setVoucher('ADJUST')}><ClipboardCheck className="h-3.5 w-3.5" aria-hidden />Kiểm kê</button>
           <button className={cn(btnGhost, btnSm)} disabled={!can} onClick={() => setVoucher('IN')}><ArrowDown className="h-3.5 w-3.5" aria-hidden />Nhập kho</button>
@@ -189,7 +263,7 @@ export function InventoryModule() {
         <StatCard label="Xuất trong kỳ" value={compact(val(inPeriod, 'OUT'))} icon={ArrowUp} color={C.orange} sub={`${new Set(inPeriod.filter((m) => m.type === 'OUT').map((m) => m.code)).size} phiếu xuất`} />
       </div>
       <div className="tb40 flex flex-col gap-2 lg:flex-row lg:items-center">
-          <SearchBox value={q} onChange={setQ} placeholder={tab === 'moves' ? 'Tìm số phiếu, nhà cung cấp' : 'Tìm mã, tên vật tư'} />
+          <SearchBox value={q} onChange={setQ} placeholder={tab === 'moves' ? 'Tìm số phiếu, nhà cung cấp' : tab === 'issues' ? 'Tìm mã báo cáo, vật tư, công trình' : 'Tìm mã, tên vật tư'} />
           {tab === 'report' && <button className={cn(btnGhost, btnSm)} onClick={() => downloadCsv(`nhap-xuat-ton-${fromISO}-${toISO}.csv`, [['Mã', 'Tên', 'ĐVT', 'Tồn đầu SL', 'Tồn đầu GT', 'Nhập SL', 'Nhập GT', 'Xuất SL', 'Xuất GT', 'Tồn cuối SL', 'Tồn cuối GT'], ...report.map((r) => [r.s.code, r.s.name, r.s.unit, r.open.qty, r.open.value, r.inQ, Math.round(r.inV), r.outQ, Math.round(r.outV), r.close.qty, r.close.value])])}><Download className="h-3.5 w-3.5" aria-hidden />Xuất CSV</button>}
           {tab === 'items' && <button className={cn(btnPrimary, btnSm)} disabled={!can} onClick={() => setEdit('new')}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm vật tư</button>}
         </div>
@@ -293,7 +367,31 @@ export function InventoryModule() {
             ))}
           </Table>
         )}
+
+        {tab === 'issues' && (
+          <>
+            <Table head={['STT', 'Mã', 'Ngày báo', 'Vật tư', <span key="q" className="block text-right">SL hao hụt</span>, 'ĐVT', <span key="v" className="block text-right">Giá trị ước tính (đ)</span>, 'Công trình', 'Người báo', 'Trạng thái']} minW={1180}>
+              {pagedI.slice.map((m, i) => (
+                <tr key={m.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => setIssueId(m.id)}>
+                  <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{(pagedI.page - 1) * 20 + i + 1}</td>
+                  <td className={tdCls}><Code>{m.code}</Code></td>
+                  <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(iso(new Date(m.at)))}</td>
+                  <td className={tdCls}><span className="block max-w-[260px] truncate font-medium" title={`${m.itemCode}: ${m.itemName}`}>{m.itemName}</span></td>
+                  <td className={cn(tdCls, 'text-right tabular-nums')}>{n(m.qty)}</td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{m.unit}</td>
+                  <td className={cn(tdCls, 'text-right tabular-nums')}>{Math.round(m.value).toLocaleString('vi-VN')}</td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{m.jobCode ?? '—'}</td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[160px] truncate">{userName(m.by)}</span></td>
+                  <td className={tdLast}><Chip tone={ISSUE_STATUS[m.status].tone}>{ISSUE_STATUS[m.status].label}</Chip></td>
+                </tr>
+              ))}
+            </Table>
+            {!issues.length && <EmptyState text={<>Chưa có báo cáo hao hụt / lỗi vật tư. Nhân viên báo qua Trợ lý AI (VD: "báo hao hụt 2 tấm kính 8 ly ở công trình CT-12").</>} art="ledger" />}
+            <Pagination paged={pagedI} unit="báo cáo" />
+          </>
+        )}
       </Panel>
+      {issueId && <MaterialIssueDrawer id={issueId} onClose={() => setIssueId(null)} onAdjust={() => setVoucher('ADJUST')} />}
       {voucher && <StockVoucherModal type={voucher} onClose={() => setVoucher(null)} />}
       {edit && <StockItemModal item={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} />}
       {viewV && viewV.first && (

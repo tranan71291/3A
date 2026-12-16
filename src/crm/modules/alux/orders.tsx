@@ -15,6 +15,7 @@ import { btnBase, btnGhost, btnPrimary, btnSm, C, compact, DESIGN_STATUS, digits
 import type { CompanyInfo, Customer, InstallJob, Job, JobCare, JobFile, JobFilter, JobLine, JobLostReason, JobQuote, JobStage,MfgConfig, PayStage, PriceItem, PriceUnit, Receipt, Tone, User, WfSubject, WorkOrder } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { compressImage, dueByStage, jobActualCost, jobDetailOf, jobMoney, jobStageOf, lineMeasure, quoteTotalsOf, receiptCash } from '../../lib/workshop';
+import { jobInScope } from '../../lib/domain/workshop';
 import { InstallScheduleModal } from './install';
 import { CommissionPanel } from '../finance/commission';
 import { ComposerShell, DocActionBar, docShell, downloadWord, Fold, moneyToWordsVN, printHtml, useGridKeys } from '../sales/templates';
@@ -41,8 +42,8 @@ export function useJobInfo() {
 /** Phạm vi xem đơn: BOD / Kế toán / MKT xem hết; Trưởng phòng xem phòng mình; nhân viên xem đơn mình phụ trách hoặc đội lắp */
 export function useJobScope() {
   const { me, role, installJobs } = useApp();
-  return (j: Job) => role === 'BOD' || role === 'ACCOUNTANT' || role === 'MKT_LEAD' || role === 'DEPT_HEAD' || j.ownerId === me.id || j.createdBy === me.id
-    || installJobs.some((i) => i.jobId === j.id && (i.leaderId === me.id || i.team.includes(me.id)));
+  // v64: biểu thức chuyển nguyên văn sang lib/domain/workshop.ts (jobInScope) để Trợ lý AI dùng chung
+  return jobInScope(role, me, installJobs);
 }
 
 /** Lệnh sản xuất tạo tự động khi nhận cọc: hạng mục, kích thước lấy từ báo giá khách chốt */

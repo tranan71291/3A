@@ -8,6 +8,7 @@ import { btnGhost, btnPrimary, btnSm, C, compact, fmtDate, inputCls, iso, kpiGri
 import type { PoAllocation, ReservationStatus, StockReservation } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { SkuPicker, useAllocName } from './purchase-orders';
+import { PO_INBOUND, poStatusOf } from '../../lib/domain/supply';
 
 // =====================================================================
 //  KHO & GIỮ CHỖ: hàng giữ chỗ trong kho, xuất giao, giải phóng có xác nhận
@@ -126,7 +127,12 @@ export function ReserveFromStockModal({ onClose, preset }: { onClose: () => void
 }
 
 export function ReservationActions({ r, onDeliver, onRequest, onDecide }: { r: StockReservation; onDeliver: () => void; onRequest: () => void; onDecide: () => void }) {
-  const { canDo, canRelease } = useApp();
+  const { canDo, canRelease, setOpenConv } = useApp();
+  // v67: hàng giữ cho lệnh chuyển đổi: không xuất giao / trả về lẻ, xử lý trong lệnh (hoàn thành hoặc hủy)
+  if (r.kind === 'CONVERSION') {
+    if (r.status !== 'HELD') return <span className="text-xs text-[rgb(var(--muted))]">—</span>;
+    return <button className={cn(btnGhost, btnSm)} onClick={() => setOpenConv(r.refId)}>Mở lệnh</button>;
+  }
   if (r.status === 'HELD') {
     return (
       <div className="flex flex-wrap gap-1.5">
@@ -149,7 +155,8 @@ export function ReservedGoodsPanel({ kind, refId }: { kind: PoAllocation['kind']
   const [decide, setDecide] = useState<StockReservation | null>(null);
   const [reserve, setReserve] = useState(false);
   const mine = reservations.filter((r) => r.kind === kind && r.refId === refId && r.status !== 'RELEASED');
-  const incoming = pos.filter((p) => !p.cancelled).flatMap((p) => p.lines.flatMap((l) => l.allocations.filter((a) => a.kind === kind && a.refId === refId).map((a) => ({ po: p, sku: l.sku, qty: a.qty - receivedReservedFor(p, l.sku, kind, refId) })))).filter((x) => x.qty > 0);
+  // v66: chỉ PO đã đặt, chưa về đủ (đề xuất chưa duyệt, PO đã hủy / chốt thiếu không tính hàng đang về)
+  const incoming = pos.filter((p) => PO_INBOUND.includes(poStatusOf(p))).flatMap((p) => p.lines.flatMap((l) => l.allocations.filter((a) => a.kind === kind && a.refId === refId).map((a) => ({ po: p, sku: l.sku, qty: a.qty - receivedReservedFor(p, l.sku, kind, refId) })))).filter((x) => x.qty > 0);
   const unit = (sku: string) => skus.find((s) => s.sku === sku)?.unit ?? '';
   return (
     <section>
@@ -258,7 +265,7 @@ export function InventoryPage() {
             {paged.slice.map((r) => (
               <tr key={r.id} className={rowCls}>
                 <td className={tdFirst}><p className="code-chip">{r.sku}</p><p className="max-w-[220px] truncate text-xs text-[rgb(var(--muted))]">{skus.find((s) => s.sku === r.sku)?.name}</p></td>
-                <td className={tdCls}><p>{allocName(r)}</p><p className="text-xs text-[rgb(var(--muted))]">{r.kind === 'LEAD' ? 'Dự án' : 'Khách hàng'}</p></td>
+                <td className={tdCls}><p>{allocName(r)}</p><p className="text-xs text-[rgb(var(--muted))]">{r.kind === 'LEAD' ? 'Dự án' : r.kind === 'CONVERSION' ? 'Chuyển đổi / tách–ghép' : 'Khách hàng'}</p></td>
                 <td className={cn(tdCls, 'text-xs')}>{source(r)}</td>
                 <td className={cn(tdCls, 'tabular-nums')}>{fmtDate(r.receivedAt)}</td>
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{r.qty.toLocaleString('vi-VN')}</td>
@@ -281,7 +288,7 @@ export function InventoryPage() {
               <td className={tdCls}><Chip tone={m.type === 'DELIVER' ? 'teal' : m.type === 'RELEASE' ? 'orange' : m.type === 'TRANSFER' ? 'blue' : 'muted'}>{MOVE_LABEL[m.type]}</Chip></td>
               <td className={cn(tdCls, 'font-mono text-xs')}>{m.sku}</td>
               <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{m.type === 'DELIVER' ? '-' : '+'}{m.qty.toLocaleString('vi-VN')}</td>
-              <td className={tdCls}>{m.refId && m.kind ? allocName({ kind: m.kind, refId: m.refId, qty: 0 }) : 'Tồn tự do'}</td>
+              <td className={tdCls}>{m.refId && m.kind ? allocName({ kind: m.kind, refId: m.refId }) : 'Tồn tự do'}</td>
               <td className={cn(tdCls, 'text-xs text-[rgb(var(--muted))]')}>{m.note}</td>
               <td className={tdLast}>{m.by ? userName(m.by) : '—'}</td>
             </tr>

@@ -50,13 +50,6 @@ export function listSnapshots(org: string): { key: string; version: number; at: 
   }).sort((a, b) => b.at - a.at);
 }
 
-/** Lấp giá trị mặc định cho các khóa mới (vd. phân hệ / quyền / sự kiện vừa thêm ở bản app mới) */
-export function withDefaults<T extends AnyRec>(value: unknown, defaults: T): T {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
-  const out: AnyRec = { ...defaults };
-  for (const [k, v] of Object.entries(value as AnyRec)) {
-    out[k] = v && typeof v === 'object' && !Array.isArray(v) && defaults[k] && typeof defaults[k] === 'object' && !Array.isArray(defaults[k]) ? withDefaults(v, defaults[k]) : v;
-  }
-  return out as T;
-}
+/** Lấp giá trị mặc định cho các khóa mới — v64: chuyển nguyên văn sang ./domain/colls (Trợ lý AI đọc cấu hình giống app); xuất lại tên cũ */
+export { withDefaults } from './domain/colls';
 

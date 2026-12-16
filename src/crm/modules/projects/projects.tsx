@@ -11,7 +11,7 @@ import { ChipFilter, FilterBar, stMatch, useInRange } from '../../components/fil
 import { QuoteTimer } from '../../components/sla';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, Tabs, useSort, useSticky, ViewSwitch } from '../../components/ui';
 import { latestContracts } from '../../lib/business';
-import { boqIsEstimate, boqTotal, btnBase, btnDanger, btnGhost, btnPrimary, btnSm, compact, fmtDate, inputBase, inputCls, iso, isoMs, isQuoteOverdue, lastQuoteOf, LEAD_STATUS, leadAt, leadDate, LOST_REASON, median, PP_STATUS, QUOTE_STATUS, quotesOfCustomer, REGION_LABEL, rowCls, segName, SOURCE_LABEL, stageLabel, STAGES, tdCls, tdFirst, tdLast, useApp, vnd } from '../../lib/core';
+import { boqIsEstimate, boqTotal, btnBase, btnDanger, btnGhost, btnPrimary, btnSm, compact, fmtDate, inputBase, inputCls, iso, isoMs, isQuoteOverdue, lastQuoteOf, LEAD_STATUS, leadAt, leadDate, LOST_REASON, median, PP_STATUS, PRICE_TIER, QUOTE_STATUS, quotesOfCustomer, REGION_LABEL, rowCls, segName, SOURCE_LABEL, stageLabel, STAGES, tdCls, tdFirst, tdLast, useApp, vnd } from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
 import { projectValue, quoteTotals } from '../../lib/getfly';
 import type { ConfirmState, Customer, Lead, LeadStatus, LostReason, MenuItem, Quote, Stage, Tone } from '../../lib/types';
@@ -22,6 +22,7 @@ import { ProjectFlow } from '../sales/sales-flow';
 import { ActivityList } from '../staff/staff';
 import { EntityCfDetail } from '../page-builder';
 import { ReservedGoodsPanel } from '../supply/inventory';
+import { PoLinkList } from '../supply/purchase-drawer';
 
 export function PriceProtectionModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const { setLeads, notify } = useApp();
@@ -92,7 +93,7 @@ export function projectStatus(l: Lead, now: number | null, quotes: Quote[]): { l
 }
 
 export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id: string; onClose: () => void; onBoq: (l: Lead) => void; onLost: (l: Lead) => void; onPP: (l: Lead) => void; onEdit: (l: Lead) => void }) {
-  const { leads, setLeads, quotes, genDocs, userName, dept, now, canDo, openWin, openCustomer, notify, reopenLead, openComposer, skus } = useApp();
+  const { leads, setLeads, quotes, genDocs, userName, dept, now, canDo, openWin, openCustomer, notify, reopenLead, openComposer, skus, pos } = useApp();
   const [tab, setTab] = useState<'quote' | 'contract' | 'progress'>('quote');
   const l = leads.find((x) => x.id === id);
   if (!l) return null;
@@ -248,6 +249,11 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
             </div>
           )}
           <ActivityList leadId={l.id} customerId={l.customerId} />
+          {/* v66: đề xuất mua / PO cho dự án (gắn dự án hoặc giữ chỗ cho dự án): trạng thái, ngày về, cảnh báo trễ */}
+          {(() => {
+            const mine = pos.filter((p) => p.projectId === l.id || p.lines.some((x) => x.allocations.some((a) => a.kind === 'LEAD' && a.refId === l.id)));
+            return mine.length ? <section><h3 className="mb-2 text-sm font-semibold">Hàng đặt mua cho dự án ({mine.length})</h3><PoLinkList pos={mine} /></section> : null;
+          })()}
           <ReservedGoodsPanel kind="LEAD" refId={l.id} />
         </div>
       )}
@@ -533,15 +539,49 @@ export function ProjectsPage() {
 }
 
 // ---- Lịch sử báo giá trong Khách hàng 360 ----
+/**
+ * v65: nháp báo giá do Trợ lý AI tạo cho khách này (chưa phải báo giá: chưa có số, chưa duyệt giá).
+ * "Mở để hoàn thiện" mở Soạn báo giá điền sẵn; bấm Tạo báo giá ở đó thì nháp tự chuyển "đã dùng". "Bỏ nháp" chỉ đổi trạng thái.
+ */
+function AiDraftList({ customer: c }: { customer: Customer }) {
+  const { aiQuoteDrafts, setAiQuoteDrafts, openComposer, userName, me, canDo, notify } = useApp();
+  const open = aiQuoteDrafts.filter((d) => d.customerId === c.id && d.status === 'OPEN').sort((a, b) => b.createdAt - a.createdAt);
+  if (!open.length) return null;
+  const dismiss = (id: string) => { setAiQuoteDrafts((all) => all.map((d) => (d.id === id ? { ...d, status: 'DISMISSED' } : d))); notify('Đã bỏ nháp báo giá', 'orange'); };
+  return (
+    <section className="rounded border border-[rgb(var(--line))]" aria-label="Nháp báo giá từ Trợ lý AI">
+      <p className="flex items-center gap-2 border-b border-[rgb(var(--line))] px-3 py-2 text-sm font-medium"><FileText className="h-4 w-4 text-[rgb(var(--muted))]" aria-hidden />Nháp từ Trợ lý AI <span className="tabular-nums text-[rgb(var(--muted))]">{open.length}</span></p>
+      <ul className="divide-y divide-[rgb(var(--line))]">
+        {open.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-start gap-3 px-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm">{d.lines.length} dòng hàng · {PRICE_TIER[d.tier].toLowerCase()}</p>
+              <p className="truncate text-xs text-[rgb(var(--muted))]">{d.lines.slice(0, 3).map((l) => `${l.sku} x${l.qty.toLocaleString('vi-VN')}`).join(', ')}{d.lines.length > 3 ? '…' : ''}</p>
+              <p className="text-xs text-[rgb(var(--muted))]">{userName(d.createdBy)}, {fmtDate(new Date(d.createdAt).toISOString())}{d.note ? `. ${d.note}` : ''}</p>
+            </div>
+            <p className="text-right tabular-nums">{vnd(d.amount)}<span className="block text-xs text-[rgb(var(--muted))]">trước VAT</span></p>
+            <div className="flex gap-1">
+              <button className={cn(btnPrimary, btnSm)} disabled={!(canDo('project.update') || canDo('customer.edit'))} onClick={() => openComposer({ mode: 'QUOTE', customerId: d.customerId, leadId: d.leadId, aiDraftId: d.id })}>Mở để hoàn thiện</button>
+              <button className={cn(btnGhost, btnSm)} disabled={d.createdBy !== me.id && !canDo('project.update')} onClick={() => dismiss(d.id)}>Bỏ nháp</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function QuoteHistory({ customer: c }: { customer: Customer }) {
-  const { quotes, setQuotes, leads, canDo, notify, openComposer } = useApp();
+  const { quotes, setQuotes, leads, canDo, notify, openComposer, aiQuoteDrafts } = useApp();
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const list = quotesOfCustomer(c, quotes, leads);
   const accepted = list.filter((q) => q.status === 'ACCEPTED');
   const canEdit = canDo('project.update');
-  if (!list.length) return <p className="rounded-md border border-dashed border-[rgb(var(--line))] p-6 text-center text-sm text-[rgb(var(--muted))]">Chưa có báo giá nào cho khách hàng này.</p>;
+  const hasDrafts = aiQuoteDrafts.some((d) => d.customerId === c.id && d.status === 'OPEN');
+  if (!list.length) return hasDrafts ? <AiDraftList customer={c} /> : <p className="rounded-md border border-dashed border-[rgb(var(--line))] p-6 text-center text-sm text-[rgb(var(--muted))]">Chưa có báo giá nào cho khách hàng này.</p>;
   return (
     <div className="space-y-4">
+      <AiDraftList customer={c} />
       <div className="grid grid-cols-3 gap-3 text-sm">
         <div className="rounded bg-[rgb(var(--raised))] p-3"><p className="text-xs text-[rgb(var(--muted))]">Số báo giá</p><p className="mt-1 text-lg font-semibold tabular-nums">{list.length}</p></div>
         <div className="rounded bg-[rgb(var(--raised))] p-3"><p className="text-xs text-[rgb(var(--muted))]">Được chấp nhận</p><p className="mt-1 text-lg font-semibold tabular-nums text-[rgb(var(--success-fg))]">{accepted.length}</p></div>
