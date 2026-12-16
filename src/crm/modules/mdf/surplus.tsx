@@ -113,7 +113,7 @@ export function ClaimFinancePanel({ claim }: { claim: Claim }) {
       </div>
       {!lines.length && (
         <div className="mt-2 flex flex-wrap items-end gap-2">
-          <Field label="Chi phí thực tế tổng (chưa tách theo nhà cung cấp)" className="min-w-[220px] flex-1"><MoneyInput disabled={!canEdit} value={claim.actualCost ?? 0} onChange={(n) => update({ actualCost: n })} /></Field>
+          <Field label="Thực chi tổng" className="min-w-[220px] flex-1"><MoneyInput disabled={!canEdit} value={claim.actualCost ?? 0} onChange={(n) => update({ actualCost: n })} /></Field>
         </div>
       )}
       {canEdit && (
@@ -195,7 +195,6 @@ export function MdfMarginPanel() {
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <p className="mt-2 text-xs text-[rgb(var(--muted))]">Chỉ tính hồ sơ đã nhập thực chi. Thặng dư chỉ phát sinh ở hạng mục khoán theo hoạt động; hạng mục hoàn ứng theo chi phí thực tế trả phần dư về quỹ.</p>
       </Panel>
     </div>
   );

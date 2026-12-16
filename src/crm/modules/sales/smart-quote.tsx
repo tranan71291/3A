@@ -347,7 +347,7 @@ export function SmartQuoteGrid({ items, onChange, locked, tier, wide, onWide, cu
       insert(parsed, items.length, true, 'CRM 3A đọc được');
       return;
     }
-    if (!ai.available) return notify('Chưa bật phân tích tài liệu: quản trị viên bật ở Cài đặt › AI & trợ lý (cần khóa ANTHROPIC_API_KEY, GEMINI_API_KEY hoặc OPENAI_API_KEY trên máy chủ). File Excel vẫn nhập được.', 'orange');
+    if (!ai.available) return notify('Chưa bật phân tích tài liệu (Cài đặt › AI & trợ lý). File Excel vẫn nhập được', 'orange');
     let mediaType = f.type; let data = '';
     try {
       if (f.type === 'application/pdf') {
@@ -417,7 +417,7 @@ export function SmartQuoteGrid({ items, onChange, locked, tier, wide, onWide, cu
                         {l.ai && <span className="rounded bg-[rgb(var(--secondary)/0.15)] px-1 font-semibold text-[rgb(var(--secondary-fg))]">AI</span>}
                         {k ? <span className="truncate"><span className="code-chip">{k.sku}</span></span>
                           : dr ? <span className="truncate">Nháp · bán gần nhất {dr.lastPrice.toLocaleString('vi-VN')}đ, {new Date(dr.lastAt).toLocaleDateString('vi-VN')}</span>
-                          : l.name.trim() ? <span className="truncate text-[rgb(var(--accent-fg))]">Mới · tự lưu vào danh mục nháp khi tạo báo giá</span> : null}
+                          : l.name.trim() ? <span className="truncate text-[rgb(var(--accent-fg))]">Mới</span> : null}
                       </p>
                     )}
                     {sugg.length > 0 && (
@@ -477,8 +477,7 @@ export function DraftCatalog() {
   };
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm text-[rgb(var(--muted))]">Hàng Sales gõ tự do khi báo giá được tự lưu ở đây kèm giá bán gần nhất, để lần sau gõ là có gợi ý. Chuyển thành mã chính thức khi cần quản lý tồn kho.</p>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <input className={cn(inputBase, 'w-64')} placeholder="Tìm tên vật tư" value={q} onChange={(e) => { setQ(e.target.value); paged.setPage(1); }} aria-label="Tìm trong danh mục nháp" />
       </div>
       {list.length ? (
@@ -502,7 +501,7 @@ export function DraftCatalog() {
           </Table>
           <Pagination paged={paged} unit="vật tư" />
         </>
-      ) : <EmptyState art="box" text={q ? 'Không có vật tư khớp' : 'Danh mục nháp đang trống'} hint={q ? undefined : 'Khi Sales tạo báo giá với tên hàng gõ tự do, vật tư và đơn giá được lưu ở đây.'} />}
+      ) : <EmptyState art="box" text={q ? 'Không có vật tư khớp' : 'Danh mục nháp đang trống'} />}
     </div>
   );
 }

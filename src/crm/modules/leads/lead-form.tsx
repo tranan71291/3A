@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { FileText, Paperclip, X } from 'lucide-react';
 import { Field, FilePicker, Modal, MoneyInput } from '../../components/ui';
 import { scoreLead } from '../../lib/business';
-import { btnGhost, btnPrimary, cfMissing, cfSet, EMAIL_RE, inputCls, MST_MSG, MST_RE, nextCode, QUOTE_SLA_MS, REGION_LABEL, SEGMENT_LABEL, segName, SOURCE_LABEL, uid, useApp } from '../../lib/core';
+import { btnGhost, btnPrimary, cfMissing, cfSet, EMAIL_RE, inputCls, MST_MSG, MST_RE, nextCode, todayISO, QUOTE_SLA_MS, REGION_LABEL, SEGMENT_LABEL, segName, SOURCE_LABEL, uid, useApp } from '../../lib/core';
 import type { CfVal, DeptCode, Lead, LeadForm, Region, Source } from '../../lib/types';
 import { EntityCfForm, useEntityFormLayout } from '../page-builder';
 import { cn } from '../../lib/utils';
@@ -80,13 +80,13 @@ export function LeadFormModal({ id, asProject, onClose }: { id?: string; asProje
       notify(`Đã cập nhật ${existing.code}`, 'teal');
     } else if (asProject) {
       if (!pDept || !pRep) return notify('Chọn phòng ban và người phụ trách dự án', 'red');
-      const base = formToLead(f, nextCode(leads.map((l) => l.code), 'LD-2026-', 4));
+      const base = formToLead(f, nextCode(leads.map((l) => l.code), `LD-${todayISO().slice(0, 4)}-`, 4));
       const now = Date.now();
       const lead: Lead = { ...base, cf: cfOut, status: 'ACCEPTED', dept: pDept, assignee: pRep, routedAt: now, slaMet: true, quoteDeadline: now + QUOTE_SLA_MS, boqStatus: 'NOT_STARTED', routingReason: 'Sales tự khai thác', score: scoreLead(base, customers), customerId: pCust || undefined };
       setLeads((p) => [lead, ...p]);
       notify(`Đã tạo dự án ${lead.code}. Hạn nộp BOQ và báo giá: 24 giờ.`, 'teal');
     } else {
-      const lead: Lead = { ...formToLead(f, nextCode(leads.map((l) => l.code), 'LD-2026-', 4)), cf: cfOut };
+      const lead: Lead = { ...formToLead(f, nextCode(leads.map((l) => l.code), `LD-${todayISO().slice(0, 4)}-`, 4)), cf: cfOut };
       setLeads((p) => [lead, ...p]);
       notify(`Đã thêm lead ${lead.code}, chờ Marketing phân phòng ban`, 'teal');
     }
@@ -106,11 +106,10 @@ export function LeadFormModal({ id, asProject, onClose }: { id?: string; asProje
         )
       }
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
         {asProject && !existing && (
           <>
-            <p className="rounded bg-[rgb(var(--raised))] p-3 text-xs text-[rgb(var(--muted))] sm:col-span-2">Dự án Sales tự khai thác không qua bước phân lead của Marketing; vào thẳng giai đoạn khảo sát và báo giá (SLA 24 giờ).</p>
-            <Field label="Khách hàng có sẵn trong CRM" className="sm:col-span-2" hint="Chọn để tự điền pháp nhân, MST, liên hệ; để trống nếu là khách mới">
+            <Field label="Khách hàng có sẵn" className="sm:col-span-2">
               <select className={inputCls} value={pCust} onChange={(e) => {
                 const c = customers.find((x) => x.id === e.target.value);
                 setPCust(e.target.value);
@@ -136,14 +135,14 @@ export function LeadFormModal({ id, asProject, onClose }: { id?: string; asProje
         <Field label="Tên công ty *" error={err('company')} className="sm:col-span-2"><input className={inputCls} value={f.company} onChange={(e) => set('company', e.target.value)} /></Field>
         <Field label="Người liên hệ *" error={err('contact')}><input className={inputCls} value={f.contact} onChange={(e) => set('contact', e.target.value)} /></Field>
         <Field label="Số điện thoại *" error={err('phone')}><input type="tel" autoComplete="tel" className={inputCls} inputMode="tel" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
-        <Field label="Mã số thuế" error={err('taxCode')} hint="Dùng nhận diện khách hàng hiện hữu"><input className={inputCls} value={f.taxCode} onChange={(e) => set('taxCode', e.target.value)} /></Field>
+        <Field label="Mã số thuế" error={err('taxCode')}><input className={inputCls} placeholder="0312345678" value={f.taxCode} onChange={(e) => set('taxCode', e.target.value)} /></Field>
         <Field label="Email" error={err('email')}><input className={inputCls} type="email" value={f.email} onChange={(e) => set('email', e.target.value)} /></Field>
         <Field label="Nhóm khách hàng" error={err('segment')}>
           <select className={inputCls} value={f.segment} onChange={(e) => set('segment', e.target.value)}>
             {Object.keys(SEGMENT_LABEL).map((s) => <option key={s} value={s}>{segName(s)}</option>)}
           </select>
         </Field>
-        <Field label="Khu vực" hint="Quyết định phòng EMD Bắc / Nam khi phân lead">
+        <Field label="Khu vực">
           <select className={inputCls} value={f.region} onChange={(e) => set('region', e.target.value as Region)}>
             {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
           </select>
@@ -154,10 +153,10 @@ export function LeadFormModal({ id, asProject, onClose }: { id?: string; asProje
             {(Object.keys(SOURCE_LABEL) as Source[]).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
           </select>
         </Field>
-        <Field label="Giá trị ước tính" hint="MKT nhập ước tính; giá trị chính thức lấy từ BOQ bóc tách"><MoneyInput value={f.boqValue} onChange={(n) => set('boqValue', n)} /></Field>
+        <Field label="Giá trị ước tính"><MoneyInput value={f.boqValue} onChange={(n) => set('boqValue', n)} /></Field>
         <Field label="Nhu cầu" className="sm:col-span-2"><textarea className={cn(inputCls, 'min-h-20')} value={f.boqNote} onChange={(e) => set('boqNote', e.target.value)} placeholder="VD: Đầu cáp co nguội 24kV cho trạm biến áp 2 x 1.000 kVA" /></Field>
         <div className="sm:col-span-2">
-          <p className="mb-1.5 text-xs font-medium text-[rgb(var(--muted))]">File nhu cầu (BOQ, bản vẽ, hồ sơ mời thầu)</p>
+          <p className="mb-1.5 text-xs font-medium text-[rgb(var(--muted))]">File nhu cầu</p>
           <FilePicker accept=".pdf,.xls,.xlsx,.csv,.doc,.docx,.dwg,.jpg,.jpeg,.png,.zip" multiple onFiles={addFiles} className="flex items-center justify-center gap-2 rounded border border-dashed border-[rgb(var(--line))] px-4 py-4 text-sm text-[rgb(var(--muted))] hover:border-[rgb(var(--accent)/0.6)] hover:text-[rgb(var(--fg))]">
             <Paperclip className="h-4 w-4" aria-hidden />Chọn hoặc kéo thả file (tối đa 20 MB / file)
           </FilePicker>

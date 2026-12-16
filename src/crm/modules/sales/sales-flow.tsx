@@ -34,7 +34,7 @@ export function WinModal({ leadId, onClose }: { leadId: string; onClose: () => v
     >
       {!list.some((x) => x.lines.length) ? (
         <div className="space-y-3 text-sm">
-          <p className="rounded bg-[rgb(var(--accent)/0.1)] p-3 text-[rgb(var(--accent-fg))]">Dự án chưa có báo giá có dòng sản phẩm. Cần tạo báo giá trước khi chốt đơn.</p>
+          <p className="rounded bg-[rgb(var(--accent)/0.1)] p-3 text-[rgb(var(--accent-fg))]">Chưa có báo giá có dòng hàng</p>
           <button className={btnPrimary} onClick={() => { onClose(); openComposer({ leadId, mode: 'QUOTE' }); }}><FileText className="h-4 w-4" aria-hidden />Tạo báo giá ngay</button>
         </div>
       ) : (

@@ -252,7 +252,7 @@ export function soSteps(o: SalesOrder, stage: SaleStage, vs: StockVoucher[], use
 
 /** v50: quyền thao tác trên đơn: người lên đơn với đơn của mình; Giám đốc / người có quyền "Bán hàng: sửa, hủy, xóa đơn" với mọi đơn */
 export function useSaleRights() {
-  const { me, canDo, stockVouchers, setStockVouchers, setSalesOrders, setSaleStatus, notify, postCash, users, dispatch, cashEntries, setInvoiceRequests } = useApp();
+  const { me, canDo, stockVouchers, setStockVouchers, setSalesOrders, setSaleStatus, notify, postCash, users, dispatch, cashEntries, setInvoiceRequests, testFree, audit } = useApp();
   const mgr = canDo('sale.manage');
   // v55.2: bắt buộc khi duyệt theo định nghĩa trường + yêu cầu đặt riêng trong bố cục Form lên đơn
   const headDefs = useSaleHeadDefs();
@@ -262,14 +262,20 @@ export function useSaleRights() {
   const issued = (o: SalesOrder) => o.lines.some((l) => saleIssQ(o, l) > 0);
   const pendOut = (o: SalesOrder) => stockVouchers.filter((v) => v.saleId === o.id && v.type === 'OUT' && v.status === 'PENDING');
   const decide = (o: SalesOrder, st: ApprovalDecision, note?: string) => setSalesOrders((all) => all.map((x) => (x.id === o.id && x.approval ? { ...x, approval: { ...x.approval, status: st, decidedBy: me?.id, decidedAt: Date.now(), note } } : x)));
+  const normalDel = (o: SalesOrder) => del && !issued(o) && !o.payments.some((p) => p.confirmed);
+  /** v69/v70 Chế độ thử nghiệm: Giám đốc xóa đơn ở mọi trạng thái khi hàng đã xuất được nhập trả hết và không còn giữ tiền (thu − hoàn = 0) */
+  const testDel = (o: SalesOrder) => testFree && saleGoodsBack(o) && salePaid(o) === 0;
   return {
     mgr,
-    canEdit: (o: SalesOrder) => o.status === 'PENDING' && !issued(o) && !pendOut(o).length && (own(o) || mgr),
+    canEdit: (o: SalesOrder) => (o.status === 'PENDING' && !issued(o) && !pendOut(o).length && (own(o) || mgr)) || (testFree && o.status !== 'CANCELLED' && !issued(o) && !pendOut(o).length),
     canCancel: (o: SalesOrder) => o.status !== 'CANCELLED' && (own(o) || mgr),
     /** Đủ điều kiện hủy: hàng đã xuất nhập trả hết, tiền đã thu hoàn hết, không còn phiếu thu chờ */
     cancelReady: (o: SalesOrder) => saleGoodsBack(o) && salePaid(o) === 0 && o.payments.every((p) => p.confirmed),
-    canDelete: (o: SalesOrder) => del && !issued(o) && !o.payments.some((p) => p.confirmed),
-    delWhy: (o: SalesOrder) => (!del ? 'chưa có quyền xóa' : issued(o) ? 'đã xuất kho, dùng Hủy đơn' : o.payments.some((p) => p.confirmed) ? 'đã có phiếu thu, dùng Hủy đơn' : ''),
+    canDelete: (o: SalesOrder) => normalDel(o) || testDel(o),
+    /** v70: xóa đơn chỉ được nhờ Chế độ thử nghiệm → nhãn "Xóa (thử)" */
+    testOnly: (o: SalesOrder) => !normalDel(o) && testDel(o),
+    delWhy: (o: SalesOrder) => (testFree ? (!saleGoodsBack(o) ? 'còn hàng đã xuất, nhập trả trước' : salePaid(o) !== 0 ? 'còn tiền đã thu, hoàn tiền trước' : '')
+      : !del ? 'chưa có quyền xóa' : issued(o) ? 'đã xuất kho, dùng Hủy đơn' : o.payments.some((p) => p.confirmed) ? 'đã có phiếu thu, dùng Hủy đơn' : ''),
     canInfo: (o: SalesOrder) => o.status !== 'CANCELLED' && (own(o) || mgr || canDo('sale.info')),
     canDocs: () => docs,
     canSelf: (o: SalesOrder) => !!o.approval?.self && o.approval.status === 'PENDING' && o.status === 'PENDING' && ((own(o) && canDo('sale.approve')) || mgr),
@@ -291,6 +297,7 @@ export function useSaleRights() {
     remove: (o: SalesOrder) => {
       const ps = pendOut(o);
       if (ps.length) setStockVouchers((all) => all.map((v) => (ps.some((p) => p.id === v.id) ? { ...v, status: 'CANCELLED' as VoucherStatus, cancelledBy: me?.id, cancelReason: `Xóa đơn ${o.code}` } : v)));
+      if (!normalDel(o) && testDel(o)) audit('TEST_DELETE', `Xóa (thử nghiệm) đơn bán ${o.code} · ${o.status}`, 'WARN');
       removeWithUndo(setSalesOrders, o, notify, `Đã xóa đơn ${o.code}${ps.length ? `, hủy ${ps.map((p) => p.code).join(', ')}` : ''}`);
     },
     /** Hủy phiếu thu: bỏ khỏi đơn; phiếu đã vào quỹ thì sinh phiếu đảo (giữ lịch sử sổ quỹ) */
@@ -314,7 +321,7 @@ export function SalesModule() {
   useEffect(() => { window.scrollTo({ top: 0 }); }, [openSale, mode]);
   const { todo } = useApprovalQueue();
   if (open && !ctx.mySales.some((o) => o.id === open.id) && !todo.some((t) => t.refId === open.id) && !ctx.canDo('stock.approve') && ctx.me?.role !== 'BOD') return (
-    <div className="glass-card mx-auto mt-10 max-w-md rounded-xl p-6 text-center"><Lock className="mx-auto h-6 w-6 text-[rgb(var(--muted))]" aria-hidden /><p className="mt-2 font-medium">Đơn {open.code} ngoài phạm vi xem của bạn</p><p className="mt-1 text-[13px] text-[rgb(var(--muted))]">Giám đốc cấp phạm vi ở Cài đặt › Phân quyền</p><button className={cn(btnGhost, 'mt-4')} onClick={() => setOpenSale(null)}>Về danh sách</button></div>
+    <div className="glass-card mx-auto mt-10 max-w-md rounded-xl p-6 text-center"><Lock className="mx-auto h-6 w-6 text-[rgb(var(--muted))]" aria-hidden /><p className="mt-2 font-medium">Đơn {open.code} ngoài phạm vi xem của bạn</p><button className={cn(btnGhost, 'mt-4')} onClick={() => setOpenSale(null)}>Về danh sách</button></div>
   );
   const editO = editId ? salesOrders.find((o) => o.id === editId) : undefined;
   if (editO) return <SaleForm key={editO.id} edit={editO} onDone={(id) => { setEditId(null); if (id) setOpenSale(id); }} />;
@@ -659,7 +666,7 @@ export function SaleList({ onNew, onEdit, onCancel, cfg }: { onNew?: () => void;
                     {pickOn && <td className={cn(soTd, 'pl-5')} onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--fg))]" checked={pk} onChange={() => setPicked((p) => (p.includes(o.id) ? p.filter((x) => x !== o.id) : [...p, o.id]))} aria-label={`Chọn ${o.code}`} /></td>}
                     {sttOn && <td className={cn(soTd, 'tabular-nums text-[rgb(var(--muted))]', !pickOn && 'pl-5')}>{pg * size + i + 1}</td>}
                     {vis.map((c) => <td key={c.id} className={cn(soTd, c.right && 'text-right')}>{c.cell(o)}</td>)}
-                    <td className={cn(soTd, 'pr-5')} onClick={(e) => e.stopPropagation()}><RowMenu items={[{ label: 'Xem chi tiết', icon: Eye, onClick: () => setOpenSale(o.id) }, { label: 'Sửa đơn', icon: Pencil, disabled: !R.canEdit(o), onClick: () => onEdit(o.id) }, { label: 'Hủy đơn', icon: XCircle, disabled: !R.canCancel(o), onClick: () => onCancel(o.id) }, { label: R.canDelete(o) ? 'Xóa đơn' : `Xóa đơn (${R.delWhy(o)})`, icon: Trash2, danger: true, disabled: !R.canDelete(o), onClick: () => R.remove(o) }]} /></td>
+                    <td className={cn(soTd, 'pr-5')} onClick={(e) => e.stopPropagation()}><RowMenu items={[{ label: 'Xem chi tiết', icon: Eye, onClick: () => setOpenSale(o.id) }, { label: 'Sửa đơn', icon: Pencil, disabled: !R.canEdit(o), onClick: () => onEdit(o.id) }, { label: 'Hủy đơn', icon: XCircle, disabled: !R.canCancel(o), onClick: () => onCancel(o.id) }, { label: R.testOnly(o) ? 'Xóa (thử)' : R.canDelete(o) ? 'Xóa đơn' : `Xóa đơn (${R.delWhy(o)})`, icon: Trash2, danger: true, disabled: !R.canDelete(o), onClick: () => R.remove(o) }]} /></td>
                   </tr>
                 ); })}
                 {sumOn && <tr className="bg-[rgb(var(--ink)/0.03)] font-medium">
@@ -1053,7 +1060,7 @@ export function SaleForm({ onDone, edit }: { onDone: (id?: string) => void; edit
         </Field>
         <Field label="Điện thoại"><input type="tel" inputMode="tel" className={cn(inputCls, 'tabular-nums')} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Số điện thoại khách" aria-label="Điện thoại khách" /></Field>
         <Field label="Email nhận hóa đơn"><input type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email nhận hóa đơn" aria-label="Email khách" /></Field>
-        <Field label="Nguồn chứng từ (Số PO / hợp đồng…)"><input className={inputCls} value={docRef} onChange={(e) => setDocRef(e.target.value)} placeholder="PO, hợp đồng" aria-label="Nguồn chứng từ" /></Field>
+        <Field label="Số PO / hợp đồng"><input className={inputCls} value={docRef} onChange={(e) => setDocRef(e.target.value)} placeholder="PO, hợp đồng" aria-label="Nguồn chứng từ" /></Field>
         {cust && <datalist id="so-cust-contacts">{custContacts(cust).map((x) => <option key={x.id} value={x.name}>{[x.title, x.phone].filter(Boolean).join(' · ')}</option>)}</datalist>}
       </div>
     </section>
@@ -1332,7 +1339,7 @@ export function SaleInvoiceForm({ o, onClose }: { o: SalesOrder; onClose: () => 
     onClose();
   };
   const fld = (k: keyof typeof miss, label: string, el: ReactNode) => (
-    <Field label={label} className={k === 'name' || k === 'address' ? 'sm:col-span-2' : undefined}>
+    <Field label={label}>
       <div className={cn('rounded-lg', miss[k] && 'ring-1 ring-[rgb(var(--danger))]')}>{el}</div>
       {miss[k] ? <p className="mt-1 text-[12px] text-[rgb(var(--danger-fg))]">Bắt buộc{k === 'taxCode' ? (kind === 'PERSON' ? ': số định danh 12 số' : ': 10 số, chi nhánh 10-3 số') : k === 'email' ? ': email hợp lệ' : ''}</p> : auto(k) ? <p className="mt-1 text-[12px] text-[rgb(var(--muted))]">{cust && !((k as string) === 'email' && o.email) && !((k as string) === 'buyerName' && o.contact) ? 'Lấy từ hồ sơ khách hàng' : 'Lấy từ đơn hàng'}</p> : null}
     </Field>
@@ -1352,17 +1359,17 @@ export function SaleInvoiceForm({ o, onClose }: { o: SalesOrder; onClose: () => 
             </div>
             {cust && <label className="ml-auto flex items-center gap-2 text-[13px]"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--fg))]" checked={keep} onChange={(e) => setKeep(e.target.checked)} />Lưu vào hồ sơ khách hàng</label>}
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          {/* v70: lưới 2 cột, nhãn trên ô */}
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
             {kind !== 'NONE' && fld('taxCode', kind === 'PERSON' ? 'Số định danh cá nhân' : 'Mã số thuế', (
               <div className="flex gap-2"><input className={cn(inputCls, 'font-mono')} value={b.taxCode ?? ''} onChange={(e) => setB({ ...b, taxCode: e.target.value })} placeholder={kind === 'PERSON' ? '12 số' : '0312345678'} aria-label={kind === 'PERSON' ? 'Số định danh cá nhân' : 'Mã số thuế'} /><button type="button" className={cn(btnGhost, 'shrink-0 px-2.5')} disabled={!taxOk(b.taxCode) || tax.busy} onClick={() => void tax.run(b.taxCode ?? '', true)} aria-label="Tra cứu mã số thuế" title="Tra cứu dữ liệu đăng ký thuế"><Search className="h-4 w-4" aria-hidden /></button></div>
             ))}
             {fld('name', kind === 'ORG' ? 'Tên đơn vị' : 'Tên người mua / hộ kinh doanh', <input className={inputCls} value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} aria-label="Tên đơn vị / người mua" />)}
             <Field label="Người mua hàng"><input className={inputCls} value={b.buyerName ?? ''} onChange={(e) => setB({ ...b, buyerName: e.target.value })} /></Field>
-            {kind !== 'NONE' && (tax.busy || tax.info || tax.err) && <div className="sm:col-span-4"><TaxStrip st={tax} name={b.name} address={b.address} onUseName={(v) => setB((p) => ({ ...p, name: v }))} onUseAddress={(v) => setB((p) => ({ ...p, address: v }))} /></div>}
+            {kind !== 'NONE' && (tax.busy || tax.info || tax.err) && <div className="sm:col-span-2"><TaxStrip st={tax} name={b.name} address={b.address} onUseName={(v) => setB((p) => ({ ...p, name: v }))} onUseAddress={(v) => setB((p) => ({ ...p, address: v }))} /></div>}
             {fld('address', 'Địa chỉ', <input className={inputCls} value={b.address} onChange={(e) => setB({ ...b, address: e.target.value })} aria-label="Địa chỉ người mua" />)}
             {fld('email', 'Email nhận hóa đơn', <input className={inputCls} type="email" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} />)}
           </div>
-          <p className="mt-2 text-[12px] text-[rgb(var(--muted))]">{TAX_FORMAT_HINT}</p>
         </section>
         <section>
           <p className="mb-2 text-[14px] font-medium">Hàng hóa trên hóa đơn</p>
@@ -1428,7 +1435,7 @@ export function SaleMailDrawer({ o, onClose }: { o: SalesOrder; onClose: () => v
   };
   return (
     <Drawer size="lg" title={`Gửi email · ${o.code}`} eyebrow={o.customer} onClose={onClose} footer={<div className="flex flex-wrap items-center justify-end gap-2" data-mail-actions>
-      <span className="mr-auto text-[12.5px] text-[rgb(var(--muted))]">{srv.email ? `Đính kèm ${o.code}.pdf (phiếu bán hàng)` : 'Máy chủ chưa cấu hình gửi email: mở ứng dụng email trên máy, đính kèm tay'}</span>
+      <span className="mr-auto text-[12.5px] text-[rgb(var(--muted))]">{srv.email ? `Đính kèm ${o.code}.pdf (phiếu bán hàng)` : 'Máy chủ chưa cấu hình email: đính kèm tay'}</span>
       <button className={btnGhost} onClick={onClose}>Hủy</button>
       <button className={btnPrimary} disabled={!okTo || busy} onClick={() => void send()}><Send className="h-4 w-4" aria-hidden />{busy ? 'Đang gửi…' : 'Gửi email'}</button>
     </div>}>
@@ -1708,7 +1715,7 @@ export function SaleApprove({ o, onBack, onGo, rejectFirst }: { o: SalesOrder; o
           <button className={cn(btnGhost, 'text-[rgb(var(--danger-fg))]')} onClick={() => act('no')}><X className="h-4 w-4" aria-hidden />Từ chối</button>
           {<button className={btnGhost} onClick={() => act('info')}><Undo2 className="h-4 w-4" aria-hidden />Yêu cầu bổ sung</button>}
           <button className={cn(btnPrimary, !ready && 'opacity-60')} onClick={() => act('ok')} title={ready ? undefined : 'Đánh dấu đã xem các điểm cần lưu ý'}><CheckIcon className="h-4 w-4" aria-hidden />{cur + 1 < steps.length ? 'Duyệt, chuyển bước sau' : 'Duyệt & giữ chỗ'}</button>
-        </> : <><span className="mr-auto text-[12.5px] text-[rgb(var(--muted))]">{R.canSelf(o) || item ? '' : o.by === app.me?.id ? 'Đơn của bạn: người duyệt khác xử lý (không tự duyệt)' : 'Bạn không ở bước duyệt này'}</span><button className={btnGhost} onClick={onBack}>Về đơn hàng</button></>}
+        </> : <><span className="mr-auto text-[12.5px] text-[rgb(var(--muted))]">{R.canSelf(o) || item ? '' : o.by === app.me?.id ? 'Đơn của bạn: không tự duyệt' : 'Không ở bước duyệt của bạn'}</span><button className={btnGhost} onClick={onBack}>Về đơn hàng</button></>}
       </div>}>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-4">
@@ -1835,7 +1842,7 @@ export function SaleCancelCard({ o, why, setWhy }: { o: SalesOrder; why: string;
     <div className="glass-card mb-4 rounded-xl border border-[rgb(var(--accent)/0.4)] p-5">
       <div className="flex items-center gap-3">
         <h3 className="font-semibold">Hủy đơn hàng</h3>
-        <span className={cn(muted, 'max-sm:hidden')}>{iss || paidIn ? 'Đơn đã có chứng từ: hủy để đóng đơn, giữ lịch sử, không xóa' : 'Đơn chưa xuất kho, chưa thu tiền'}</span>
+        <span className={cn(muted, 'max-sm:hidden')}>{iss || paidIn ? 'Đơn đã có chứng từ' : 'Chưa xuất kho, chưa thu tiền'}</span>
         <button className={cn(btnGhost, 'ml-auto p-1.5')} onClick={() => setWhy(null)} aria-label="Đóng"><X className="h-4 w-4" aria-hidden /></button>
       </div>
       <div className="mt-3">
@@ -1853,7 +1860,7 @@ export function SaleCancelCard({ o, why, setWhy }: { o: SalesOrder; why: string;
         <button className={btnGhost} onClick={() => setWhy(null)}>Thôi</button>
         <button className={cn(btnPrimary, 'bg-[rgb(var(--danger))]')} disabled={!ready || why.trim().length < 3} onClick={() => { R.cancelOrder(o, why.trim()); setWhy(null); }}><XCircle className="h-4 w-4" aria-hidden />Hủy đơn</button>
       </div>
-      <p className={cn(muted, 'mt-2')}>{ready ? 'Đủ điều kiện hủy. Đơn đóng lại, toàn bộ chứng từ được giữ' : `Còn ${todo} việc trước khi hủy`}</p>
+      <p className={cn(muted, 'mt-2')}>{ready ? 'Đủ điều kiện hủy' : `Còn ${todo} việc trước khi hủy`}</p>
     </div>
   );
 }
@@ -2067,7 +2074,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
       <button className={menuItem} disabled={!R.canEdit(o)} onClick={() => { setMore(false); onEdit(); }}>Sửa đơn</button>
       {o.status === 'SHIPPING' && <button className={menuItem} onClick={() => { setMore(false); setSaleStatus(o.id, 'DONE'); }}>Đã giao xong</button>}
       <button className={cn(menuItem, 'text-[rgb(var(--danger-fg))]')} disabled={!R.canCancel(o)} onClick={() => { setMore(false); setCancel(''); }}>Hủy đơn</button>
-      <button className={cn(menuItem, 'text-[rgb(var(--danger-fg))]')} disabled={!R.canDelete(o)} title={R.delWhy(o) || undefined} onClick={() => { setMore(false); R.remove(o); onBack(); }}>Xóa đơn{R.canDelete(o) ? '' : <span className="block text-[11.5px]">{R.delWhy(o)}</span>}</button>
+      <button className={cn(menuItem, 'text-[rgb(var(--danger-fg))]')} disabled={!R.canDelete(o)} title={R.delWhy(o) || undefined} onClick={() => { setMore(false); R.remove(o); onBack(); }}>{R.testOnly(o) ? 'Xóa (thử)' : 'Xóa đơn'}{R.canDelete(o) ? '' : <span className="block text-[11.5px]">{R.delWhy(o)}</span>}</button>
     </>
   );
   const ini = (id?: string) => (nm(id) || '?').split(' ').slice(-2).map((w) => w[0]).join('').toUpperCase();
@@ -2325,7 +2332,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
                     <td className={soTd}><span className="block max-w-[220px] truncate" title={l.desc ?? e.desc}>{l.desc ?? e.desc}</span></td><td className={soTd}><Code>{l.dr}</Code></td><td className={soTd}><Code>{l.cr}</Code></td><td className={cn(soTd, 'text-right tabular-nums')}>{fmtN(l.amount)}</td>
                   </tr>)))}</tbody>
               </table>
-            ) : <p className="text-[13px] text-[rgb(var(--muted))]">{mfgConfig.acct?.journalSince ? 'Chưa có bút toán: ghi khi kho duyệt phiếu xuất, kế toán xác nhận thu hoặc xuất hóa đơn' : 'Kế toán chưa bắt đầu ghi sổ (mục Kế toán)'}</p>}
+            ) : <p className="text-[13px] text-[rgb(var(--muted))]">{mfgConfig.acct?.journalSince ? 'Chưa có bút toán' : 'Kế toán chưa bắt đầu ghi sổ'}</p>}
           </div>
         );
         const logCard = (

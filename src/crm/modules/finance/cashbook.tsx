@@ -281,8 +281,8 @@ export function CashEntryModal({ kind, entry, onClose, onAgain, onDelete, bal }:
         </div>
       )}
       {hasInv && sub !== 'REFUND' && sub !== 'ADVANCE' && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="Số hóa đơn"><input className={inputCls} value={f.invNo ?? ''} onChange={(e) => set({ invNo: e.target.value })} /></Field>
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+          <Field label="Số hóa đơn" className="sm:col-span-2"><input className={inputCls} value={f.invNo ?? ''} onChange={(e) => set({ invNo: e.target.value })} placeholder="0000123" /></Field>
           <Field label="Thuế suất"><select className={inputCls} value={f.vatRate ?? 8} onChange={(e) => set({ vatRate: Number(e.target.value) })}>{[0, 5, 8, 10].map((r) => <option key={r} value={r}>{r}%</option>)}</select></Field>
           <Field label="Tiền thuế"><div className={cn(inputCls, 'flex items-center gap-2 bg-[rgb(var(--ink)/0.03)] tabular-nums')}>{fmtN(vat)}<Lock className="ml-auto h-3.5 w-3.5 text-[rgb(var(--muted))]" aria-hidden /></div></Field>
         </div>
@@ -295,8 +295,8 @@ export function CashEntryModal({ kind, entry, onClose, onAgain, onDelete, bal }:
       <Field label="Khách hàng *"><PickChip label="Khách hàng" icon={Building2} value={cust ? custItems.find((x) => x.id === cust) ?? { id: cust, name: cust } : null} items={custItems} placeholder={custItems.length ? `Tìm trong ${custItems.length} khách ${sub === 'REFUND' ? 'đang trả thừa' : 'còn nợ'}` : 'Không có khách phù hợp'} onPick={(v) => { setCust(v?.name ?? ''); setAlloc({}); set({ partner: v?.name ?? '' }); }} /></Field>
       <div>
         <div className="mb-1.5 flex items-center"><p className="text-[12.5px] text-[rgb(var(--fg2))]">{sub === 'REFUND' ? 'Hoàn tiền cho đơn' : 'Thu cho đơn hàng'}</p>{rowsO.length > 1 && <button type="button" className="ml-auto text-[12.5px] text-[rgb(var(--accent))] hover:underline" onClick={() => spread(amount || custOwe)}>Phân bổ cho đơn cũ trước</button>}</div>
-        {!cust ? <p className="rounded-lg border border-dashed border-[rgb(var(--line))] px-3 py-4 text-center text-[13px] text-[rgb(var(--muted))]">Chọn khách hàng để hiện các đơn {sub === 'REFUND' ? 'trả thừa' : 'còn phải thu'}</p>
-          : !rowsO.length ? <p className="rounded-lg border border-dashed border-[rgb(var(--line))] px-3 py-4 text-center text-[13px] text-[rgb(var(--muted))]">Khách không có đơn {sub === 'REFUND' ? 'trả thừa' : 'còn phải thu'} trong phạm vi bạn xem</p>
+        {!cust ? <p className="rounded-lg border border-dashed border-[rgb(var(--line))] px-3 py-4 text-center text-[13px] text-[rgb(var(--muted))]">Chưa chọn khách hàng</p>
+          : !rowsO.length ? <p className="rounded-lg border border-dashed border-[rgb(var(--line))] px-3 py-4 text-center text-[13px] text-[rgb(var(--muted))]">Không có đơn {sub === 'REFUND' ? 'trả thừa' : 'còn phải thu'}</p>
           : (
             <div className="overflow-x-auto rounded-lg border border-[rgb(var(--line))]">
               <table className="w-full min-w-[620px] text-[13px]">
@@ -341,12 +341,10 @@ export function CashEntryModal({ kind, entry, onClose, onAgain, onDelete, bal }:
             <CbKv a={<span className="inline-flex items-center gap-1.5">Sổ {f.account === 'CASH' ? 'tiền mặt' : 'ngân hàng'}<Code>{code}</Code></span>} b={<span className="text-[rgb(var(--danger-fg))]">−{fmtN(amount)}</span>} />
             <CbKv a={<span className="inline-flex items-center gap-1.5">Sổ {(f.toAccount ?? 'BANK') === 'CASH' ? 'tiền mặt' : 'ngân hàng'}<Code>{code}</Code></span>} b={<span className="text-[rgb(var(--success-fg))]">+{fmtN(amount)}</span>} />
             {fee > 0 && <CbKv a="Phí chuyển (phiếu chi riêng)" b={`−${fmtN(fee)}`} />}
-            <p className="mt-1 text-[12px] text-[rgb(var(--muted))]">Một phiếu, hiện ở cả hai sổ. Hủy phiếu thì cả hai sổ cùng đảo</p>
           </CbBox>
           <CbBox title="Tổng tiền của doanh nghiệp">
             <CbKv a="Trước" b={fmtN(now('CASH') + now('BANK'))} />
             <CbKv a="Sau" b={fmtN(after('CASH') + after('BANK'))} tot />
-            <p className="mt-1 text-[12px] text-[rgb(var(--muted))]">Chuyển quỹ không tính vào thu, chi trong kỳ</p>
           </CbBox>
         </>
       ) : (
@@ -480,7 +478,6 @@ export function CashViewModal({ e, onClose }: { e: CashEntry; onClose: () => voi
           </div>
           <JournalBox cfg={acfg} lines={acfg ? cashJournal(e, acfg).lines : []} />
           {e.files && e.files.length > 0 && <div className="flex flex-wrap gap-2"><CbFiles files={e.files} /></div>}
-          {auto && <p className="text-[12px] text-[rgb(var(--muted))]">Số tiền, quỹ theo chứng từ gốc: muốn đổi thì hủy phiếu và lập lại</p>}
           {revs.length > 0 && <p className="text-[13px] text-[rgb(var(--fg2))]">Đã đảo bằng {revs.map((r) => <Code key={r.id} className="mx-0.5">{r.code}</Code>)} · {fmtN(rev)}</p>}
           {canVoid ? (
             <div className="rounded-xl border border-[rgb(var(--danger)/0.35)] bg-[rgb(var(--danger)/0.04)] p-3.5">
@@ -493,7 +490,7 @@ export function CashViewModal({ e, onClose }: { e: CashEntry; onClose: () => voi
               <button className={cn(btnPrimary, 'mt-3 w-full justify-center bg-[rgb(var(--danger))]')} disabled={why.trim().length < 3} onClick={doVoid}><XCircle className="h-4 w-4" aria-hidden />Hủy {e.kind === 'IN' ? 'phiếu thu' : 'phiếu chi'}</button>
             </div>
           ) : auto && !isRev && remain > 0 && e.source !== 'SALE' ? (
-            <p className="rounded-lg bg-[rgb(var(--ink)/0.04)] px-3 py-2 text-[12.5px] text-[rgb(var(--fg2))]">Phiếu tự sinh từ {CASH_SRC[e.source ?? 'MANUAL'].toLowerCase()}: hủy ở chứng từ gốc để sổ quỹ và nghiệp vụ khớp nhau</p>
+            <p className="rounded-lg bg-[rgb(var(--ink)/0.04)] px-3 py-2 text-[12.5px] text-[rgb(var(--fg2))]">Hủy ở chứng từ gốc ({CASH_SRC[e.source ?? 'MANUAL'].toLowerCase()})</p>
           ) : null}
         </div>
       </div>
@@ -502,7 +499,7 @@ export function CashViewModal({ e, onClose }: { e: CashEntry; onClose: () => voi
 }
 
 export function CashbookModule() {
-  const { cashEntries, setCashEntries, receipts, jobs, customers, mfgConfig, setMfgConfig, range, canDo, openJob, stockMoves, workOrders, activities, users, company, audit, notify } = useApp();
+  const { cashEntries, setCashEntries, receipts, jobs, customers, mfgConfig, setMfgConfig, range, canDo, openJob, stockMoves, workOrders, activities, users, company, audit, notify, testFree, testRemove } = useApp();
   const mode = bizMode(company);
   const [acc, setAcc] = useState<'ALL' | CashAccount>('CASH');
   const [tab, setTab] = useSticky<'book' | 'summary'>('CashbookModule.tab', 'book');
@@ -610,13 +607,21 @@ export function CashbookModule() {
         </div>
       {tab === 'book' && (
         <div className="px-5 pt-1">
-          <Table head={['Ngày', 'Số phiếu', 'Nguồn', 'Khoản mục', 'Diễn giải', 'Đối tượng', ...(acc === 'ALL' ? ['Sổ'] : []), <span key="t" className="block text-right">Thu</span>, <span key="c" className="block text-right">Chi</span>, 'Trạng thái', ...(acc === 'ALL' ? [] : [<span key="b" className="block text-right">Tồn quỹ</span>]), <span key="m" className="sr-only">Thao tác</span>]} minW={1080} stt={false} select={false} optional={[4]}>
-            {paged.page === 1 && !filtered && (
-              <tr className="border-b border-[rgb(var(--line)/0.6)] bg-[rgb(var(--ink)/0.025)]">
-                <td className={cn(tdFirst, 'tabular-nums text-[rgb(var(--fg2))]')}>{fmtDate(fromISO)}</td>
-                {acc === 'ALL'
-                  ? <td className={cn(tdLast, 'text-[rgb(var(--fg2))]')} colSpan={10}>Số dư đầu kỳ hai sổ: <span className="tabular-nums">{openBal.toLocaleString('vi-VN')}</span></td>
-                  : <><td className={cn(tdCls, 'text-[rgb(var(--fg2))]')} colSpan={8}>Số dư đầu kỳ</td><td className={cn(tdCls, 'text-right font-medium tabular-nums')}>{openBal.toLocaleString('vi-VN')}</td><td className={tdLast} /></>}
+          <Table head={['Ngày', 'Số phiếu', 'Nguồn', 'Khoản mục', 'Diễn giải', 'Đối tượng', ...(acc === 'ALL' ? ['Sổ'] : []), <span key="t" className="block text-right">Thu</span>, <span key="c" className="block text-right">Chi</span>, 'Trạng thái', ...(acc === 'ALL' ? [] : [<span key="b" className="block text-right">Tồn quỹ</span>]), <span key="m" className="sr-only">Thao tác</span>]} minW={1080} stt={false} select={false} optional={[4]}
+            // v71 sửa lỗi: dòng cộng ở chân bảng, mỗi ô đúng cột (trước đây gộp ô colSpan trong thân bảng → cột "Diễn giải" ẩn mặc định làm Thu / Chi / Tồn lệch sang phải 1 cột)
+            foot={list.length ? ['', '', '', filtered ? 'Cộng đang lọc' : 'Cộng trong kỳ', '', '', ...(acc === 'ALL' ? [''] : []),
+              <span key="t" className="block text-right tabular-nums text-[rgb(var(--success-fg))]" data-cash-sum-in>{list.filter((l) => l.kind === 'IN').reduce((s, l) => s + l.amount, 0).toLocaleString('vi-VN')}</span>,
+              <span key="c" className="block text-right tabular-nums text-[rgb(var(--danger-fg))]" data-cash-sum-out>{list.filter((l) => l.kind === 'OUT').reduce((s, l) => s + l.amount, 0).toLocaleString('vi-VN')}</span>,
+              '', ...(acc === 'ALL' ? [] : [<span key="b" className="block text-right tabular-nums">{filtered ? '' : (openBal + sumIn - sumOut).toLocaleString('vi-VN')}</span>]), ''] : undefined}>
+            {/* Số dư đầu kỳ: đủ ô theo từng cột (không gộp ô) để cột ẩn / hiện vẫn thẳng hàng; xem "Cả 2 sổ" thì số đầu kỳ ở dải tóm tắt phía trên */}
+            {paged.page === 1 && !filtered && acc !== 'ALL' && (
+              <tr className="border-b border-[rgb(var(--line)/0.6)] bg-[rgb(var(--ink)/0.025)]" data-cash-open>
+                <td className={cn(tdFirst, 'whitespace-nowrap tabular-nums text-[rgb(var(--fg2))]')}>{fmtDate(fromISO)}</td>
+                <td className={tdCls} /><td className={tdCls} />
+                <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>Số dư đầu kỳ</td>
+                <td className={tdCls} /><td className={tdCls} /><td className={tdCls} /><td className={tdCls} /><td className={tdCls} />
+                <td className={cn(tdCls, 'whitespace-nowrap text-right font-medium tabular-nums')}>{openBal.toLocaleString('vi-VN')}</td>
+                <td className={tdLast} />
               </tr>
             )}
             {paged.slice.map((l) => {
@@ -646,22 +651,14 @@ export function CashbookModule() {
                     { label: manual && can ? 'Sửa phiếu' : 'Xem phiếu', icon: manual && can ? Pencil : Eye, onClick: openRow },
                     { label: 'In phiếu', icon: Printer, onClick: () => printHtml(docShell(e.code, cashVoucherHtml(e, company, users.find((u) => u.id === e.by)?.name ?? ''))) },
                     ...(e.source === 'SALE' && !isRev && !dead && can ? [{ label: 'Hủy phiếu', icon: XCircle, danger: true, onClick: () => setView(e) }] : []),
+                    // v71 Chế độ thử nghiệm: Giám đốc xóa hẳn phiếu (kèm các phiếu đảo của nó); phiếu còn gắn chứng từ gốc bị chặn kèm lý do
+                    ...(testFree ? [{ label: 'Xóa (thử)', icon: Trash2, danger: true, onClick: () => { testRemove('cash', e.id); } }] : []),
                   ]} />}</td>
                 </tr>
               );
             })}
-            {list.length > 0 && (
-              <tr className="border-t border-[rgb(var(--line))] bg-[rgb(var(--ink)/0.025)]">
-                <td className={cn(tdFirst, 'text-[rgb(var(--fg2))]')} colSpan={acc === 'ALL' ? 7 : 6}>{filtered ? 'Cộng các dòng đang lọc' : 'Cộng phát sinh trong kỳ'}</td>
-                <td className={cn(tdCls, 'text-right font-medium tabular-nums text-[rgb(var(--success-fg))]')}>{list.filter((l) => l.kind === 'IN').reduce((s, l) => s + l.amount, 0).toLocaleString('vi-VN')}</td>
-                <td className={cn(tdCls, 'text-right font-medium tabular-nums text-[rgb(var(--danger-fg))]')}>{list.filter((l) => l.kind === 'OUT').reduce((s, l) => s + l.amount, 0).toLocaleString('vi-VN')}</td>
-                <td className={tdCls} />
-                {acc !== 'ALL' && <td className={cn(tdCls, 'text-right font-medium tabular-nums')}>{filtered ? '' : (openBal + sumIn - sumOut).toLocaleString('vi-VN')}</td>}
-                <td className={tdLast} />
-              </tr>
-            )}
           </Table>
-          {!list.length && <EmptyState text={<>Không có phát sinh trong kỳ.</>} art="ledger" />}
+          {!list.length && <EmptyState text="Không có phát sinh trong kỳ" art="ledger" />}
           <div className="pb-3"><Pagination paged={paged} unit="dòng" /></div>
         </div>
       )}
@@ -697,11 +694,12 @@ export function CashbookModule() {
           </Panel>
           {jobRows.length > 0 && (
             <Panel title="Dòng tiền theo đơn hàng" className="xl:col-span-2">
-              <Table head={['STT', 'Đơn hàng', 'Giá trị HĐ', 'Đã thu (xác nhận)', 'Vật tư xuất kho', 'Chi phí khác', 'Chênh lệch thu - chi']} minW={980}>
-                {jobRows.map((r, i) => (
+              <Table id="cash-jobs" select={false} head={['Mã đơn', 'Khách hàng', 'Tên đơn', <span key="v" className="block text-right">Giá trị HĐ</span>, <span key="t" className="block text-right">Đã thu</span>, <span key="m" className="block text-right">Vật tư xuất kho</span>, <span key="o" className="block text-right">Chi phí khác</span>, <span key="n" className="block text-right">Thu − chi</span>]} minW={980} optional={[2]}>
+                {jobRows.map((r) => (
                   <tr key={r.j.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openJob(r.j.id)}>
-                    <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{i + 1}</td>
-                    <td className={tdCls}><p className="font-medium">{jobCustName(r.j, customers)}</p><p className="text-xs text-[rgb(var(--muted))]">{r.j.code}, {r.j.title}</p></td>
+                    <td className={tdFirst}><Code>{r.j.code}</Code></td>
+                    <td className={tdCls}><span className="block max-w-[240px] truncate font-medium" title={jobCustName(r.j, customers)}>{jobCustName(r.j, customers)}</span></td>
+                    <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[220px] truncate" title={r.j.title}>{r.j.title}</span></td>
                     <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.j.contractValue ?? 0)}</td>
                     <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums text-[rgb(var(--success-fg))]')}>{compact(r.thu)}</td>
                     <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.material)}</td>
@@ -718,10 +716,9 @@ export function CashbookModule() {
       {modal && <CashEntryModal key={modal.k ?? 0} kind={modal.kind} entry={modal.entry} bal={(a) => balance(a)} onClose={() => setModal(null)} onAgain={() => setModal({ kind: modal.kind, k: Date.now() })} onDelete={modal.entry ? () => setConfirm({ title: `Xóa ${modal.entry!.code}`, message: 'Xóa phiếu này khỏi sổ quỹ?', onConfirm: () => { removeWithUndo(setCashEntries, modal.entry!, notify, `Đã xóa phiếu ${modal.entry!.code}`); setModal(null); } }) : undefined} />}
       {opening && (
         <Modal title="Số dư đầu sổ quỹ" onClose={() => setOpening(null)} footer={<><button className={btnGhost} onClick={() => setOpening(null)}>Hủy</button><button className={btnPrimary} onClick={saveOpening}>Lưu</button></>}>
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
             <Field label="Quỹ tiền mặt"><MoneyInput value={opening.cash} onChange={(n) => setOpening({ ...opening, cash: n })} /></Field>
             <Field label="Tài khoản ngân hàng"><MoneyInput value={opening.bank} onChange={(n) => setOpening({ ...opening, bank: n })} /></Field>
-            <p className="text-xs text-[rgb(var(--muted))]">Số dư tại ngày bắt đầu dùng sổ; số dư đầu từng kỳ hệ thống tự tính từ đây.</p>
           </div>
         </Modal>
       )}

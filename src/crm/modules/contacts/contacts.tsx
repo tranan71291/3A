@@ -153,7 +153,7 @@ export function ContactsPage() {
               );
             })}
           </div>
-        ) : <EmptyState art="search" text={view === 'fav' ? 'Chưa có liên hệ yêu thích' : view === 'recent' ? 'Chưa xem liên hệ nào gần đây' : 'Không có liên hệ phù hợp'} hint={view === 'fav' ? 'Bấm ngôi sao trên thẻ liên hệ để thêm vào đây.' : 'Thử bỏ bớt bộ lọc hoặc đổi từ khóa.'} />}
+        ) : <EmptyState art="search" text={view === 'fav' ? 'Chưa có liên hệ yêu thích' : view === 'recent' ? 'Chưa xem liên hệ nào gần đây' : 'Không có liên hệ phù hợp'} />}
         {list.length > 12 && layout === 'card' && <Pagination paged={paged} unit="liên hệ" />}
       </div>
     </div>

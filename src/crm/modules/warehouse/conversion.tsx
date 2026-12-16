@@ -1,12 +1,12 @@
 'use client';
 
-import { AlertTriangle, Check, Layers, PackageCheck, Pencil, Play, Plus, Send, Trash2, XCircle } from 'lucide-react';
+import { Check, Layers, PackageCheck, Pencil, Play, Plus, Send, Trash2, XCircle } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Fab, Pagination, usePaged } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
-import { FilterBar } from '../../components/filters';
-import { Chip, Code, EmptyState, Field, MoneyInput, Panel, StatCard, Table, useSticky } from '../../components/ui';
-import { btnGhost, btnPrimary, btnSm, C, fmtDate, fmtDT, fmtN, inputCls, iso, kpiGrid, rowCls, tdCls, tdFirst, tdLast, todayISO, useApp, vnd } from '../../lib/core';
+import { FilterBar, QuickChips } from '../../components/filters';
+import { Chip, Code, EmptyState, Field, MoneyInput, Panel, Table, useSticky } from '../../components/ui';
+import { btnGhost, btnPrimary, btnSm, fmtDate, fmtDT, fmtN, inputCls, iso, rowCls, tdCls, tdFirst, tdLast, todayISO, useApp, vnd } from '../../lib/core';
 import { CONV_GROUP, CONV_STATUS, convCoverage, convEta, convPos, convSaleStatus, findUsedWh, planConversion, SURPLUS_CLASS, suggestSources, USED_WH_NAME, type SurplusInput } from '../../lib/domain/conversion';
 import { etaAlert, PO_INBOUND, PO_STATUS, poEta, poStatusOf } from '../../lib/domain/purchase';
 import type { ConversionOrder, ConvGroup, ConvLine, ConvStatus, ConvSurplusClass, SalesOrder, Tone } from '../../lib/types';
@@ -33,6 +33,11 @@ const GROUP_ROW: Record<ConvGroup, string> = {
   SAME: '',
 };
 
+type ConvQuick = 'OPEN' | ConvStatus | 'ALL';
+const CONV_QUICK: { id: ConvQuick; label: string }[] = [
+  { id: 'OPEN', label: 'Đang mở' }, ...(Object.keys(CONV_STATUS) as ConvStatus[]).map((s) => ({ id: s as ConvQuick, label: CONV_STATUS[s].label })), { id: 'ALL', label: 'Tất cả' },
+];
+
 /** Danh sách lệnh (tab Kho hàng › Chuyển đổi / Tách–ghép) */
 export function ConversionList() {
   const { conversionOrders, skus, salesOrders, reservations, pos, userName, canDo, setOpenConv, startConversion } = useApp();
@@ -42,27 +47,23 @@ export function ConversionList() {
   const nameOf = (code: string) => skus.find((k) => k.sku === code)?.name ?? '';
   const soOf = (o: ConversionOrder) => salesOrders.find((s) => s.id === o.salesOrderId);
   const open = (o: ConversionOrder) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED';
-  const since30 = Date.now() - 30 * 864e5;
-  const list = conversionOrders.filter((o) => {
+  const quickOk = (o: ConversionOrder, k: ConvQuick) => (k === 'ALL' ? true : k === 'OPEN' ? open(o) : o.status === k);
+  // v69: bỏ hàng thẻ KPI (v49) — số đếm trên nút lọc nhanh theo trạng thái
+  const base = conversionOrders.filter((o) => {
     const t = q.trim().toLowerCase();
-    return (!t || [o.code, o.sourceSku, o.targetSku, nameOf(o.sourceSku), nameOf(o.targetSku), soOf(o)?.code, soOf(o)?.customer].some((v) => (v ?? '').toLowerCase().includes(t)))
-      && (st === 'ALL' || (st === 'OPEN' ? open(o) : o.status === st));
-  }).sort((a, b) => Number(open(b)) - Number(open(a)) || b.createdAt - a.createdAt);
+    return !t || [o.code, o.sourceSku, o.targetSku, nameOf(o.sourceSku), nameOf(o.targetSku), soOf(o)?.code, soOf(o)?.customer].some((v) => (v ?? '').toLowerCase().includes(t));
+  });
+  const quick = (CONV_QUICK.some((x) => x.id === st) ? st : 'OPEN') as ConvQuick;
+  const counts = Object.fromEntries(CONV_QUICK.map((x) => [x.id, base.filter((o) => quickOk(o, x.id)).length])) as Record<ConvQuick, number>;
+  const list = base.filter((o) => quickOk(o, quick)).sort((a, b) => Number(open(b)) - Number(open(a)) || b.createdAt - a.createdAt);
   const paged = usePaged(list, 15);
   const waitBuy = (o: ConversionOrder) => (o.status === 'WAITING_MATERIAL' ? convCoverage(o, reservations, pos).waitingBuy : 0);
-  const count = (s: ConvStatus) => conversionOrders.filter((o) => o.status === s).length;
 
   return (
     <div className="space-y-4">
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Nháp" value={String(count('DRAFT'))} icon={Pencil} color={C.blue} sub="Chưa giữ hàng" />
-        <StatCard label="Chờ vật tư" value={String(count('WAITING_MATERIAL'))} icon={AlertTriangle} color={C.orange} sub={`${conversionOrders.filter((o) => o.status === 'WAITING_MATERIAL' && convCoverage(o, reservations, pos).ready).length} lệnh đã đủ, chờ bắt đầu`} />
-        <StatCard label="Đang thực hiện" value={String(count('IN_PROGRESS'))} icon={Play} color={C.teal} sub="Chờ Thủ kho xác nhận hoàn thành" />
-        <StatCard label="Hoàn thành 30 ngày" value={String(conversionOrders.filter((o) => o.status === 'COMPLETED' && (o.completion?.at ?? 0) >= since30).length)} icon={PackageCheck} color="#8B5CF6" sub={`${count('CANCELLED')} lệnh đã hủy`} />
-      </div>
+      <QuickChips items={CONV_QUICK} value={quick} onChange={(v) => { setSt(v); paged.setPage(1); }} counts={counts} label="Lọc nhanh lệnh chuyển đổi" />
 
-      <FilterBar q={q} onQ={(v) => { setQ(v); paged.setPage(1); }} placeholder="Tìm mã lệnh, mã / tên sản phẩm, đơn bán…" status={st} onStatus={(v) => { setSt(v); paged.setPage(1); }} statusLabel="Tất cả trạng thái"
-        statusOptions={[{ value: 'OPEN', label: 'Đang mở' }, ...(Object.keys(CONV_STATUS) as ConvStatus[]).map((s) => ({ value: s, label: CONV_STATUS[s].label }))]}
+      <FilterBar q={q} onQ={(v) => { setQ(v); paged.setPage(1); }} placeholder="Tìm mã lệnh, mã / tên sản phẩm, đơn bán…"
         actions={<button className={cn(btnPrimary, btnSm, 'max-md:hidden')} disabled={!canCreate} onClick={() => startConversion()} title={canCreate ? undefined : 'Cần quyền lệnh chuyển đổi'}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo lệnh chuyển đổi</button>} />
 
       <Panel>
@@ -95,7 +96,7 @@ export function ConversionList() {
             })}
           </Table>
         </div>
-        {!list.length && <EmptyState text={conversionOrders.length ? <>Không có lệnh khớp bộ lọc.</> : <>Chưa có lệnh chuyển đổi / tách–ghép</>} hint={conversionOrders.length ? undefined : <>Chuyển sản phẩm có sẵn sang mã khác bằng cách tháo / lắp vật tư theo định mức (VD hạ cấu hình A+ → A). Cần định mức vật tư cho cả hai mã ở Sản phẩm.</>} art={conversionOrders.length ? 'search' : 'box'} action={conversionOrders.length || !canCreate ? undefined : 'Tạo lệnh'} onAction={() => startConversion()} />}
+        {!list.length && <EmptyState text={conversionOrders.length ? 'Không có lệnh khớp bộ lọc' : 'Chưa có lệnh chuyển đổi'} art={conversionOrders.length ? 'search' : 'box'} action={conversionOrders.length || !canCreate ? undefined : 'Tạo lệnh'} onAction={() => startConversion()} />}
         <Pagination paged={paged} unit="lệnh" />
       </Panel>
       <Fab label="Tạo lệnh chuyển đổi" onClick={() => startConversion()} disabled={!canCreate} />
@@ -107,7 +108,7 @@ export function ConversionList() {
 function DiffTable({ lines, cost, extra }: { lines: ConvLine[]; cost: boolean; extra?: (l: ConvLine) => ReactNode }) {
   const { skus } = useApp();
   const unit = (s: string) => skus.find((k) => k.sku === s)?.unit ?? '';
-  if (!lines.length) return <p className="text-sm text-[rgb(var(--muted))]">Chọn sản phẩm nguồn, đích (đều có định mức) và số lượng để xem chênh lệch.</p>;
+  if (!lines.length) return <p className="text-sm text-[rgb(var(--muted))]">Chưa có chênh lệch vật tư</p>;
   return (
     <div className="overflow-x-auto">
       <table className="dt w-full min-w-[620px] text-[13px]">
@@ -151,12 +152,12 @@ function CostBox({ src, removed, added, labor, target, note }: { src: number; re
   );
 }
 
-type Mode = null | 'cancel' | 'complete' | 'delete';
+type Mode = null | 'cancel' | 'complete' | 'delete' | 'testDelete';
 type Form = { sourceSku: string; targetSku: string; qty: number; laborCost: number; note: string };
 
 /** Bảng trượt chi tiết / tạo lệnh. id = 'new': tạo mới (điền sẵn từ convPreset) */
 export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { conversionOrders, skus, warehouses, reservations, stockVouchers, salesOrders, pos, me, canDo, userName, saveConversion, convAction, convPreset, setOpenConv, go, setOpenSale, setOpenPo, canSee } = useApp();
+  const { conversionOrders, skus, warehouses, reservations, stockVouchers, salesOrders, pos, me, canDo, userName, saveConversion, convAction, convPreset, setOpenConv, go, setOpenSale, setOpenPo, canSee, testFree, testRemove } = useApp();
   const o = id === 'new' ? undefined : conversionOrders.find((x) => x.id === id);
   const preset = id === 'new' ? convPreset ?? {} : {};
   const [edit, setEdit] = useState(id === 'new');
@@ -241,10 +242,15 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
     if (o.status === 'COMPLETED' && o.completion && viewCost && canDo('po.manage') && !o.completion.costUpdatedAt && o.completion.avgCostSuggest != null && o.completion.avgCostSuggest !== skuOf(o.targetSku)?.costPrice) {
       buttons.push(B('Cập nhật giá vốn', () => act({ type: 'UPDATE_COST' }), { primary: true }));
     }
+    // v69 Chế độ thử nghiệm: Giám đốc xóa lệnh ở mọi trạng thái (lệnh đang giữ hàng: hủy trước để trả hàng giữ chỗ)
+    if (testFree && o.status !== 'DRAFT') {
+      const holding = o.status === 'WAITING_MATERIAL' || o.status === 'IN_PROGRESS';
+      buttons.unshift(B('Xóa (thử)', () => setMode('testDelete'), { icon: Trash2, danger: true, disabled: holding, title: holding ? 'Đang giữ hàng: Hủy lệnh trước' : undefined }));
+    }
   }
   const footer = mode === 'cancel' ? (
     <div className="w-full space-y-2">
-      <Field label="Lý do hủy lệnh *" hint="Hàng đang giữ cho lệnh trả về tồn tự do; đề xuất mua chưa đặt hàng tự hủy, PO đã đặt giữ nguyên"><textarea className={cn(inputCls, 'min-h-16')} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></Field>
+      <Field label="Lý do hủy *"><textarea className={cn(inputCls, 'min-h-16')} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></Field>
       <div className="flex flex-wrap justify-end gap-2"><button className={btnGhost} onClick={() => setMode(null)}>Quay lại</button><button className={btnPrimary} disabled={text.trim().length < 3} onClick={() => act({ type: 'CANCEL', reason: text.trim() })}>Hủy lệnh</button></div>
     </div>
   ) : mode === 'delete' ? (
@@ -252,6 +258,12 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
       <span className="mr-auto text-sm">Xóa nháp <b>{o?.code}</b>?</span>
       <button className={btnGhost} onClick={() => setMode(null)}>Quay lại</button>
       <button className={cn(btnPrimary, 'bg-[rgb(var(--danger))]')} onClick={() => { if (convAction(o!.id, { type: 'DELETE' })) onClose(); }}>Xóa nháp</button>
+    </div>
+  ) : mode === 'testDelete' ? (
+    <div className="flex w-full flex-wrap items-center justify-end gap-2">
+      <span className="mr-auto text-sm">Xóa (thử nghiệm) <b>{o?.code}</b>?{o?.status === 'COMPLETED' ? ' Phiếu kho đã sinh giữ nguyên.' : ''}</span>
+      <button className={btnGhost} onClick={() => setMode(null)}>Quay lại</button>
+      <button className={cn(btnPrimary, 'bg-[rgb(var(--danger))]')} onClick={() => { if (testRemove('conversion', o!.id)) onClose(); }}>Xóa</button>
     </div>
   ) : mode === 'complete' ? (
     <div className="flex w-full flex-wrap justify-end gap-2">
@@ -269,11 +281,11 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
 
       {/* ---- Thông báo theo trạng thái ---- */}
       {o?.status === 'WAITING_MATERIAL' && cover && (cover.ready
-        ? box('blue', <p><b>Đủ vật tư.</b> Hàng đã giữ cho lệnh ở kho tổng. Bấm "Bắt đầu thực hiện".</p>)
-        : box('orange', <p><b>Chờ mua {cover.waitingBuy} vật tư</b>{eta ? `, dự kiến về ${fmtDate(eta)}` : ''}. Hàng của đề xuất mua về kho được giữ ngay cho lệnh.{cover.uncovered.length ? ` Còn ${cover.uncovered.length} mã chưa có đề xuất mua.` : ''}</p>))}
-      {o?.status === 'IN_PROGRESS' && box('blue', <p><b>Đang thực hiện.</b> {keeper ? 'Khi tháo / lắp xong, bấm "Xác nhận hoàn thành", nhập số vật tư thực thu hồi.' : 'Thủ kho xác nhận hoàn thành khi xong.'} Tồn kho chỉ thay đổi ở bước này.</p>)}
+        ? box('blue', <p><b>Đủ vật tư</b> · đã giữ ở kho tổng</p>)
+        : box('orange', <p><b>Chờ mua {cover.waitingBuy} vật tư</b>{eta ? ` · dự kiến về ${fmtDate(eta)}` : ''}{cover.uncovered.length ? ` · ${cover.uncovered.length} mã chưa có đề xuất mua` : ''}</p>))}
+      {o?.status === 'IN_PROGRESS' && box('blue', <p><b>Đang thực hiện</b></p>)}
       {o?.status === 'CANCELLED' && box('muted', <p><b>Đã hủy{o.cancelledBy ? ` bởi ${userName(o.cancelledBy)}` : ''}:</b> {o.cancelReason}</p>)}
-      {o?.completion?.selfLog && box('muted', <p>Giám đốc tự xác nhận hoàn thành lệnh mình tạo (đã ghi nhật ký bảo mật).</p>)}
+      {o?.completion?.selfLog && box('muted', <p>Giám đốc tự xác nhận (đã ghi nhật ký)</p>)}
       {/* form mới: chỉ báo lỗi khi đã chọn đủ nguồn / đích (trước đó bảng chênh lệch tự hướng dẫn) */}
       {live && plan && (!edit || (f.sourceSku && f.targetSku)) && (plan.errors.length > 0 || plan.blockers.length > 0) && box('red', <ul className="list-disc pl-5">{[...plan.errors, ...plan.blockers].map((e) => <li key={e}>{e}</li>)}</ul>)}
       {live && plan && plan.warnings.length > 0 && box('orange', <ul className="list-disc pl-5">{plan.warnings.map((e) => <li key={e}>{e}</li>)}</ul>)}
@@ -281,16 +293,16 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
       {/* ---- Form nháp (tạo / sửa) ---- */}
       {edit ? (
         <section className="mb-4 space-y-3">
-          {so && <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">Bù hàng thiếu cho đơn bán <Code>{so.code}</Code> · {so.customer}. Xong lệnh, SP đích được giữ cho đơn{so.customerId || so.leadId ? '' : ' (đơn khách lẻ: SP đích vào tồn tự do kho tổng)'}.</p>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Sản phẩm đích (cần có) *"><SkuPicker value={f.targetSku} onChange={(v) => set('targetSku', v)} exclude={f.sourceSku ? [f.sourceSku] : []} /></Field>
-            <Field label="Số lượng *" hint="Số SP nguồn đem chuyển = số SP đích nhận"><input className={cn(inputCls, 'tabular-nums')} type="number" min={1} step={1} value={f.qty || ''} onChange={(e) => set('qty', Number(e.target.value))} /></Field>
-            <Field label="Sản phẩm nguồn (đang có) *" hint="Lấy tại kho tổng"><SkuPicker value={f.sourceSku} onChange={(v) => set('sourceSku', v)} exclude={f.targetSku ? [f.targetSku] : []} /></Field>
-            <Field label="Chi phí nhân công (cả lệnh)"><MoneyInput value={f.laborCost} onChange={(n) => set('laborCost', n)} /></Field>
+          {so && <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">Đơn bán <Code>{so.code}</Code> · {so.customer}</p>}
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+            <Field label="SP đích *"><SkuPicker value={f.targetSku} onChange={(v) => set('targetSku', v)} exclude={f.sourceSku ? [f.sourceSku] : []} /></Field>
+            <Field label="Số lượng *"><input className={cn(inputCls, 'tabular-nums')} type="number" min={1} step={1} value={f.qty || ''} onChange={(e) => set('qty', Number(e.target.value))} placeholder="VD: 2" /></Field>
+            <Field label="SP nguồn *"><SkuPicker value={f.sourceSku} onChange={(v) => set('sourceSku', v)} exclude={f.targetSku ? [f.targetSku] : []} /></Field>
+            <Field label="Chi phí nhân công"><MoneyInput value={f.laborCost} onChange={(n) => set('laborCost', n)} /></Field>
           </div>
           {sugg.length > 0 && (
             <div>
-              <p className="mb-1 text-xs text-[rgb(var(--muted))]">Gợi ý sản phẩm nguồn (đủ tồn, ít phải mua nhất)</p>
+              <p className="mb-1 text-xs text-[rgb(var(--muted))]">Gợi ý nguồn</p>
               <div className="flex flex-wrap gap-1.5">
                 {sugg.map((s) => (
                   <button key={s.sku} className={cn(btnGhost, btnSm, f.sourceSku === s.sku && 'border-[rgb(var(--accent))]')} onClick={() => set('sourceSku', s.sku)} title={s.name}>
@@ -300,7 +312,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
               </div>
             </div>
           )}
-          {f.targetSku && !skuOf(f.targetSku)?.bom?.length && <p className="text-xs text-[rgb(var(--muted))]">Chưa có định mức cho {f.targetSku}: mở Sản phẩm › {f.targetSku} › Định mức vật tư.</p>}
+          {f.targetSku && !skuOf(f.targetSku)?.bom?.length && <p className="text-xs text-[rgb(var(--danger-fg))]">{f.targetSku} chưa có định mức vật tư</p>}
           <Field label="Ghi chú"><textarea className={cn(inputCls, 'min-h-14')} value={f.note} onChange={(e) => set('note', e.target.value)} /></Field>
         </section>
       ) : o && (
@@ -323,10 +335,10 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
       {o?.status !== 'COMPLETED' && mode !== 'complete' && (
         <section className="mb-4">
           <h3 className="mb-1 text-sm font-semibold">Chênh lệch vật tư{plan ? ' (theo tồn hiện tại)' : ' (chốt lúc xác nhận)'}</h3>
-          <p className="mb-2 text-xs text-[rgb(var(--muted))]">Định mức 1 SP × {fmtN(live ? (edit ? f.qty : o!.qty) || 0 : o!.qty)}. Khả dụng = tồn thực tế kho tổng − hàng đang giữ chỗ, đơn chờ xuất.</p>
+          <p className="mb-2 text-xs tabular-nums text-[rgb(var(--muted))]">Định mức 1 SP × {fmtN(live ? (edit ? f.qty : o!.qty) || 0 : o!.qty)}</p>
           <DiffTable lines={lines} cost={viewCost} />
           {live && plan && plan.toPurchase.length > 0 && manage && (
-            <label className="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={createPr && canPropose} disabled={!canPropose} onChange={(e) => setCreatePr(e.target.checked)} />Khi xác nhận, tạo đề xuất mua {plan.toPurchase.length} vật tư thiếu (gửi Phòng Mua){!canPropose && ' — bạn chưa có quyền đề xuất mua hàng'}</label>
+            <label className="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={createPr && canPropose} disabled={!canPropose} onChange={(e) => setCreatePr(e.target.checked)} />Tạo đề xuất mua {plan.toPurchase.length} vật tư thiếu{!canPropose && ' (chưa có quyền đề xuất mua)'}</label>
           )}
         </section>
       )}
@@ -376,11 +388,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
                   })}
                 </tbody>
               </table>
-              <ul className="space-y-0.5 text-xs text-[rgb(var(--muted))]">
-                {(Object.keys(SURPLUS_CLASS) as ConvSurplusClass[]).map((k) => <li key={k}><b className="font-medium text-[rgb(var(--fg2))]">{SURPLUS_CLASS[k].label}:</b> {SURPLUS_CLASS[k].hint}</li>)}
-                <li>Thu hồi ít hơn dự kiến: phần thiếu tính hao hụt của lệnh.</li>
-              </ul>
-              {Object.values(surplus).some((s) => s.cls === 'USED') && <p className="text-[13px]">{usedWh ? <>Hàng tháo máy nhập vào <b>{usedWh.name}</b> ({usedWh.code}).</> : <>Chưa có kho hàng tháo máy: hệ thống tạo nhanh <b>{USED_WH_NAME}</b> khi xác nhận.</>}</p>}
+              {Object.values(surplus).some((s) => s.cls === 'USED') && <p className="text-[13px]">{usedWh ? <>Hàng tháo máy nhập vào <b>{usedWh.name}</b> ({usedWh.code})</> : <>Tạo kho <b>{USED_WH_NAME}</b> khi xác nhận</>}</p>}
             </>
           ) : <p className="text-[13px] text-[rgb(var(--muted))]">Lệnh không có vật tư thừa.</p>}
         </section>
@@ -408,7 +416,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
               <div className="flex justify-between gap-3 py-0.5"><span className="text-[rgb(var(--muted))]">Hao hụt của lệnh</span><span className="tabular-nums">{vnd(o.completion.scrapValue)}</span></div>
               {o.completion.avgCostSuggest != null && <div className="flex justify-between gap-3 py-0.5"><span className="text-[rgb(var(--muted))]">Giá vốn bình quân gợi ý {o.targetSku}</span><span className="tabular-nums">{vnd(o.completion.avgCostSuggest)}</span></div>}
               <div className="flex justify-between gap-3 py-0.5"><span className="text-[rgb(var(--muted))]">Giá vốn chuẩn hiện tại {o.targetSku}</span><span className="tabular-nums">{vnd(skuOf(o.targetSku)?.costPrice ?? 0)}</span></div>
-              <p className="mt-1 text-[11.5px] text-[rgb(var(--muted))]">{o.completion.costUpdatedAt ? `Đã cập nhật giá vốn theo lệnh, ${fmtDT(new Date(o.completion.costUpdatedAt).toISOString())}${o.completion.costUpdatedBy ? ` bởi ${userName(o.completion.costUpdatedBy)}` : ''}.` : 'Giá vốn chuẩn không tự đổi. Người có quyền sửa danh mục bấm "Cập nhật giá vốn" nếu dùng giá bình quân.'}</p>
+              <p className="mt-1 text-[11.5px] text-[rgb(var(--muted))]">{o.completion.costUpdatedAt ? `Đã cập nhật giá vốn theo lệnh, ${fmtDT(new Date(o.completion.costUpdatedAt).toISOString())}${o.completion.costUpdatedBy ? ` bởi ${userName(o.completion.costUpdatedBy)}` : ''}.` : 'Giá vốn chuẩn chưa cập nhật'}</p>
             </div>
           )}
         </section>
@@ -441,8 +449,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
           </ul>
         </section>
       )}
-      {!o && !manage && <p className="text-sm text-[rgb(var(--danger-fg))]">Bạn chưa có quyền tạo lệnh chuyển đổi (Phân quyền › Kho hàng › Lệnh chuyển đổi).</p>}
-      {o && !buttons.length && !mode && o.status !== 'COMPLETED' && o.status !== 'CANCELLED' && <p className="text-xs text-[rgb(var(--muted))]">Bạn chỉ xem được lệnh này.</p>}
+      {!o && !manage && <p className="text-sm text-[rgb(var(--danger-fg))]">Chưa có quyền tạo lệnh chuyển đổi</p>}
     </Drawer>
   );
 }

@@ -430,6 +430,10 @@ export type PoFlow = {
 };
 
 /** Phần sửa được của đề xuất (form tạo / sửa) */
+/** v69 loại chứng từ xóa được ở Chế độ thử nghiệm (đợt 1: Mua hàng, Kho, Chuyển đổi) */
+/** v71 thêm: 'cash' (phiếu quỹ kèm các phiếu đảo của nó), 'commission' (id = mã đơn xưởng: hoàn chi hoa hồng), 'books' (đặt lại sổ kế toán: xóa bút toán, bỏ ngày ghi sổ / số dư đầu / khóa kỳ) */
+export type TestKind = 'po' | 'conversion' | 'voucher' | 'cash' | 'commission' | 'books';
+
 export type PoEditable = Pick<VendorPO, 'vendor' | 'lines' | 'purpose' | 'note' | 'neededBy' | 'salesOrderId' | 'projectId' | 'paymentTerms' | 'advancePct' | 'etaOriginal' | 'quotes' | 'quoteNote'>;
 
 /** Thao tác trên đề xuất / PO (lib/domain/purchase.ts applyPoAction kiểm tra quyền, trạng thái, thẩm quyền) */
@@ -1524,6 +1528,14 @@ export type AppCtx = {
   createPurchase: (po: VendorPO, submit: boolean) => VendorPO | null;
   /** given: đề xuất vừa sửa trong cùng lượt bấm (state chưa kịp cập nhật), VD lưu nháp rồi gửi ngay */
   poAction: (id: string, act: PoAct, given?: VendorPO) => boolean;
+  /** v69 Chế độ thử nghiệm của doanh nghiệp đang mở (3A bật trong Console) */
+  testMode: boolean;
+  /** v69 được Sửa / Xóa tự do: đang thử nghiệm và là Giám đốc (hoặc 3A) — khớp app_test_free ở máy chủ */
+  testFree: boolean;
+  /** v69 Xóa chứng từ thử (chỉ khi testFree; ghi nhật ký). Trả false nếu bị chặn (đã báo lỗi) */
+  testRemove: (kind: TestKind, id: string) => boolean;
+  /** v69 Sửa tự do đề xuất / PO ở mọi trạng thái (chỉ khi testFree; vẫn ghi lịch sử thay đổi) */
+  poTestEdit: (id: string, patch: PoEditable, reason: string) => boolean;
   /** v66: nhập kho nhanh từng phần (tạo 1 đợt hàng và nhập ngay) */
   receivePo: (poId: string, lines: { sku: string; qty: number }[], note?: string) => boolean;
   openPo: string | null;
@@ -2720,6 +2732,11 @@ export type TenantReg = {
   industry?: IndustryCode;
   /** v56 lần áp dụng bộ mẫu ngành gần nhất */
   industryApplied?: { code: IndustryCode; at: number; by: string; fields: number; layouts: number };
+  /** v69 Chế độ thử nghiệm (bản Test): chỉ 3A bật / tắt trong Console. Bật: Giám đốc / quản trị doanh nghiệp Sửa / Xóa tự do
+   *  chứng từ ở mọi trạng thái (máy chủ: supabase-v69.sql bỏ qua trigger bảo vệ nghiệp vụ cho đúng các tài khoản đó) */
+  testMode?: boolean;
+  testModeAt?: number;
+  testModeBy?: string;
 };
 
 export type PlatformLog = { id: string; at: number; by: string; tenant?: string; action: string; detail: string };

@@ -1,15 +1,15 @@
 'use client';
 
-import { AlertTriangle, CalendarDays, Plus, Ship, Trash2, Warehouse } from 'lucide-react';
+import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useOutsideClose } from '../../app/header';
 import { useIntent } from '../../components/command-palette';
 import { CommentButton } from '../../components/comments';
 import { Fab, Pagination, usePaged } from '../../components/controls';
-import { FilterBar } from '../../components/filters';
-import { Chip, Code, EmptyState, Field, Modal, Panel, StatCard, Table, Tabs, useSticky } from '../../components/ui';
-import { poLineStats, poProgress } from '../../lib/business';
-import { btnGhost, btnPrimary, btnSm, C, compact, digits, fmtDate, inputBase, inputCls, inRangeOf, iso, kpiGrid, PO_PURPOSE, receivedReservedFor, rowCls, SHIP_MODE, SHIPMENT_STATUS, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
+import { FilterBar, QuickChips } from '../../components/filters';
+import { Chip, Code, EmptyState, Field, Modal, Panel, Table, Tabs, useSticky } from '../../components/ui';
+import { poProgress } from '../../lib/business';
+import { btnGhost, btnPrimary, btnSm, compact, digits, fmtDate, inputBase, inputCls, inRangeOf, iso, PO_PURPOSE, receivedReservedFor, rowCls, SHIP_MODE, SHIPMENT_STATUS, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
 import { etaAlert, PO_INBOUND, PO_LIST_QUICK, PO_STATUS, PO_TAB, poEta, poListQuickMatch, poStage, poStatusOf, PR_QUICK, PR_TAB, prQuickMatch, type PoListQuick, type PrQuick } from '../../lib/domain/purchase';
 import type { PoAllocation, PoLine, PoPurpose, PoStatus, ResKind, Shipment, ShipmentStatus, ShipMode, SkuItem, VendorPO } from '../../lib/types';
 import { cn } from '../../lib/utils';
@@ -67,26 +67,6 @@ export function BackorderBadge({ ordered, received }: { ordered: number; receive
   const owe = Math.max(0, ordered - received);
   if (!owe) return <Chip tone="teal">Đủ</Chip>;
   return <Chip tone={owe === ordered ? 'red' : 'orange'}>Nợ {owe.toLocaleString('vi-VN')}{owe === ordered ? ' (100%)' : ''}</Chip>;
-}
-
-/** Thanh lọc nhanh dạng chip (số đếm; chip "Trễ hạn" có badge đỏ) */
-function QuickChips<T extends string>({ items, value, onChange, counts, red, label }: { items: { id: T; label: string }[]; value: T; onChange: (v: T) => void; counts: Record<T, number>; red?: T; label: string }) {
-  return (
-    <div className="flex max-w-full gap-1 overflow-x-auto rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--sunken))] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={label}>
-      {items.map((x) => {
-        const n = counts[x.id];
-        const isRed = x.id === red && n > 0;
-        return (
-          <button key={x.id} role="tab" aria-selected={value === x.id} onClick={() => onChange(x.id)}
-            className={cn('flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent))]', value === x.id ? 'bg-[rgb(var(--surface))] text-[rgb(var(--fg))] shadow-sm ring-1 ring-[rgb(var(--line))]' : 'text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]')}>
-            {x.label}
-            {isRed ? <span className="min-w-[18px] rounded-full bg-[rgb(var(--danger))] px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums" aria-label={`${n} đơn trễ hạn`}>{n}</span>
-              : <span className="font-mono text-[11.5px] font-normal tabular-nums text-[rgb(var(--muted))]">{n}</span>}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 /**
@@ -166,7 +146,7 @@ export function PRPage() {
             })}
           </Table>
         </div>
-        {!list.length && <EmptyState text={base.length || pos.some((p) => poStage(p) === 'PR') ? <>Không có đề xuất khớp bộ lọc.</> : <>Chưa có đề xuất mua hàng</>} hint={pos.some((p) => poStage(p) === 'PR') ? undefined : <>Sales / Kho / Kỹ thuật đề xuất mặt hàng, số lượng, ngày cần hàng; Phòng Mua nhận xử lý, chọn NCC, giá, duyệt trong thẩm quyền hoặc trình Ban Lãnh Đạo.</>} art={list.length || base.length ? 'search' : 'box'} action={canCreate ? 'Tạo đề xuất' : undefined} onAction={canCreate ? () => setForm(true) : undefined} />}
+        {!list.length && <EmptyState text={base.length || pos.some((p) => poStage(p) === 'PR') ? 'Không có đề xuất khớp bộ lọc' : 'Chưa có đề xuất mua hàng'} art={list.length || base.length ? 'search' : 'box'} action={canCreate ? 'Tạo đề xuất' : undefined} onAction={canCreate ? () => setForm(true) : undefined} />}
         <Pagination paged={paged} unit="đề xuất" />
       </Panel>
 
@@ -184,21 +164,14 @@ export function PRPage() {
 export function POPage() {
   const { pos, userName, range, setOpenPo, salesOrders, leads } = useApp();
   const today = todayISO();
-  const in15 = iso(new Date(Date.now() + 15 * 864e5));
   const [q, setQ] = useSticky('POPage.q', '');
   const [quick, setQuick] = useSticky<PoListQuick>('POPage.quick2', 'ALL');
   const [st, setSt] = useState('ALL');
   const [purpose, setPurpose] = useState('ALL');
   const inR = inRangeOf(range);
 
-  // Số liệu hàng về: chỉ PO đã đặt, chưa về đủ (đề xuất chưa đặt không tính)
-  const active = pos.filter((p) => PO_INBOUND.includes(poStatusOf(p)));
-  const allShip = active.flatMap((p) => p.shipments.map((s) => ({ po: p, s })));
-  const shipValue = (po: VendorPO, s: Shipment) => s.lines.reduce((a, l) => a + l.qty * (po.lines.find((x) => x.sku === l.sku)?.unitPrice ?? 0), 0);
-  const transit = allShip.filter(({ s }) => s.status === 'IN_TRANSIT' || s.status === 'ARRIVED');
-  const soon = active.filter((p) => { const e = poEta(p); return !!e && e >= today && e <= in15; });
-  const late = active.filter((p) => etaAlert(p, today)?.level === 'OVERDUE');
-  const oweValue = active.reduce((a, p) => a + p.lines.reduce((b, l) => b + poLineStats(p, l).backorder * l.unitPrice, 0), 0);
+  // v69: không còn hàng thẻ KPI (v49) — số đếm nằm trên nút lọc nhanh; dải cảnh báo trễ giữ (cảnh báo nghiệp vụ động)
+  const late = pos.filter((p) => PO_INBOUND.includes(poStatusOf(p)) && etaAlert(p, today)?.level === 'OVERDUE');
 
   const closed = (p: VendorPO) => { const s = poStatusOf(p); return s === 'COMPLETED' || s === 'CANCELLED'; };
   const base = pos.filter((p) => {
@@ -230,16 +203,8 @@ export function POPage() {
     );
   };
 
-  const sooner = [...soon].sort((a, b) => (poEta(a) ?? '').localeCompare(poEta(b) ?? ''))[0];
   return (
     <div className="space-y-4">
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Đang vận chuyển" value={compact(transit.reduce((a, x) => a + shipValue(x.po, x.s), 0))} icon={Ship} color={C.blue} sub={`${transit.length} lô: ${transit.filter((x) => x.s.mode === 'SEA').length} đường biển, ${transit.filter((x) => x.s.mode === 'AIR').length} đường bay`} />
-        <StatCard label="Sắp về 15 ngày" value={String(soon.length)} icon={CalendarDays} color={C.orange} sub={sooner ? `${compact(soon.reduce((a, p) => a + poProgress(p).value, 0))}, sớm nhất ${fmtDate(poEta(sooner))}` : 'Không có PO sắp về'} />
-        <StatCard label="Trễ hạn" value={String(late.length)} icon={AlertTriangle} color={C.red} sub={late.length ? late.map((p) => p.code).join(', ') : 'Không có PO trễ'} />
-        <StatCard label="Hãng còn nợ" value={compact(oweValue)} icon={Warehouse} color="#8B5CF6" sub="Giá trị chưa về kho của các PO đã đặt" />
-      </div>
-
       {late.length > 0 && quick !== 'OVERDUE' && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-[rgb(var(--danger)/0.08)] px-4 py-2.5 text-[13px] text-[rgb(var(--danger-fg))]" role="alert">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
@@ -248,7 +213,7 @@ export function POPage() {
         </div>
       )}
 
-      <QuickChips items={PO_LIST_QUICK} value={quick} onChange={setQuick} counts={counts} red="OVERDUE" label="Lọc nhanh đơn đặt hàng" />
+      <QuickChips items={PO_LIST_QUICK} value={quick} onChange={setQuick} counts={counts} red="OVERDUE" redLabel="đơn trễ hạn" label="Lọc nhanh đơn đặt hàng" />
 
       <FilterBar q={q} onQ={setQ} placeholder="Tìm mã PO, NCC, SKU, số BL / AWB…" status={st} onStatus={setSt} statusOptions={([...PO_TAB, 'CANCELLED'] as PoStatus[]).map((x) => ({ value: x, label: PO_STATUS[x].label }))} extraActive={purpose !== 'ALL' ? 1 : 0}>
         <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={purpose} onChange={(e) => setPurpose(e.target.value)} aria-label="Mục đích">
@@ -305,8 +270,8 @@ export function POPage() {
           </Table>
         </div>
         {!list.length && (pos.some((p) => poStage(p) === 'PO')
-          ? <EmptyState text={<>Không có đơn khớp bộ lọc.</>} art="search" />
-          : <EmptyState text={<>Chưa có đơn đặt hàng</>} hint={<>Đơn đặt hàng xuất hiện ở đây khi Phòng Mua duyệt đặt hàng một đề xuất (tab Đề xuất mua hàng) hoặc Ban Lãnh Đạo duyệt đơn vượt thẩm quyền.</>} art="box" />)}
+          ? <EmptyState text="Không có đơn khớp bộ lọc" art="search" />
+          : <EmptyState text="Chưa có đơn đặt hàng" art="box" />)}
         <Pagination paged={paged} unit="đơn" />
       </Panel>
     </div>
@@ -353,7 +318,7 @@ export function SkuPicker({ value, onChange, exclude = [] }: { value: string; on
               </button>
             </li>
           ))}
-          {!opts.length && <li className="px-3 py-3 text-xs text-[rgb(var(--muted))]">Không có SKU phù hợp. Thêm ở phân hệ Sản phẩm.</li>}
+          {!opts.length && <li className="px-3 py-3 text-xs text-[rgb(var(--muted))]">Không có SKU phù hợp</li>}
         </ul>
       )}
     </div>
@@ -403,19 +368,19 @@ export function POFormModal({ id, onClose }: { id?: string; onClose: () => void 
 
   return (
     <Modal title={existing ? `Sửa ${existing.code}` : 'Tạo PO đặt Hãng'} onClose={onClose} wide footer={<><span className="mr-auto self-center text-sm tabular-nums">Tổng giá trị: <b>{vnd(total)}</b></span><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} onClick={save}>{existing ? 'Lưu' : 'Tạo PO'}</button></>}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        <Field label="Hãng / nhà cung cấp" className="sm:col-span-2"><input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} list="vendor-list" /></Field>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        <Field label="Nhà cung cấp"><input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} list="vendor-list" /></Field>
         <datalist id="vendor-list">{Array.from(new Set([budget.vendor, ...pos.map((p) => p.vendor)])).map((v) => <option key={v} value={v} />)}</datalist>
         <Field label="Ngày đặt"><input className={inputCls} type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} /></Field>
         <Field label="Dự kiến về đủ" hint={autoExpected ? `Theo lead-time dài nhất ${lead} ngày: ${fmtDate(autoExpected)}` : undefined}><input className={inputCls} type="date" value={expectedDate || autoExpected} onChange={(e) => setExpectedDate(e.target.value)} /></Field>
-        <Field label="Mục đích" className="sm:col-span-2">
+        <Field label="Mục đích">
           <select className={inputCls} value={purpose} onChange={(e) => setPurpose(e.target.value as PoPurpose)}>
             {(Object.keys(PO_PURPOSE) as PoPurpose[]).map((x) => <option key={x} value={x}>{PO_PURPOSE[x]}</option>)}
           </select>
         </Field>
         <Field label="Ghi chú" className="sm:col-span-2"><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
-      <h3 className="mb-2 mt-5 text-sm font-semibold">Sản phẩm đặt (chọn từ danh mục SKU)</h3>
+      <h3 className="mb-2 mt-5 text-sm font-semibold">Sản phẩm đặt</h3>
       <div className="space-y-2">
         {lines.map((l, i) => {
           const k = skus.find((s) => s.sku === l.sku);
@@ -470,7 +435,7 @@ export function ShipmentModal({ poId, shipmentId, onClose }: { poId: string; shi
 
   return (
     <Modal title={`${existing ? 'Sửa' : 'Thêm'} đợt hàng về: ${po.code}`} onClose={onClose} wide footer={<><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} onClick={save}>Lưu</button></>}>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
         <Field label="Tên đợt"><input className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} /></Field>
         <Field label="Phương thức">
           <select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as ShipMode)}>
@@ -478,16 +443,15 @@ export function ShipmentModal({ poId, shipmentId, onClose }: { poId: string; shi
           </select>
         </Field>
         <Field label={mode === 'AIR' ? 'Số AWB' : 'Số vận đơn (BL)'}><input className={cn(inputCls, 'font-mono')} value={docNo} onChange={(e) => setDocNo(e.target.value.toUpperCase())} /></Field>
-        <Field label="ETD (ngày xuất)"><input className={inputCls} type="date" value={etd} onChange={(e) => setEtd(e.target.value)} /></Field>
-        <Field label="ETA (dự kiến về) *"><input className={inputCls} type="date" value={eta} onChange={(e) => setEta(e.target.value)} /></Field>
+        <Field label="Ngày xuất (ETD)"><input className={inputCls} type="date" value={etd} onChange={(e) => setEtd(e.target.value)} /></Field>
+        <Field label="Ngày về (ETA) *"><input className={inputCls} type="date" value={eta} onChange={(e) => setEta(e.target.value)} /></Field>
         <Field label="Trạng thái">
           <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as ShipmentStatus)} disabled={existing?.status === 'RECEIVED'}>
             {(Object.keys(SHIPMENT_STATUS) as ShipmentStatus[]).filter((x) => x !== 'RECEIVED' || existing?.status === 'RECEIVED').map((x) => <option key={x} value={x}>{SHIPMENT_STATUS[x].label}</option>)}
           </select>
         </Field>
       </div>
-      <p className="mt-2 text-xs text-[rgb(var(--muted))]">Nhập kho bằng nút "Nhập kho" ở danh sách đợt hàng để cộng phần tồn tự do vào tồn kho.</p>
-      <h3 className="mb-2 mt-4 text-sm font-semibold">Số lượng trong đợt này</h3>
+      <h3 className="mb-2 mt-4 text-sm font-semibold">Số lượng trong đợt</h3>
       <div className="space-y-2">
         {po.lines.map((l) => (
           <div key={l.sku} className="flex items-center gap-3 rounded bg-[rgb(var(--raised))] px-3 py-2 text-sm">
@@ -528,7 +492,7 @@ export function AllocationModal({ poId, sku, onClose }: { poId: string; sku: str
 
   return (
     <Modal title={`Phân bổ giữ chỗ: ${sku}`} onClose={onClose} wide footer={<><span className={cn('mr-auto self-center text-sm tabular-nums', over && 'text-[rgb(var(--danger-fg))]')}>Giữ chỗ {used} / {line.qty}, tồn tự do {Math.max(0, line.qty - used)}</span><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} onClick={save}>Lưu phân bổ</button></>}>
-      <p className="mb-3 text-sm text-[rgb(var(--muted))]">{skus.find((s) => s.sku === sku)?.name}, PO {po.code}. Hàng về theo từng đợt được lấp vào các suất giữ chỗ theo thứ tự dưới đây; phần còn lại nhập tồn kho tự do.</p>
+      <p className="mb-3 text-sm text-[rgb(var(--muted))]">{skus.find((s) => s.sku === sku)?.name} · {po.code}</p>
       <div className="space-y-2">
         {rows.map((r, i) => (
           <div key={i} className="grid grid-cols-12 items-center gap-2 rounded bg-[rgb(var(--raised))] p-2">
@@ -542,7 +506,7 @@ export function AllocationModal({ poId, sku, onClose }: { poId: string; sku: str
             </select>
             <input className={cn(inputCls, 'col-span-9 py-1.5 text-right text-xs tabular-nums sm:col-span-2')} type="number" min={lockedOf(r.kind, r.refId)} value={r.qty || ''} onChange={(e) => setRow(i, { qty: Number(e.target.value) })} aria-label="Số lượng giữ" />
             <button className="col-span-3 flex justify-center text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))] disabled:opacity-30 sm:col-span-1" disabled={lockedOf(r.kind, r.refId) > 0} title={lockedOf(r.kind, r.refId) > 0 ? 'Đã có hàng nhập kho cho đích này' : undefined} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="Xóa dòng"><Trash2 className="h-4 w-4" /></button>
-            {lockedOf(r.kind, r.refId) > 0 && <p className="col-span-12 text-[11px] text-[rgb(var(--accent-fg))]">Đã nhập kho giữ chỗ {lockedOf(r.kind, r.refId).toLocaleString('vi-VN')} (khóa), chỉ chỉnh được phần chưa về.</p>}
+            {lockedOf(r.kind, r.refId) > 0 && <p className="col-span-12 text-[11px] text-[rgb(var(--accent-fg))]">Đã nhập {lockedOf(r.kind, r.refId).toLocaleString('vi-VN')} (khóa)</p>}
           </div>
         ))}
       </div>

@@ -1,18 +1,26 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Package, Plus, Search, Truck, Warehouse } from 'lucide-react';
+import { Plus, Truck, Warehouse } from 'lucide-react';
 import { Pagination, usePaged } from '../../components/controls';
-import { Chip, EmptyState, Field, Modal, Panel, StatCard, Table, useSticky } from '../../components/ui';
-import { btnGhost, btnPrimary, btnSm, C, compact, fmtDate, inputCls, iso, kpiGrid, MOVE_LABEL, receivedReservedFor, RESERVATION_STATUS, rowCls, tdCls, tdFirst, tdLast, useApp } from '../../lib/core';
-import type { PoAllocation, ReservationStatus, StockReservation } from '../../lib/types';
+import { FilterBar, QuickChips } from '../../components/filters';
+import { Chip, EmptyState, Field, Modal, Panel, Table, useSticky } from '../../components/ui';
+import { btnGhost, btnPrimary, btnSm, fmtDate, inputCls, MOVE_LABEL, receivedReservedFor, RESERVATION_STATUS, rowCls, tdCls, tdFirst, tdLast, useApp } from '../../lib/core';
+import type { PoAllocation, StockReservation } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { SkuPicker, useAllocName } from './purchase-orders';
 import { PO_INBOUND, poStatusOf } from '../../lib/domain/supply';
 
 // =====================================================================
 //  KHO & GIỮ CHỖ: hàng giữ chỗ trong kho, xuất giao, giải phóng có xác nhận
+//  v69: bỏ hàng thẻ KPI (v49) — lọc nhanh có số đếm; ô 1 dòng; không câu hướng dẫn
 // =====================================================================
+
+type ResQuick = 'ACTIVE' | 'PENDING_RELEASE' | 'DELIVERED' | 'RELEASED' | 'ALL';
+const RES_QUICK: { id: ResQuick; label: string }[] = [
+  { id: 'ACTIVE', label: 'Trong kho' }, { id: 'PENDING_RELEASE', label: 'Chờ giải phóng' }, { id: 'DELIVERED', label: 'Đã giao hết' }, { id: 'RELEASED', label: 'Đã trả về tồn' }, { id: 'ALL', label: 'Tất cả' },
+];
+const resQuickMatch = (r: StockReservation, q: ResQuick) => (q === 'ALL' ? true : q === 'ACTIVE' ? r.status === 'HELD' || r.status === 'PENDING_RELEASE' : r.status === q);
 
 /** Chọn đích giữ chỗ: dự án đang mở / đã chốt hoặc khách hàng */
 export function TargetSelect({ kind, refId, onChange }: { kind: PoAllocation['kind']; refId: string; onChange: (kind: PoAllocation['kind'], refId: string) => void }) {
@@ -44,8 +52,10 @@ export function DeliverModal({ r, onClose }: { r: StockReservation; onClose: () 
           <p><span className="code-chip">{r.sku}</span> {skus.find((s) => s.sku === r.sku)?.name}</p>
           <p className="text-xs text-[rgb(var(--muted))]">Giữ cho {allocName(r)}, còn trong kho {r.qty.toLocaleString('vi-VN')}, đã giao {r.delivered.toLocaleString('vi-VN')}</p>
         </div>
-        <Field label="Số lượng xuất"><input className={inputCls} type="number" min={1} max={r.qty} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></Field>
-        <Field label="Chứng từ xuất *" hint="Số phiếu xuất kho, mã đơn Getfly hoặc biên bản giao hàng"><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: PXK-0012, đơn DH18150" /></Field>
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+          <Field label="Số lượng xuất" error={qty > r.qty ? `Vượt số trong kho (${r.qty.toLocaleString('vi-VN')})` : undefined}><input className={inputCls} type="number" min={1} max={r.qty} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></Field>
+          <Field label="Chứng từ xuất *"><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: PXK-0012, DH18150" /></Field>
+        </div>
       </div>
     </Modal>
   );
@@ -57,7 +67,7 @@ export function RequestReleaseModal({ r, onClose }: { r: StockReservation; onClo
   const [reason, setReason] = useState('');
   return (
     <Modal title="Yêu cầu trả về tồn tự do" onClose={onClose} footer={<><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} disabled={reason.trim().length < 5} onClick={() => { requestRelease(r.id, reason.trim()); onClose(); }}>Gửi yêu cầu</button></>}>
-      <p className="mb-3 text-sm text-[rgb(var(--muted))]">{r.qty.toLocaleString('vi-VN')} {r.sku} đang giữ cho {allocName(r)}. Yêu cầu cần Trưởng phòng phụ trách hoặc Giám đốc xác nhận.</p>
+      <p className="mb-3 text-sm text-[rgb(var(--muted))]">{r.qty.toLocaleString('vi-VN')} {r.sku} · giữ cho {allocName(r)}</p>
       <Field label="Lý do *"><textarea className={cn(inputCls, 'min-h-20')} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Khách đổi quy cách, hủy đơn…" /></Field>
     </Modal>
   );
@@ -70,10 +80,11 @@ export function DecideReleaseModal({ r, onClose }: { r: StockReservation; onClos
   const [target, setTarget] = useState<{ kind: PoAllocation['kind']; refId: string }>({ kind: 'LEAD', refId: '' });
   const [note, setNote] = useState('');
   const allowed = canRelease(r);
-  const opts: [typeof decision, string, string][] = [
-    ['RELEASE', 'Trả về tồn tự do', 'Cộng vào tồn kho tự do để bán cho khách khác'],
-    ['TRANSFER', 'Chuyển sang dự án / khách hàng khác', 'Giữ nguyên trong kho, đổi đích giữ chỗ'],
-    ['KEEP', 'Giữ lại cho đích hiện tại', 'Từ chối yêu cầu, ví dụ dự án có thể mở lại'],
+  // v69: nhãn ngắn, không dòng giải thích dưới lựa chọn
+  const opts: [typeof decision, string][] = [
+    ['RELEASE', 'Trả về tồn tự do'],
+    ['TRANSFER', 'Chuyển sang đích khác'],
+    ['KEEP', 'Giữ lại (từ chối)'],
   ];
   return (
     <Modal
@@ -87,12 +98,12 @@ export function DecideReleaseModal({ r, onClose }: { r: StockReservation; onClos
           <p className="text-xs text-[rgb(var(--muted))]">{r.qty.toLocaleString('vi-VN')} đang giữ cho {allocName(r)}</p>
           {r.releaseRequest && <p className="mt-1 text-xs text-[rgb(var(--accent-fg))]">{r.releaseRequest.reason}{r.releaseRequest.by ? `, đề nghị bởi ${userName(r.releaseRequest.by)}` : ''}, {fmtDate(r.releaseRequest.at)}</p>}
         </div>
-        {!allowed && <p className="rounded bg-[rgb(var(--danger)/0.1)] p-3 text-sm text-[rgb(var(--danger-fg))]">Bạn không có quyền xác nhận. Cần Trưởng phòng của phòng phụ trách hoặc Giám đốc (Cài đặt &gt; Phân quyền &gt; Xác nhận giải phóng hàng giữ chỗ).</p>}
+        {!allowed && <p className="rounded bg-[rgb(var(--danger)/0.1)] p-3 text-sm text-[rgb(var(--danger-fg))]">Không có quyền xác nhận (Trưởng phòng phụ trách / Giám đốc)</p>}
         <fieldset className="space-y-2" disabled={!allowed}>
-          {opts.map(([k, label, sub]) => (
-            <label key={k} className={cn('flex cursor-pointer items-start gap-3 rounded border px-3 py-2.5', decision === k ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.05)]' : 'border-[rgb(var(--line))] hover:bg-[rgb(var(--raised))]')}>
-              <input type="radio" name="decision" className="mt-1 accent-[rgb(var(--accent))]" checked={decision === k} onChange={() => setDecision(k)} />
-              <span><span className="block text-sm">{label}</span><span className="block text-xs text-[rgb(var(--muted))]">{sub}</span></span>
+          {opts.map(([k, label]) => (
+            <label key={k} className={cn('flex cursor-pointer items-center gap-3 rounded border px-3 py-2', decision === k ? 'border-[rgb(var(--accent))] bg-[rgb(var(--accent)/0.05)]' : 'border-[rgb(var(--line))] hover:bg-[rgb(var(--raised))]')}>
+              <input type="radio" name="decision" className="accent-[rgb(var(--accent))]" checked={decision === k} onChange={() => setDecision(k)} />
+              <span className="text-sm">{label}</span>
             </label>
           ))}
         </fieldset>
@@ -191,36 +202,28 @@ export function ReservedGoodsPanel({ kind, refId }: { kind: PoAllocation['kind']
 }
 
 export function InventoryPage() {
-  const { reservations, moves, skus, pos, userName, canRelease, canDo } = useApp();
+  const { reservations, moves, skus, pos, userName, canRelease } = useApp();
   const allocName = useAllocName();
   const [q, setQ] = useSticky('InventoryPage.q', '');
-  const [st, setSt] = useState<string>('ACTIVE');
+  const [st, setSt] = useSticky<ResQuick>('InventoryPage.quick', 'ACTIVE');
   const [deliver, setDeliver] = useState<StockReservation | null>(null);
   const [request, setRequest] = useState<StockReservation | null>(null);
   const [decide, setDecide] = useState<StockReservation | null>(null);
   const [reserve, setReserve] = useState(false);
-  const price = (sku: string) => { const k = skus.find((s) => s.sku === sku); return (canDo('price.viewCost') ? k?.costPrice : k?.basePrice) ?? 0; };
   const pending = reservations.filter((r) => r.status === 'PENDING_RELEASE');
-  const myPending = pending.filter(canRelease);
-  const active = reservations.filter((r) => r.status === 'HELD' || r.status === 'PENDING_RELEASE');
-  const since30 = iso(new Date(Date.now() - 30 * 864e5));
-  const list = reservations.filter((r) => {
+  // v69: không còn hàng thẻ KPI (v49) — số đếm trên nút lọc nhanh, "Chờ giải phóng" badge đỏ
+  const base = reservations.filter((r) => {
     const t = q.trim().toLowerCase();
-    const name = allocName(r).toLowerCase();
-    return (!t || r.sku.toLowerCase().includes(t) || name.includes(t)) && (st === 'ALL' || (st === 'ACTIVE' ? r.status === 'HELD' || r.status === 'PENDING_RELEASE' : r.status === st));
-  }).sort((a, b) => Number(b.status === 'PENDING_RELEASE') - Number(a.status === 'PENDING_RELEASE') || b.receivedAt.localeCompare(a.receivedAt));
+    return !t || r.sku.toLowerCase().includes(t) || allocName(r).toLowerCase().includes(t);
+  });
+  const counts = Object.fromEntries(RES_QUICK.map((x) => [x.id, base.filter((r) => resQuickMatch(r, x.id)).length])) as Record<ResQuick, number>;
+  const list = base.filter((r) => resQuickMatch(r, st))
+    .sort((a, b) => Number(b.status === 'PENDING_RELEASE') - Number(a.status === 'PENDING_RELEASE') || b.receivedAt.localeCompare(a.receivedAt));
   const paged = usePaged(list, 12);
   const source = (r: StockReservation) => { const po = pos.find((p) => p.id === r.poId); return po ? `${po.code} ${po.shipments.find((s) => s.id === r.shipmentId)?.code ?? ''}` : 'Từ tồn tự do'; };
 
   return (
     <div className="space-y-4">
-      <div className={kpiGrid('lg:grid-cols-4')}>
-        <StatCard label="Tồn tự do" value={compact(skus.reduce((a, s) => a + s.stock * price(s.sku), 0))} icon={Package} color={C.teal} sub={`${skus.filter((s) => s.stock > 0).length} SKU còn hàng`} />
-        <StatCard label="Hàng giữ chỗ" value={compact(active.reduce((a, r) => a + r.qty * price(r.sku), 0))} icon={Warehouse} color={C.blue} sub={`${active.length} suất giữ chỗ`} />
-        <StatCard label="Chờ giải phóng" value={String(pending.length)} icon={AlertTriangle} color={C.orange} sub={myPending.length ? `${myPending.length} chờ bạn xác nhận` : 'Không có yêu cầu chờ bạn'} />
-        <StatCard label="Xuất giao 30 ngày" value={compact(moves.filter((m) => m.type === 'DELIVER' && m.at >= since30).reduce((a, m) => a + m.qty * price(m.sku), 0))} icon={Truck} color="#8B5CF6" sub={`${moves.filter((m) => m.type === 'DELIVER' && m.at >= since30).length} lần xuất`} />
-      </div>
-
       {pending.length > 0 && (
         <Panel title={`Chờ xác nhận giải phóng (${pending.length})`}>
           <ul className="space-y-2">
@@ -237,18 +240,9 @@ export function InventoryPage() {
         </Panel>
       )}
 
-      <div className="flex flex-col gap-2 rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--surface))] p-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--muted))]" aria-hidden />
-          <input className={cn(inputCls, 'border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 pl-9')} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm SKU, dự án, khách hàng…" aria-label="Tìm hàng giữ chỗ" />
-        </div>
-        <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={st} onChange={(e) => setSt(e.target.value)} aria-label="Trạng thái">
-          <option value="ACTIVE">Đang trong kho</option>
-          <option value="ALL">Tất cả</option>
-          {(Object.keys(RESERVATION_STATUS) as ReservationStatus[]).map((x) => <option key={x} value={x}>{RESERVATION_STATUS[x].label}</option>)}
-        </select>
-        <button className={cn(btnPrimary, 'justify-center py-2')} onClick={() => setReserve(true)}><Plus className="h-4 w-4" aria-hidden />Giữ chỗ từ tồn tự do</button>
-      </div>
+      <QuickChips items={RES_QUICK} value={st} onChange={setSt} counts={counts} red="PENDING_RELEASE" redLabel="chờ xác nhận giải phóng" label="Lọc nhanh hàng giữ chỗ" />
+      <FilterBar q={q} onQ={setQ} placeholder="Tìm SKU, dự án, khách hàng…"
+        actions={<button className={cn(btnPrimary, 'justify-center py-2')} onClick={() => setReserve(true)}><Plus className="h-4 w-4" aria-hidden />Giữ chỗ từ tồn</button>} />
 
       <Panel title={`Hàng giữ chỗ (${list.length})`}>
         <div className="space-y-2 md:hidden">
@@ -261,11 +255,14 @@ export function InventoryPage() {
           ))}
         </div>
         <div className="hidden md:block">
-          <Table stt={Math.max(0, paged.from - 1)} head={['SKU', 'Giữ cho', 'Nguồn', 'Ngày nhập', 'Còn trong kho', 'Đã giao', 'Trạng thái', 'Thao tác']} minW={1000}>
+          {/* v69 (v49): mỗi trường 1 cột, mỗi ô 1 dòng — tách Tên hàng, Loại đích; cột thêm qua bộ chọn cột */}
+          <Table stt={Math.max(0, paged.from - 1)} optional={[3, 4]} head={['SKU', 'Tên hàng', 'Giữ cho', 'Loại đích', 'Nguồn', 'Ngày nhập', <span key="q" className="block text-right">Còn trong kho</span>, <span key="d" className="block text-right">Đã giao</span>, 'Trạng thái', 'Thao tác']} minW={1000}>
             {paged.slice.map((r) => (
               <tr key={r.id} className={rowCls}>
-                <td className={tdFirst}><p className="code-chip">{r.sku}</p><p className="max-w-[220px] truncate text-xs text-[rgb(var(--muted))]">{skus.find((s) => s.sku === r.sku)?.name}</p></td>
-                <td className={tdCls}><p>{allocName(r)}</p><p className="text-xs text-[rgb(var(--muted))]">{r.kind === 'LEAD' ? 'Dự án' : r.kind === 'CONVERSION' ? 'Chuyển đổi / tách–ghép' : 'Khách hàng'}</p></td>
+                <td className={tdFirst}><span className="code-chip">{r.sku}</span></td>
+                <td className={tdCls}><span className="block max-w-[220px] truncate">{skus.find((s) => s.sku === r.sku)?.name ?? '—'}</span></td>
+                <td className={tdCls}><span className="block max-w-[200px] truncate">{allocName(r)}</span></td>
+                <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{r.kind === 'LEAD' ? 'Dự án' : r.kind === 'CONVERSION' ? 'Chuyển đổi' : 'Khách hàng'}</td>
                 <td className={cn(tdCls, 'text-xs')}>{source(r)}</td>
                 <td className={cn(tdCls, 'tabular-nums')}>{fmtDate(r.receivedAt)}</td>
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{r.qty.toLocaleString('vi-VN')}</td>
@@ -276,7 +273,7 @@ export function InventoryPage() {
             ))}
           </Table>
         </div>
-        {!list.length && <EmptyState text={<>Chưa có hàng giữ chỗ</>} hint={<>Hàng giữ chỗ phát sinh khi nhập kho đợt hàng có phân bổ, hoặc khi giữ chỗ từ tồn tự do.</>} art="ledger" />}
+        {!list.length && <EmptyState text={base.length ? 'Không có hàng khớp bộ lọc' : 'Chưa có hàng giữ chỗ'} art="ledger" />}
         <Pagination paged={paged} unit="suất giữ chỗ" />
       </Panel>
 
@@ -294,7 +291,7 @@ export function InventoryPage() {
             </tr>
           ))}
         </Table>
-        {!moves.length && <EmptyState text={<>Chưa có giao dịch kho.</>} art="ledger" />}
+        {!moves.length && <EmptyState text="Chưa có giao dịch kho" art="ledger" />}
       </Panel>
 
       {deliver && <DeliverModal r={deliver} onClose={() => setDeliver(null)} />}

@@ -47,7 +47,7 @@ export function GetflyOrdersPanel({ customer: c }: { customer: Customer }) {
       </div>
 
       <section className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--raised))] p-4">
-        <p className="text-xs text-[rgb(var(--muted))]">MDF ROI = Doanh thu Getfly / Quỹ MDF tài trợ</p>
+        <p className="text-xs text-[rgb(var(--muted))]">MDF ROI</p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
           <p className="text-2xl font-semibold tabular-nums text-[rgb(var(--fg))]">{roi ? `${roi.toFixed(1)} lần` : '—'}</p>
           <Chip tone={r.tone}>{r.label}</Chip>

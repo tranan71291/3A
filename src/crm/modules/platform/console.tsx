@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bold, Building2, CalendarDays, Check as CheckIcon, CheckCircle2, ChevronLeft, ChevronRight, Columns3, Copy, Download, Eye, FileText, Filter, GripVertical, Hash, Heading2, Info, Italic, KeyRound, LayoutGrid, LayoutTemplate, Link2, List, ListChecks, Lock, LogIn, MessageSquare, Minus, Monitor, Paperclip, Pencil, Plug, Plus, Redo2, RefreshCw, Rocket, Rows3, Scale, Search, Settings, ShoppingBag, SlidersHorizontal, Smartphone, StickyNote, Tablet, Target, Trash2, TrendingUp, Truck, Undo2, Users, Wallet, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bold, Building2, CalendarDays, Check as CheckIcon, CheckCircle2, ChevronLeft, ChevronRight, Columns3, Copy, Download, Eye, FileText, Filter, FlaskConical, GripVertical, Hash, Heading2, Info, Italic, KeyRound, LayoutGrid, LayoutTemplate, Link2, List, ListChecks, Lock, LogIn, MessageSquare, Minus, Monitor, Paperclip, Pencil, Plug, Plus, Redo2, RefreshCw, Rocket, Rows3, Scale, Search, Settings, ShoppingBag, SlidersHorizontal, Smartphone, StickyNote, Tablet, Target, Trash2, TrendingUp, Truck, Undo2, Users, Wallet, X, XCircle } from 'lucide-react';
 import { Pagination, RowMenu, usePaged } from '../../components/controls';
 import { ConfirmDialog } from '../../components/crud';
 import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, StatCard, Table, Tabs, useSort, useSticky } from '../../components/ui';
@@ -1338,7 +1338,7 @@ export function ConsoleTenants() {
         <button className={cn(btnPrimary, btnSm, 'lg:ml-auto')} onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm doanh nghiệp</button>
       </div>
       <Panel>
-        <Table minW={1180} head={['Mã', 'Doanh nghiệp', 'Đường dẫn', 'Gói', 'Ngành', <span key="u" className="block text-right">Người dùng</span>, 'Hết hạn', 'Còn', <span key="m" className="block text-right">Module</span>, 'Dữ liệu', 'Trạng thái', '']}>
+        <Table minW={1180} head={['Mã', 'Doanh nghiệp', 'Đường dẫn', 'Gói', 'Ngành', <span key="u" className="block text-right">Người dùng</span>, 'Hết hạn', 'Còn', <span key="m" className="block text-right">Module</span>, 'Dữ liệu', 'Trạng thái', 'Thử nghiệm', '']}>
           {ORGS.map((o) => {
             const r = platform.tenants.find((x) => x.id === o.id) ?? defaultTenantReg(o);
             const st = tenantStats(o.id);
@@ -1357,12 +1357,15 @@ export function ConsoleTenants() {
                 <td className={cn(tdCls, 'text-right font-mono text-xs')}>{on} / {PROVISION_MODULES.length}</td>
                 <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--muted))]')}>v{st.version || '—'} · {(st.size / 1024).toFixed(0)} KB</td>
                 <td className={tdCls}><Chip tone={r.status === 'ACTIVE' ? 'teal' : 'red'}>{r.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng'}</Chip></td>
+                <td className={tdCls} title={r.testMode && r.testModeAt ? `Bật ${fmtDate(iso(new Date(r.testModeAt)))}${r.testModeBy ? ` · ${r.testModeBy}` : ''}` : undefined}>{r.testMode ? <Chip tone="orange">Đang bật</Chip> : <span className="text-[rgb(var(--muted))]">Tắt</span>}</td>
                 <td className={cn(tdLast, 'text-right')}><span className="flex items-center justify-end gap-1">
                   <button className={cn(btnGhost, btnSm)} onClick={() => platform.switchTenant(o.id)}><LogIn className="h-3.5 w-3.5" aria-hidden />{org.id === o.id ? 'Đang mở' : 'Truy cập'}</button>
                   <RowMenu label={`Thao tác ${o.shortName}`} items={[
                     { label: 'Hợp đồng & gói', icon: Pencil, onClick: () => setEdit(r) },
                     { label: 'Ngành & mẫu ngành', icon: LayoutTemplate, onClick: () => setInd(o.id) },
                     { label: 'Cấp phép module', icon: SlidersHorizontal, onClick: () => platform.setConsoleTab('modules') },
+                    // v69: Chế độ thử nghiệm (bản Test): Giám đốc doanh nghiệp được Sửa / Xóa tự do; máy chủ bỏ qua trigger bảo vệ cho đúng tài khoản đó
+                    { label: r.testMode ? 'Tắt Chế độ thử nghiệm' : 'Bật Chế độ thử nghiệm', icon: FlaskConical, danger: !r.testMode, onClick: () => setConfirm({ title: `${r.testMode ? 'Tắt' : 'Bật'} Chế độ thử nghiệm: ${o.shortName}`, confirmLabel: r.testMode ? 'Tắt' : 'Bật', message: r.testMode ? `${o.shortName} trở lại luật thương mại đầy đủ.` : `Giám đốc ${o.shortName} được sửa / xóa chứng từ ở mọi trạng thái. Chỉ dùng khi chưa có dữ liệu thật.`, onConfirm: () => platform.setTenantReg(o.id, { testMode: !r.testMode, testModeAt: Date.now(), testModeBy: who }, `${r.testMode ? 'Tắt' : 'Bật'} Chế độ thử nghiệm`) }) },
                     { label: 'Sao chép đường dẫn', icon: Link2, onClick: () => navigator.clipboard?.writeText(linkOf(o.id)).then(() => notify('Đã sao chép đường dẫn', 'teal'), () => notify('Trình duyệt chặn sao chép', 'red')) },
                     { label: r.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt lại', icon: r.status === 'ACTIVE' ? XCircle : CheckCircle2, danger: r.status === 'ACTIVE', onClick: () => setConfirm({ title: r.status === 'ACTIVE' ? `Tạm dừng ${o.shortName}` : `Kích hoạt lại ${o.shortName}`, confirmLabel: r.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt', message: r.status === 'ACTIVE' ? `Người dùng ${o.shortName} sẽ không đăng nhập được cho tới khi kích hoạt lại. Dữ liệu giữ nguyên; kỹ thuật 3A vẫn truy cập hỗ trợ được.` : `Cho phép người dùng ${o.shortName} đăng nhập lại.`, onConfirm: () => platform.setTenantReg(o.id, { status: r.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' }, r.status === 'ACTIVE' ? 'Tạm dừng doanh nghiệp' : 'Kích hoạt lại doanh nghiệp') }) },
                   ]} />

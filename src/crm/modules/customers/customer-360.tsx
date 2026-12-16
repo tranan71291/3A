@@ -190,18 +190,17 @@ export function CustomerFormModal({ id, prefill, onSaved, onClose, quick }: { id
                 <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--fg))]" checked={!!c.mail} onChange={(e) => setCt(c.id, { mail: e.target.checked })} />Nhận email</label>
                 {contacts.length > 1 && <button type="button" className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-[rgb(var(--danger-fg))] hover:underline" onClick={() => setContacts((all) => { const rest = all.filter((x) => x.id !== c.id); return c.primary && rest.length ? rest.map((x, j) => ({ ...x, primary: j === 0 })) : rest; })}><Trash2 className="h-3.5 w-3.5" aria-hidden />Bỏ người này</button>}
               </div>
-              <div className="grid grid-cols-1 gap-x-4 gap-y-3.5 sm:grid-cols-[120px_1fr_1fr]">
+              {/* v70: một lưới 2 cột cho cả khối liên hệ */}
+              <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
                 <Field label="Danh xưng"><select className={inputCls} value={c.salutation ?? ''} onChange={(e) => setCt(c.id, { salutation: e.target.value || undefined })}><option value="">—</option>{SALUTATIONS.map((s) => <option key={s}>{s}</option>)}</select></Field>
                 <Field label={c.primary ? 'Họ và tên *' : 'Họ và tên'} error={c.primary && touched ? errors.contactName : undefined}><input className={inputCls} value={c.name} onChange={(e) => setCt(c.id, { name: e.target.value })} /></Field>
                 <Field label="Chức vụ"><input className={inputCls} value={c.title ?? ''} onChange={(e) => setCt(c.id, { title: e.target.value })} /></Field>
-              </div>
-              <div className="mt-3.5 grid grid-cols-1 gap-x-4 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_1.5fr_1fr_0.8fr]">
                 <Field label="Điện thoại"><input type="tel" inputMode="tel" className={inputCls} value={c.phone ?? ''} onChange={(e) => setCt(c.id, { phone: e.target.value })} /></Field>
                 <Field label="Email" error={touched ? ctErr[i] || undefined : undefined}><input type="email" className={inputCls} value={c.email ?? ''} onChange={(e) => setCt(c.id, { email: e.target.value })} /></Field>
                 <Field label="Sinh nhật"><input type="date" className={inputCls} value={c.birthday ?? ''} onChange={(e) => setCt(c.id, { birthday: e.target.value || undefined })} /></Field>
                 <Field label="Giới tính"><select className={inputCls} value={c.gender ?? ''} onChange={(e) => setCt(c.id, { gender: e.target.value as CustomerContact['gender'] })}><option value="">Chưa chọn</option><option value="M">Nam</option><option value="F">Nữ</option></select></Field>
+                <Field label="Ghi chú" className="sm:col-span-2"><input className={inputCls} value={c.note ?? ''} onChange={(e) => setCt(c.id, { note: e.target.value })} placeholder="VD: phụ trách thanh toán" /></Field>
               </div>
-              <Field label="Ghi chú" className="mt-3.5"><input className={inputCls} value={c.note ?? ''} onChange={(e) => setCt(c.id, { note: e.target.value })} placeholder="VD: liên hệ giờ hành chính, phụ trách thanh toán" /></Field>
             </section>
           ))}
           <button type="button" className="mx-auto flex items-center gap-1.5 text-[13.5px] font-medium text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => setContacts((all) => [...all, { id: uid('ct'), name: '', mail: true, primary: !all.length }])}><Plus className="h-4 w-4" aria-hidden />Thêm người liên hệ</button>
@@ -214,7 +213,7 @@ export function CustomerFormModal({ id, prefill, onSaved, onClose, quick }: { id
             <Field label="Công nợ hiện tại" hint={f.creditLimit > 0 && f.debt > f.creditLimit ? 'Công nợ đang vượt hạn mức' : undefined}><MoneyInput value={f.debt} onChange={(n) => set('debt', n)} /></Field>
             <Field label="Doanh số lũy kế năm nay"><MoneyInput value={f.ytdRevenue} onChange={(n) => set('ytdRevenue', n)} /></Field>
             <Field label="Doanh số năm trước"><MoneyInput value={f.lastYearRevenue} onChange={(n) => set('lastYearRevenue', n)} /></Field>
-            <Field label="Hạng khách hàng" hint={suggested !== f.tier ? `Theo quy tắc phân hạng, doanh số này thuộc hạng ${tierInfo(suggested).label}` : 'Khớp quy tắc phân hạng'}>
+            <Field label="Hạng khách hàng" hint={suggested !== f.tier ? `Theo doanh số: hạng ${tierInfo(suggested).label}` : undefined}>
               <select className={inputCls} value={f.tier} onChange={(e) => set('tier', e.target.value as Tier)}>
                 {TIERS.map((t) => <option key={t} value={t}>{tierInfo(t).label}</option>)}
               </select>
@@ -236,7 +235,7 @@ export function CustomersPage() {
 export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
   // v55.3: cột trường tùy chỉnh khách hàng (theo khối Danh sách bản ghi; chưa có bố cục thì theo cờ "Danh sách")
   const cfCols = lListCols(useEntityCf('customer'), cfg);
-  const { customers: allCustomers, myCustomers: customers, setCustomers, claims, programs, departments, notify, canDo, userName, dept, openCustomer, openCustomerForm, openProgramForm, presetQuery, getflyOrders, leads, sources, users } = useApp();
+  const { customers: allCustomers, myCustomers: customers, setCustomers, claims, programs, departments, notify, canDo, userName, dept, openCustomer, openCustomerForm, openProgramForm, presetQuery, getflyOrders, leads, sources, users, testFree, audit, salesOrders } = useApp();
   const [q, setQ] = useSticky('TradingCustomersList.q', presetQuery, !!presetQuery);
   const [dp, setDp] = useState<'ALL' | DeptCode>('ALL');
   const [region, setRegion] = useState<'ALL' | Region>('ALL');
@@ -323,13 +322,18 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
     const refs = [claims.some((x) => x.customerId === c.id) && 'hồ sơ claim', programs.some((x) => x.customerId === c.id) && 'chương trình quỹ', getflyOrders.some((x) => x.customerId === c.id) && 'đơn Getfly', leads.some((x) => x.customerId === c.id) && 'dự án đã chốt'].filter(Boolean);
     return refs.length ? `Khách hàng đang gắn ${refs.join(', ')}. Không thể xóa để giữ số liệu đối soát.` : undefined;
   };
-  const askDelete = (c: Customer) => setConfirm({ title: 'Xóa khách hàng', message: <>Xóa <b>{c.name}</b> (MST {c.taxCode})?</>, blocked: deleteBlock(c), onConfirm: () => { removeWithUndo(setCustomers, c, notify, `Đã xóa ${c.name}`); } });
+  /** v70 Chế độ thử nghiệm: Giám đốc xóa khách đang gắn hồ sơ quỹ / Getfly / dự án; chỉ chặn khi còn đơn bán chưa hủy */
+  const testBlock = (c: Customer) => { const n = salesOrders.filter((o) => o.customerId === c.id && o.status !== 'CANCELLED').length; return n ? `Còn ${n} đơn bán chưa hủy` : undefined; };
+  const askDelete = (c: Customer) => {
+    const test = testFree && (!!deleteBlock(c) || !canDo('customer.delete'));
+    setConfirm({ title: test ? 'Xóa (thử nghiệm)' : 'Xóa khách hàng', message: <>Xóa <b>{c.name}</b> (MST {c.taxCode})?</>, blocked: test ? testBlock(c) : deleteBlock(c), onConfirm: () => { if (test) audit('TEST_DELETE', `Xóa (thử nghiệm) khách hàng ${c.name} (MST ${c.taxCode})`, 'WARN'); removeWithUndo(setCustomers, c, notify, `Đã xóa ${c.name}`); } });
+  };
   const menuFor = (c: Customer): MenuItem[] => [
     { label: 'Xem hồ sơ 360', icon: Eye, onClick: () => openCustomer(c.id) },
     { label: `Gọi ${c.contactPhone}`, icon: Phone, onClick: () => { window.location.href = `tel:${c.contactPhone.replace(/\s/g, '')}`; }, disabled: !c.contactPhone },
     { label: 'Sao chép MST', icon: Copy, onClick: () => navigator.clipboard?.writeText(c.taxCode).then(() => notify(`Đã sao chép MST ${c.taxCode}`, 'teal'), () => notify('Trình duyệt chặn sao chép', 'red')) },
     { label: 'Đề xuất tài trợ quỹ 3M', icon: Coins, onClick: () => openProgramForm(c.id), disabled: !canDo('program.create') },
-    { label: 'Xóa khách hàng', icon: Trash2, onClick: () => askDelete(c), danger: true, disabled: !canDo('customer.delete') },
+    { label: testFree && (!canDo('customer.delete') || deleteBlock(c)) ? 'Xóa (thử)' : 'Xóa khách hàng', icon: Trash2, onClick: () => askDelete(c), danger: true, disabled: !canDo('customer.delete') && !testFree },
   ];
   const bulkDelete = () => {
     const targets = customers.filter((c) => sel.has(c.id));
@@ -491,7 +495,7 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
       <section className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--raised))] p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs text-[rgb(var(--muted))]">MDF ROI = Doanh thu mang lại / Chi phí quỹ đã cấp</p>
+            <p className="text-xs text-[rgb(var(--muted))]">MDF ROI</p>
             <p className="mt-1 text-3xl font-semibold tabular-nums text-[rgb(var(--fg))]">{leverage ? `${leverage.toFixed(1)} lần` : '—'}</p>
           </div>
           <Chip tone={rating.tone}>{rating.label}</Chip>
@@ -589,7 +593,7 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
       <section>
         <h3 className="mb-3 text-sm font-semibold text-[rgb(var(--fg))]">Lead và cơ hội liên quan</h3>
         {cLeads.length === 0 ? (
-          <p className="text-sm text-[rgb(var(--muted))]">Chưa có lead nào gắn với MST này.</p>
+          <p className="text-sm text-[rgb(var(--muted))]">Chưa có lead</p>
         ) : (
           <ul className="space-y-2">
             {cLeads.map((l) => (

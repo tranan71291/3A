@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { Chip, EmptyState, Field, Panel, Table } from '../../components/ui';
 import { claimFinance } from '../../lib/business';
 import { PO_ORDERED, poStatusOf } from '../../lib/domain/supply';
-import { btnPrimary, btnSm, CASH_ACCOUNT, compact, fmtDate, inputCls, rowCls, SURPLUS_LABEL, tdCls, tdFirst, tdLast, useApp, vnd } from '../../lib/core';
+import { btnPrimary, btnSm, CASH_ACCOUNT, fmtDate, inputCls, rowCls, SURPLUS_LABEL, tdCls, tdFirst, tdLast, useApp, vnd } from '../../lib/core';
 import type { CashAccount, Claim } from '../../lib/types';
 import { cn } from '../../lib/utils';
 
@@ -80,8 +80,11 @@ export function MdfSettlementReport() {
   const surplusOf = (c: Claim) => { const f = claimFinance(c); return f.settlement === 'LUMP_SUM' ? Math.max(0, f.mdfMargin) : 0; };
   const R = (x: ReactNode) => <span className="block text-right">{x}</span>;
   return (
-    <Panel title="Đối soát quỹ MDF & thặng dư (MDF Arbitrage)" action={<p className="text-xs text-[rgb(var(--muted))]">Mức 3M duyệt → Thực chi NCC (HĐ VAT) → Thặng dư giữ lại → Credit Note → Cấn trừ PO → Sổ quỹ</p>}>
-      <Table head={['Claim / chương trình', R('Mức 3M duyệt'), R('Thực chi NCC (HĐ VAT)'), ...(seeMargin ? [R('Thặng dư giữ lại')] : []), 'Credit Note', 'Cấn trừ vào PO', ...(seeMargin ? ['Sổ quỹ'] : [])]} minW={1080}>
+    <Panel title="Đối soát quỹ MDF & thặng dư">
+      {/* v71: mỗi trường 1 cột; dòng cộng chuyển xuống chân bảng (trước đây nằm trong thân bảng nên bị đánh STT và ô chọn) */}
+      <Table id="mdf-settle" title="Đối soát quỹ MDF" select={false} minW={1180}
+        head={['Mã claim', 'Chương trình', 'Kiểu quyết toán', R('Mức 3M duyệt'), R('Thực chi NCC'), R('HĐ VAT'), ...(seeMargin ? [R('Thặng dư'), R('Biên')] : []), 'Số Credit Note', R('Giá trị CN'), 'Cấn trừ PO', ...(seeMargin ? ['Sổ quỹ'] : [])]}
+        foot={rows.length ? [`Cộng ${rows.length} claim`, '', '', R(sum((c) => c.vendorApproved ?? claimFinance(c).vendorApprovedBudget).toLocaleString('vi-VN')), R(sum((c) => claimFinance(c).actualExecutionCost).toLocaleString('vi-VN')), R(sum((c) => c.invoice?.amount ?? 0).toLocaleString('vi-VN')), ...(seeMargin ? [R(sum(surplusOf).toLocaleString('vi-VN')), ''] : []), '', R(sum((c) => c.creditNote?.amount ?? 0).toLocaleString('vi-VN')), '', ...(seeMargin ? [''] : [])] : undefined}>
         {rows.map((c) => {
           const f = claimFinance(c);
           const posted = cashEntries.find((e) => e.source === 'MDF_SURPLUS' && e.sourceId === c.id);
@@ -90,29 +93,23 @@ export function MdfSettlementReport() {
           const surplus = surplusOf(c);
           return (
             <tr key={c.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openClaim(c.id)}>
-              <td className={tdFirst}><p className="code-chip">{c.code}</p><p className="max-w-[240px] truncate text-xs text-[rgb(var(--muted))]">{c.programTitle}</p></td>
-              <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{approved ? approved.toLocaleString('vi-VN') : '—'}<span className="block text-[11px] text-[rgb(var(--muted))]">{f.settlement === 'LUMP_SUM' ? 'Khoán trọn gói' : 'Theo thực chi'}</span></td>
-              <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{f.hasActual ? f.actualExecutionCost.toLocaleString('vi-VN') : '—'}{c.invoice && <span className={cn('block text-[11px]', c.vatCheck === 'MISMATCH' ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--muted))]')}>HĐ VAT {c.invoice.amount.toLocaleString('vi-VN')}{c.vatCheck === 'MISMATCH' ? ' · lệch' : ''}</span>}</td>
-              {seeMargin && <td className={cn(tdCls, 'whitespace-nowrap text-right font-semibold tabular-nums', surplus > 0 ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--muted))]')}>{surplus > 0 ? surplus.toLocaleString('vi-VN') : '—'}{surplus > 0 && approved > 0 && <span className="block text-[11px] font-normal">{((surplus / approved) * 100).toFixed(1)}%</span>}</td>}
-              <td className={cn(tdCls, 'whitespace-nowrap text-xs')}>{c.creditNote ? <><Chip tone="teal">Đã nhận {compact(c.creditNote.amount)}</Chip><span className="mt-0.5 block text-[11px] text-[rgb(var(--muted))]">{c.creditNote.number}</span></> : <Chip tone="orange">Chờ Credit Note</Chip>}</td>
+              <td className={tdFirst}><span className="code-chip">{c.code}</span></td>
+              <td className={tdCls}><span className="block max-w-[220px] truncate" title={c.programTitle}>{c.programTitle}</span></td>
+              <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{f.settlement === 'LUMP_SUM' ? 'Khoán trọn gói' : 'Theo thực chi'}</td>
+              <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{approved ? approved.toLocaleString('vi-VN') : '—'}</td>
+              <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{f.hasActual ? f.actualExecutionCost.toLocaleString('vi-VN') : '—'}</td>
+              <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums', c.vatCheck === 'MISMATCH' && 'text-[rgb(var(--danger-fg))]')} title={c.vatCheck === 'MISMATCH' ? 'Hóa đơn lệch' : undefined}>{c.invoice ? c.invoice.amount.toLocaleString('vi-VN') : '—'}</td>
+              {seeMargin && <td className={cn(tdCls, 'whitespace-nowrap text-right font-semibold tabular-nums', surplus > 0 ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--muted))]')}>{surplus > 0 ? surplus.toLocaleString('vi-VN') : '—'}</td>}
+              {seeMargin && <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums text-[rgb(var(--fg2))]')}>{surplus > 0 && approved > 0 ? `${((surplus / approved) * 100).toFixed(1).replace('.', ',')}%` : '—'}</td>}
+              <td className={cn(tdCls, 'whitespace-nowrap')}>{c.creditNote ? <span className="font-mono text-xs">{c.creditNote.number}</span> : <Chip tone="orange">Chờ Credit Note</Chip>}</td>
+              <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{c.creditNote ? c.creditNote.amount.toLocaleString('vi-VN') : '—'}</td>
               <td className={cn(tdCls, 'whitespace-nowrap text-xs')}>{c.offset || po ? <Chip tone="teal">{po?.code ?? 'Đã cấn trừ'}</Chip> : c.creditNote ? <Chip tone="orange">Chưa cấn trừ</Chip> : <span className="text-[rgb(var(--muted))]">—</span>}</td>
               {seeMargin && <td className={cn(tdLast, 'whitespace-nowrap text-xs')}>{posted ? <Chip tone="teal">{posted.code}</Chip> : surplus > 0 ? <Chip tone="orange">Chưa hạch toán</Chip> : '—'}</td>}
             </tr>
           );
         })}
-        {rows.length > 0 && (
-          <tr className="border-t border-[rgb(var(--line))] font-semibold">
-            <td className={tdFirst}>Cộng {rows.length} claim</td>
-            <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{sum((c) => c.vendorApproved ?? claimFinance(c).vendorApprovedBudget).toLocaleString('vi-VN')}</td>
-            <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{sum((c) => claimFinance(c).actualExecutionCost).toLocaleString('vi-VN')}</td>
-            {seeMargin && <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums text-[rgb(var(--success-fg))]')}>{sum(surplusOf).toLocaleString('vi-VN')}</td>}
-            <td className={cn(tdCls, 'whitespace-nowrap text-xs tabular-nums')}>{compact(sum((c) => c.creditNote?.amount ?? 0))}</td>
-            <td className={tdCls} />
-            {seeMargin && <td className={tdLast} />}
-          </tr>
-        )}
       </Table>
-      {!rows.length && <EmptyState text={<>Chưa có claim đã nộp Hãng.</>} art="doc" />}
+      {!rows.length && <EmptyState text="Chưa có claim đã nộp Hãng" art="doc" />}
     </Panel>
   );
 }

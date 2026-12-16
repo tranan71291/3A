@@ -27,6 +27,8 @@ const SRC_LABEL: Record<JEntry['src'], string> = { CE: 'Phiếu quỹ', SV: 'Phi
 const th = 'whitespace-nowrap px-3 py-2.5 text-left text-[12.5px] font-normal text-[rgb(var(--muted))]';
 const td = 'px-3 py-2.5 align-middle';
 const num = 'text-right tabular-nums';
+/** Tiêu đề / ô chân bảng căn phải (cột số) */
+const H = (x: string) => <span className="block text-right tabular-nums">{x}</span>;
 
 /** Nút phễu lọc có số đếm (v49): bộ lọc gom gọn, không bày tràn */
 function FunnelBtn({ n, children }: { n: number; children: (close: () => void) => ReactNode }) {
@@ -42,14 +44,20 @@ function FunnelBtn({ n, children }: { n: number; children: (close: () => void) =
   );
 }
 
+/** v71: nút xuất Excel dùng chung cho các sổ (nhật ký, sổ cái, cân đối, đối chiếu) */
+function ExcelBtn({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return <button className={cn(btnGhost, 'h-9')} disabled={disabled} onClick={onClick} data-excel><Download className="h-4 w-4" aria-hidden />Xuất Excel</button>;
+}
+
 export function AccountingModule() {
   const app = useApp();
   const { canDo, mfgConfig, go, range, invoiceRequests, salesOrders } = app;
   const cfg = mfgConfig.acct ?? null;
   const [tab, setTab] = useSticky<Tab>('Accounting.tab', 'inv');
+  const [reset, setReset] = useState(false);
   const reqs = useMemo(() => invoiceView(invoiceRequests, salesOrders), [invoiceRequests, salesOrders]);
   if (!canDo('acct.view') && !canDo('acct.post')) return (
-    <div className="glass-card mx-auto mt-10 max-w-md rounded-xl p-6 text-center"><Lock className="mx-auto h-6 w-6 text-[rgb(var(--muted))]" aria-hidden /><p className="mt-2 font-medium">Chưa có quyền xem mục Kế toán</p><p className="mt-1 text-[13px] text-[rgb(var(--muted))]">Giám đốc cấp quyền ở Cài đặt › Phân quyền</p></div>
+    <div className="glass-card mx-auto mt-10 max-w-md rounded-xl p-6 text-center"><Lock className="mx-auto h-6 w-6 text-[rgb(var(--muted))]" aria-hidden /><p className="mt-2 font-medium">Chưa có quyền xem mục Kế toán</p></div>
   );
   const pend = reqs.filter((r) => r.status === 'PENDING').length;
   return (
@@ -60,8 +68,14 @@ export function AccountingModule() {
           <span data-revenue-at={revenueAtOf(cfg)}><span className="text-[rgb(var(--muted))]">Ghi doanh thu </span>{REVENUE_AT[revenueAtOf(cfg)].label.replace(' (mặc định)', '')}</span>
           <span><span className="text-[rgb(var(--muted))]">Ghi sổ từ </span>{cfg.journalSince ? fmtDate(cfg.journalSince) : 'chưa bắt đầu'}</span>
           <span><span className="text-[rgb(var(--muted))]">Khóa kỳ đến </span>{cfg.lockedUntil ? fmtDate(cfg.lockedUntil) : 'chưa khóa'}</span>
-          <button className={cn(btnGhost, btnSm, 'ml-auto')} onClick={() => go('settings', 'coa')}>Hệ thống tài khoản</button>
-        </> : <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-[rgb(var(--warn))]" aria-hidden />Chưa chọn chế độ kế toán. Hóa đơn vẫn xử lý được; sổ sách cần chọn TT 99 hoặc TT 133 trước<button className={cn(btnPrimary, btnSm, 'ml-2')} onClick={() => go('settings', 'coa')}>Chọn chế độ</button></span>}
+          <span className="ml-auto flex items-center gap-2">
+            {/* v71 Chế độ thử nghiệm: Giám đốc đặt lại sổ (xóa bút toán, bỏ ngày ghi sổ / số dư đầu kỳ / khóa kỳ) để chạy thử lại từ đầu */}
+            {app.testFree && (cfg.journalSince || app.journalEntries.length > 0) && (reset
+              ? <><span className="text-[12.5px] text-[rgb(var(--danger-fg))]" data-reset-warn>Xóa {app.journalEntries.length} bút toán, bỏ ngày ghi sổ, số dư đầu kỳ, khóa kỳ?</span><button className={cn(btnGhost, btnSm)} onClick={() => setReset(false)}>Thôi</button><button className={cn(btnPrimary, btnSm, 'bg-[rgb(var(--danger))]')} onClick={() => { app.testRemove('books', ''); setReset(false); }}>Đặt lại</button></>
+              : <button className={cn(btnGhost, btnSm, 'text-[rgb(var(--danger-fg))]')} onClick={() => setReset(true)}>Đặt lại sổ (thử)</button>)}
+            <button className={cn(btnGhost, btnSm)} onClick={() => go('settings', 'coa')}>Hệ thống tài khoản</button>
+          </span>
+        </> : <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-[rgb(var(--warn))]" aria-hidden />Chưa chọn chế độ kế toán (TT 99 / TT 133)<button className={cn(btnPrimary, btnSm, 'ml-2')} onClick={() => go('settings', 'coa')}>Chọn chế độ</button></span>}
       </section>
       <section className="glass-card overflow-hidden rounded-xl">
         <div className="px-5"><Tabs tabs={[
@@ -74,7 +88,7 @@ export function AccountingModule() {
         <div className="px-5 pb-5 pt-4">
           {tab === 'inv' && <InvoiceReqTab reqs={reqs} />}
           {tab === 'out' && <OutputTab reqs={reqs} from={range.from} to={range.to} />}
-          {(tab === 'gl' || tab === 'tb') && (!cfg ? <EmptyState text="Chưa chọn chế độ kế toán" hint="Chọn TT 99 hoặc TT 133 ở Cài đặt › Hệ thống tài khoản" art="ledger" action="Chọn chế độ" onAction={() => go('settings', 'coa')} />
+          {(tab === 'gl' || tab === 'tb') && (!cfg ? <EmptyState text="Chưa chọn chế độ kế toán" art="ledger" action="Chọn chế độ" onAction={() => go('settings', 'coa')} />
             : !cfg.journalSince ? <StartBooks cfg={cfg} />
             : tab === 'gl' ? <GlTab cfg={cfg} from={range.from} to={range.to} /> : <TbTab cfg={cfg} from={range.from} to={range.to} />)}
           {tab === 'recon' && <ReconTab reqs={reqs} from={range.from} to={range.to} />}
@@ -104,11 +118,10 @@ function StartBooks({ cfg }: { cfg: AcctConfig }) {
     <div className="grid gap-5 lg:grid-cols-[1fr_360px]" data-start-books>
       <div>
         <p className="text-[14px] font-medium">Bắt đầu ghi sổ</p>
-        <p className="mt-1 max-w-[640px] text-[13px] leading-relaxed text-[rgb(var(--fg2))]">Từ ngày bắt đầu, mỗi phiếu quỹ, phiếu kho bán, hóa đơn được ghi thành bút toán lưu thật: không sửa đè, chứng từ gốc sửa / hủy thì tự sinh bút toán đảo và ghi lại. Chứng từ trước ngày này chuyển thành số dư đầu kỳ (tính theo sổ cũ), kế toán sửa được trước khi khóa kỳ.</p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
+        <div className="mt-3 flex flex-wrap items-end gap-3">
           <Field label="Ghi sổ từ ngày"><input type="date" className={inputCls} value={since} max={todayISO()} onChange={(e) => setSince(e.target.value)} aria-label="Ghi sổ từ ngày" /></Field>
           <button className={btnPrimary} disabled={!can} onClick={start}><BookOpen className="h-4 w-4" aria-hidden />Bắt đầu ghi sổ</button>
-          {!can && <span className="text-[12.5px] text-[rgb(var(--muted))]">Kế toán / Giám đốc bắt đầu</span>}
+          {!can && <span className="text-[12.5px] text-[rgb(var(--muted))]">Cần quyền ghi sổ</span>}
         </div>
       </div>
       <div className="rounded-lg border border-[rgb(var(--line))]">
@@ -263,10 +276,10 @@ function InvoiceDrawer({ r, onClose }: { r: InvoiceReq; onClose: () => void }) {
       {pending && can && !blockedSelf ? (
         <section data-issue-form>
           <p className="mb-2 text-[14px] font-medium">Thông tin hóa đơn đã xuất</p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Số hóa đơn"><input className={cn(inputCls, 'font-mono')} value={no} onChange={(e) => setNo(e.target.value)} placeholder="0000123" aria-label="Số hóa đơn" /></Field>
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+            <Field label="Số hóa đơn *"><input className={cn(inputCls, 'font-mono')} value={no} onChange={(e) => setNo(e.target.value)} placeholder="0000123" aria-label="Số hóa đơn" /></Field>
+            <Field label="Ngày hóa đơn *"><input type="date" className={inputCls} value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} aria-label="Ngày hóa đơn" /></Field>
             <Field label="Ký hiệu"><input className={cn(inputCls, 'font-mono')} value={series} onChange={(e) => setSeries(e.target.value)} placeholder="1C26TAA" aria-label="Ký hiệu hóa đơn" /></Field>
-            <Field label="Ngày hóa đơn"><input type="date" className={inputCls} value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} aria-label="Ngày hóa đơn" /></Field>
             <Field label="Mẫu số"><input className={inputCls} value={form} onChange={(e) => setForm(e.target.value)} placeholder="1" aria-label="Mẫu số" /></Field>
             <Field label="Mã tra cứu" className="sm:col-span-2"><input className={cn(inputCls, 'font-mono')} value={lookup} onChange={(e) => setLookup(e.target.value)} aria-label="Mã tra cứu" /></Field>
           </div>
@@ -282,7 +295,7 @@ function InvoiceDrawer({ r, onClose }: { r: InvoiceReq; onClose: () => void }) {
           <div className="mb-2 flex items-center gap-2"><p className="text-[14px] font-medium">Tệp hóa đơn (PDF / XML)</p>{can && !blockedSelf && files.length < 4 && <button className={cn(btnGhost, btnSm, 'ml-auto')} disabled={busy} onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" aria-hidden />{busy ? 'Đang tải' : 'Tải lên'}</button>}</div>
           <input ref={fileRef} type="file" multiple accept=".pdf,.xml,application/pdf,application/xml,text/xml" className="hidden" onChange={(e) => { void addFiles(e.target.files); }} aria-label="Chọn tệp hóa đơn" />
           {files.length ? <ul className="space-y-1.5">{files.map((f) => <li key={f.id} className="flex items-center gap-2 text-[13.5px]" data-invoice-file={f.name}><Paperclip className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden /><button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => { void openAttachment(f, 'view').catch((e) => notify(cloudMessage(e), 'red')); }}>{f.name}</button><span className="text-[12px] tabular-nums text-[rgb(var(--muted))]">{Math.max(1, Math.round(f.size / 1024))} KB</span><button type="button" className="text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]" onClick={() => { void openAttachment(f, 'download').catch((e) => notify(cloudMessage(e), 'red')); }} aria-label={`Tải ${f.name}`}><Download className="h-3.5 w-3.5" aria-hidden /></button>{pending && can && <button type="button" className="text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))]" onClick={() => setFiles(files.filter((x) => x.id !== f.id))} aria-label={`Bỏ ${f.name}`}><X className="h-3.5 w-3.5" aria-hidden /></button>}</li>)}</ul>
-            : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có tệp. Tải bản PDF và XML hóa đơn điện tử (tối đa 4 tệp){CLOUD_ON ? ', lưu ở kho tệp riêng của doanh nghiệp' : ''}</p>}
+            : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có tệp</p>}
         </section>
       )}
     </Drawer>
@@ -330,7 +343,7 @@ function OutputTab({ reqs, from, to }: { reqs: InvoiceReq[]; from: string; to: s
             </tr>
           ))}
         </Table>
-      ) : <EmptyState text="Chưa có hóa đơn đầu ra trong kỳ" hint="Đổi kỳ ở góc trên bên phải" art="doc" compact />}
+      ) : <EmptyState text="Chưa có hóa đơn đầu ra trong kỳ" art="doc" compact />}
     </div>
   );
 }
@@ -362,6 +375,8 @@ function GlTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
         <div className="flex flex-wrap items-center gap-2">
           <CbSeg label="Sổ" items={[['journal', 'Sổ nhật ký chung'], ['ledger', 'Sổ cái']]} value={view} onChange={setView} />
           <select className={cn(inputCls, 'max-w-[360px]')} value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Tài khoản">{parents.concat(parents.includes(acct) ? [] : [acct]).map((c) => <option key={c} value={c}>{c} · {acctName(cfg, c)}</option>)}</select>
+          <span className="ml-auto" />
+          <ExcelBtn onClick={() => downloadBlob(`SoCai_${acct}_${from}_${to}.xlsx`, xlsxBlob([{ name: `So cai ${acct}`, widths: [12, 16, 44, 12, 16, 16, 18], rows: [['Ngày', 'Số chứng từ', 'Diễn giải', 'TK đối ứng', 'Nợ', 'Có', 'Số dư (Nợ +, Có −)'], [fmtDate(from), '', 'Số dư đầu kỳ', '', '', '', L.open], ...L.rows.map((x) => [fmtDate(x.e.date), x.e.ref, x.l.desc ?? x.e.desc, x.other, x.side === 'dr' ? x.amount : '', x.side === 'cr' ? x.amount : '', x.bal]), ['', '', 'Cộng phát sinh', '', L.dr, L.cr, ''], [fmtDate(to), '', 'Số dư cuối kỳ', '', '', '', L.close]] }]))} />
         </div>
         <table className="w-full text-[13.5px]">
           <thead><tr className="border-b border-[rgb(var(--line))]"><th className={cn(th, 'pl-0')}>Ngày</th><th className={th}>Số chứng từ</th><th className={th}>Diễn giải</th><th className={th}>TK đối ứng</th><th className={cn(th, 'text-right')}>Nợ</th><th className={cn(th, 'text-right')}>Có</th><th className={cn(th, 'text-right')}>Số dư</th></tr></thead>
@@ -393,6 +408,7 @@ function GlTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
           <div className="flex justify-end gap-2"><button className={btnGhost} onClick={() => setSrc('ALL')}>Đặt lại</button><button className={btnPrimary} onClick={close}>Xong</button></div>
         </>}</FunnelBtn>
         <span className="ml-auto text-[12.5px] tabular-nums text-[rgb(var(--muted))]">{es.length} bút toán · {fmtN(tot)}</span>
+        <ExcelBtn disabled={!es.length} onClick={() => downloadBlob(`SoNhatKyChung_${from}_${to}.xlsx`, xlsxBlob([{ name: 'Nhat ky chung', widths: [12, 16, 44, 10, 10, 16, 22], rows: [['Ngày', 'Số chứng từ', 'Diễn giải', 'TK Nợ', 'TK Có', 'Số tiền', 'Nguồn'], ...es.flatMap((e) => e.lines.map((l) => [fmtDate(e.date), e.ref, l.desc ?? e.desc, l.dr, l.cr, l.amount, e.src === 'REV' ? 'Bút toán đảo' : e.reversedBy ? `${SRC_LABEL[e.src]} (đã đảo)` : SRC_LABEL[e.src]])), ['', '', 'Tổng cộng', '', '', tot, '']] }]))} />
       </div>
       {es.length ? (
         <table className="w-full text-[13.5px]">
@@ -408,7 +424,7 @@ function GlTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
             </tr>
           )))}</tbody>
         </table>
-      ) : <EmptyState text="Chưa có bút toán trong kỳ" hint={`Ghi sổ từ ${fmtDate(cfg.journalSince ?? from)}`} art="ledger" compact />}
+      ) : <EmptyState text="Chưa có bút toán trong kỳ" art="ledger" compact />}
     </div>
   );
 }
@@ -439,6 +455,7 @@ function TbTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
       <div className="flex flex-wrap items-end gap-3">
         <p className="text-[13px]"><span className="text-[rgb(var(--muted))]">Kỳ </span>{fmtDate(from)} – {fmtDate(to)}</p>
         <Chip tone={ok ? 'teal' : 'red'}>{ok ? 'Cân: tổng Nợ = tổng Có' : `Lệch ${fmtN(Math.abs(T.dr - T.cr))}`}</Chip>
+        <ExcelBtn disabled={!rows.length} onClick={() => downloadBlob(`CanDoiSoPhatSinh_${from}_${to}.xlsx`, xlsxBlob([{ name: 'Can doi so phat sinh', widths: [12, 40, 16, 16, 16, 16, 16, 16], rows: [['Số hiệu TK', 'Tên tài khoản', 'Đầu kỳ Nợ', 'Đầu kỳ Có', 'Phát sinh Nợ', 'Phát sinh Có', 'Cuối kỳ Nợ', 'Cuối kỳ Có'], ...rows.map((r) => [r.code, name(r.code), r.open > 0 ? r.open : '', r.open < 0 ? -r.open : '', r.dr || '', r.cr || '', r.close > 0 ? r.close : '', r.close < 0 ? -r.close : '']), ['', 'Tổng cộng', T.od, T.oc, T.dr, T.cr, T.cd, T.cc]] }]))} />
         <div className="ml-auto flex flex-wrap items-end gap-2" data-lock>
           <Field label={cfg.lockedUntil ? `Đang khóa đến ${fmtDate(cfg.lockedUntil)}` : 'Khóa kỳ đến ngày'}><input type="date" className={inputCls} value={lock} max={todayISO()} onChange={(e) => setLock(e.target.value)} aria-label="Khóa kỳ đến ngày" disabled={!can} /></Field>
           <button className={btnGhost} disabled={!can || lock === cfg.lockedUntil} onClick={doLock}><Lock className="h-4 w-4" aria-hidden />Khóa kỳ</button>
@@ -466,7 +483,7 @@ function TbTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
           </table>
         </div>
       ) : <EmptyState text="Chưa có số liệu trong kỳ" art="ledger" compact />}
-      <p className="text-[12.5px] text-[rgb(var(--muted))]">Số liệu lấy từ bút toán đã ghi sổ và số dư đầu kỳ ngày {fmtDate(cfg.opening?.date ?? cfg.journalSince ?? from)}{cfg.opening ? ` (${cfg.opening.source === 'CONVERT' ? 'chuyển từ sổ cũ' : 'kế toán nhập'})` : ''}. Chứng từ phát sinh trong kỳ đã khóa được ghi vào ngày đầu kỳ còn mở ({fmtDate(jOpenDate(cfg.lockedUntil ?? from, cfg.lockedUntil))}).</p>
+      <p className="text-[12.5px] text-[rgb(var(--muted))]">Số dư đầu kỳ {fmtDate(cfg.opening?.date ?? cfg.journalSince ?? from)}{cfg.opening ? ` · ${cfg.opening.source === 'CONVERT' ? 'chuyển từ sổ cũ' : 'kế toán nhập'}` : ''}{cfg.lockedUntil ? ` · kỳ mở từ ${fmtDate(jOpenDate(cfg.lockedUntil, cfg.lockedUntil))}` : ''}</p>
       {editOpen && <OpeningDrawer cfg={cfg} onClose={() => setEditOpen(false)} onSave={(bal) => { setMfgConfig((c) => (c.acct ? { ...c, acct: { ...c.acct, opening: { date: cfg.journalSince ?? todayISO(), bal, source: 'MANUAL', by: me?.id, at: Date.now() } } } : c)); audit('ACCT_OPENING', `Sửa số dư đầu kỳ ${Object.keys(bal).length} tài khoản`, 'WARN'); notify('Đã lưu số dư đầu kỳ', 'teal'); setEditOpen(false); }} />}
     </div>
   );
@@ -513,10 +530,14 @@ function ReconTab({ reqs, from, to }: { reqs: InvoiceReq[]; from: string; to: st
         {/* v59: cùng kiểu thanh lọc nhanh toàn CRM (Tất cả luôn đầu) */}
         <StatusBar<ReconFlag | 'ANY'> label="Cảnh báo đối chiếu" value={flag} onChange={setFlag} total={base.length} funnel={false}
           options={[{ value: 'ANY', label: 'Có cảnh báo', count: base.filter((r) => r.flags.length).length }, ...(['DELIVERED_NO_INV', 'INV_BEFORE_DELIVERY', 'PAID_OVER_INV'] as const).map((k) => ({ value: k, label: RECON_FLAG[k], count: base.filter((r) => r.flags.includes(k)).length }))]} />
+        <span className="ml-auto text-[12.5px] text-[rgb(var(--muted))]">Gồm thuế GTGT</span>
+        <ExcelBtn disabled={!rows.length} onClick={() => downloadBlob(`DoiChieuDonHang_${from}_${to}.xlsx`, xlsxBlob([{ name: 'Doi chieu', widths: [14, 12, 36, 16, 16, 18, 16, 16, 16, 40], rows: [['Đơn hàng', 'Ngày đơn', 'Khách hàng', 'Tổng đơn', 'Đã giao', 'Đã xuất hóa đơn', 'Đã thu', 'Giao − Hóa đơn', 'Hóa đơn − Thu', 'Cảnh báo'], ...rows.map((r) => [r.o.code, fmtDate(r.o.date), r.o.customer, r.total, r.delivered, r.invoiced, r.paid, r.delivered - r.invoiced, r.invoiced - r.paid, r.flags.map((f) => RECON_FLAG[f]).join('; ')]), ['Cộng', '', '', sum((r) => r.total), sum((r) => r.delivered), sum((r) => r.invoiced), sum((r) => r.paid), sum((r) => r.delivered - r.invoiced), sum((r) => r.invoiced - r.paid), '']] }]))} />
       </div>
       {rows.length ? (
+        // v71 sửa lỗi: dòng cộng chuyển xuống chân bảng (trước đây nằm trong thân bảng với colSpan → khi ẩn cột "Ngày đơn" các số cộng lệch sang phải 1 cột, và bị gắn ô chọn)
         <Table id="acct-recon" title="Đối chiếu đơn hàng" sort={sort} minW={1080} optional={[1]}
-          head={['Đơn hàng', 'Ngày đơn', 'Khách hàng', 'Tổng đơn', 'Đã giao', 'Đã xuất hóa đơn', 'Đã thu', 'Giao − Hóa đơn', 'Hóa đơn − Thu', 'Cảnh báo']}>
+          head={['Đơn hàng', 'Ngày đơn', 'Khách hàng', H('Tổng đơn'), H('Đã giao'), H('Đã xuất hóa đơn'), H('Đã thu'), H('Giao − Hóa đơn'), H('Hóa đơn − Thu'), 'Cảnh báo']}
+          foot={[`Cộng ${rows.length} đơn`, '', '', H(fmtN(sum((r) => r.total))), H(fmtN(sum((r) => r.delivered))), H(fmtN(sum((r) => r.invoiced))), H(fmtN(sum((r) => r.paid))), H(fmtN(sum((r) => r.delivered - r.invoiced))), H(fmtN(sum((r) => r.invoiced - r.paid))), '']}>
           {rows.map((r) => (
             <tr key={r.o.id} className="cursor-pointer border-b border-[rgb(var(--ink)/0.06)] hover:bg-[rgb(var(--ink)/0.03)]" onClick={() => { setOpenSale(r.o.id); go('sales'); }} data-recon-row={r.o.code}>
               <td className={cn(td, 'pl-5')}><Code>{r.o.code}</Code></td>
@@ -531,10 +552,8 @@ function ReconTab({ reqs, from, to }: { reqs: InvoiceReq[]; from: string; to: st
               <td className={td}>{r.flags.length ? <span className="flex flex-wrap gap-1">{r.flags.map((f) => <Chip key={f} tone="orange">{RECON_FLAG[f]}</Chip>)}</span> : <span className="text-[rgb(var(--muted))]">—</span>}</td>
             </tr>
           ))}
-          <tr className="bg-[rgb(var(--ink)/0.03)] font-medium"><td className={cn(td, 'pl-5')} colSpan={3}>Cộng {rows.length} đơn</td><td className={cn(td, num)}>{fmtN(sum((r) => r.total))}</td><td className={cn(td, num)}>{fmtN(sum((r) => r.delivered))}</td><td className={cn(td, num)}>{fmtN(sum((r) => r.invoiced))}</td><td className={cn(td, num)}>{fmtN(sum((r) => r.paid))}</td><td className={cn(td, num)}>{fmtN(sum((r) => r.delivered - r.invoiced))}</td><td className={cn(td, num)}>{fmtN(sum((r) => r.invoiced - r.paid))}</td><td /></tr>
         </Table>
       ) : <EmptyState text="Không có đơn cần đối chiếu trong kỳ" art="search" compact />}
-      <p className="text-[12.5px] text-[rgb(var(--muted))]">Số đã giao, đã xuất hóa đơn, đã thu đều gồm thuế GTGT. Đã giao = phiếu xuất kho bán đã duyệt trừ hàng trả lại, cộng hàng không qua kho đã giao. Cảnh báo "Giao chưa hóa đơn" và "Thu vượt hóa đơn" chỉ xét đơn khách lấy hóa đơn.</p>
     </div>
   );
 }

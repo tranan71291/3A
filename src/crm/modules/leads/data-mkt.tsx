@@ -9,7 +9,7 @@ import { ChipFilter, FilterBar, stMatch, useInRange } from '../../components/fil
 import { ImportModal } from '../../components/import-csv';
 import { Chip, Code, EmptyState, Panel, Table, useSort, useSticky } from '../../components/ui';
 import { scoreLead } from '../../lib/business';
-import { boqIsEstimate, boqTotal, btnGhost, btnSm, compact, digits, findByTax, inputBase, inputCls, LEAD_STATUS, leadDate, lListCols, LOST_REASON, nextCode, REGION_LABEL, rowCls, SEGMENT_LABEL, segName, SOURCE_LABEL, tdCls, tdFirst, tdLast, useApp } from '../../lib/core';
+import { boqIsEstimate, boqTotal, btnGhost, btnSm, compact, digits, findByTax, inputBase, inputCls, LEAD_STATUS, leadDate, lListCols, LOST_REASON, nextCode, todayISO, REGION_LABEL, rowCls, SEGMENT_LABEL, segName, SOURCE_LABEL, tdCls, tdFirst, tdLast, useApp } from '../../lib/core';
 import { downloadCsv, matchEnum } from '../../lib/csv';
 import type { ConfirmState, ImportSpec, LBlockCfg, Lead, LeadForm, LeadStatus, Source } from '../../lib/types';
 import { cn } from '../../lib/utils';
@@ -28,7 +28,7 @@ export function DataMktLayoutPage() {
 export function DataMktPage({ cfg }: { cfg?: LBlockCfg } = {}) {
   // v55.3: cột trường tùy chỉnh lead (theo khối Danh sách bản ghi; chưa có bố cục thì theo cờ "Danh sách")
   const cfCols = lListCols(useEntityCf('lead'), cfg);
-  const { leads: allLeads, myLeads: leads, setLeads, customers, notify, presetQuery, canDo, userName, dept, openWin } = useApp();
+  const { leads: allLeads, myLeads: leads, setLeads, customers, notify, presetQuery, canDo, userName, dept, openWin, testFree, audit } = useApp();
   const [q, setQ] = useSticky('DataMktPage.q', presetQuery, !!presetQuery);
   const [status, setStatus] = useState<string>('ALL');
   const [statusM, setStatusM] = useState<LeadStatus[]>([]);
@@ -75,7 +75,7 @@ export function DataMktPage({ cfg }: { cfg?: LBlockCfg } = {}) {
       for (const f of items) {
         if (f.taxCode && seen.has(f.taxCode)) continue; // trùng MST trong cùng file
         if (f.taxCode) seen.add(f.taxCode);
-        const code = nextCode(codes, 'LD-2026-', 4);
+        const code = nextCode(codes, `LD-${todayISO().slice(0, 4)}-`, 4);
         codes.push(code);
         created.push(formToLead(f, code));
       }
@@ -149,11 +149,12 @@ export function DataMktPage({ cfg }: { cfg?: LBlockCfg } = {}) {
                   <RowMenu label={`Thao tác ${l.code}`} items={[
                     ...(l.status === 'QUOTED' ? [{ label: 'Chốt đơn', icon: CheckCircle2, disabled: !canDo('project.update'), onClick: () => openWin(l.id) }] : []),
                     { label: 'Sửa', icon: Pencil, disabled: !canEdit, onClick: () => setEditId(l.id) },
-                    { label: 'Xóa', icon: Trash2, danger: true, disabled: !canEdit, onClick: () => setConfirm({
-                      title: 'Xóa lead',
+                    // v70 Chế độ thử nghiệm: Giám đốc xóa cả lead đã chốt (khách hàng, đơn đã tạo giữ nguyên)
+                    { label: testFree && (l.status === 'WON' || !canEdit) ? 'Xóa (thử)' : 'Xóa', icon: Trash2, danger: true, disabled: !canEdit && !testFree, onClick: () => setConfirm({
+                      title: testFree && (l.status === 'WON' || !canEdit) ? 'Xóa (thử nghiệm)' : 'Xóa lead',
                       message: <>Xóa lead <b>{l.code}</b> {l.company}?</>,
-                      blocked: l.status === 'WON' ? 'Lead đã chốt đơn và gắn khách hàng / đơn Getfly, không thể xóa.' : undefined,
-                      onConfirm: () => removeWithUndo(setLeads, l, notify, `Đã xóa lead ${l.code}`),
+                      blocked: l.status === 'WON' && !testFree ? 'Lead đã chốt đơn' : undefined,
+                      onConfirm: () => { if (testFree && (l.status === 'WON' || !canEdit)) audit('TEST_DELETE', `Xóa (thử nghiệm) lead ${l.code} · ${l.status}`, 'WARN'); removeWithUndo(setLeads, l, notify, `Đã xóa lead ${l.code}`); },
                     }) },
                   ]} />
                 </td>

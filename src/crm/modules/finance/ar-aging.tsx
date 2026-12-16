@@ -118,7 +118,7 @@ export function ArAgingPanel() {
   return (
     <div className="space-y-4">
       <section className="glass-card rounded-xl px-5 py-4">
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span className="text-[15px] font-medium">Tuổi nợ</span><span className="text-[13px] text-[rgb(var(--muted))]">Tổng phải thu <b className="font-medium tabular-nums text-[rgb(var(--fg))]">{compact(grand)}</b> · {withAge.length} khoản · {new Set(withAge.map((x) => x.customerId)).size} khách</span></p>
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span className="text-[15px] font-medium">Tuổi nợ</span><span className="text-[13px] text-[rgb(var(--muted))]">{sch.label} · Tổng phải thu <b className="font-medium tabular-nums text-[rgb(var(--fg))]">{compact(grand)}</b> · {withAge.length} khoản · {new Set(withAge.map((x) => x.customerId)).size} khách</span></p>
         <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-[rgb(var(--raised))]" aria-label="Cơ cấu tuổi nợ">
           {grand > 0 && bks.map((b) => <div key={b} style={{ width: `${(total(b) / grand) * 100}%`, background: bkm[b].color }} title={`${bkm[b].label}: ${vnd(total(b))}`} />)}
         </div>
@@ -132,7 +132,8 @@ export function ArAgingPanel() {
           <button className={cn(btnGhost, btnSm, 'border-0 lg:ml-auto')} onClick={() => downloadCsv(`tuoi-no-${today}.csv`, [['Khách hàng', 'SĐT', 'Chứng từ', 'Diễn giải', 'Ngày', 'Hạn', 'Giá trị', 'Đã thu', 'Còn nợ', 'Tuổi nợ (ngày)', 'Quá hạn (ngày)', 'Nhóm'], ...withAge.map((x) => [x.customer, x.phone ?? '', x.docCode, x.docLabel, x.docDate, x.dueDate, x.amount, x.paid, x.outstanding, x.age, Math.max(0, x.days), bkm[x.bucket].label])])}><Download className="h-3.5 w-3.5" aria-hidden />CSV</button>
       </div>
       <Panel>
-        <Table head={['Khách hàng', 'Điện thoại', <span key="k" className="block text-right">Khoản</span>, <span key="t" className="block text-right">Tổng còn nợ</span>, ...bks.map((b) => <span key={b} className="block text-right">{bkm[b].short}</span>), sch.basis === 'doc' ? 'Tuổi nợ lớn nhất' : 'Quá hạn lâu nhất', '']} minW={1180}>
+        <Table head={['Khách hàng', 'Điện thoại', <span key="k" className="block text-right">Khoản</span>, <span key="t" className="block text-right">Tổng còn nợ</span>, ...bks.map((b) => <span key={b} className="block text-right">{bkm[b].short}</span>), sch.basis === 'doc' ? 'Tuổi nợ lớn nhất' : 'Quá hạn lâu nhất', '']} minW={1180}
+          foot={[`Cộng ${byCust.length} khách`, '', <span key="k" className="block text-right tabular-nums">{byCust.reduce((s, r) => s + r.xs.length, 0)}</span>, <span key="t" className="block text-right tabular-nums" data-ar-total>{byCust.reduce((s, r) => s + r.total, 0).toLocaleString('vi-VN')}</span>, ...bks.map((b) => <span key={b} className="block text-right tabular-nums">{byCust.reduce((s, r) => s + r.sums[b], 0).toLocaleString('vi-VN')}</span>), '', '']}>
           {byCust.map((r) => (
             <Fragment key={r.id}>
               <tr className={cn(rowCls, 'cursor-pointer')} onClick={() => setOpen(open === r.id ? null : r.id)}>
@@ -157,8 +158,7 @@ export function ArAgingPanel() {
             </Fragment>
           ))}
         </Table>
-        {!byCust.length && <EmptyState text={<>Không có công nợ {bucket === 'ALL' ? '' : `nhóm "${bkm[bucket].label}"`}.</>} art="ledger" />}
-        <p className="mt-3 text-xs text-[rgb(var(--muted))]">{sch.label}. {sch.note} Đổi cách nhóm ở Cài đặt › Kế toán & công nợ. Chỉ tính tiền kế toán đã xác nhận. {bizMode(company) !== 'TRADING' ? 'Khoản phải thu phát sinh khi đơn đến mốc thanh toán (cọc, giao / lắp, nghiệm thu), hạn = ngày mốc + số ngày thanh toán trong Cài đặt.' : 'Hạn = ngày đơn hàng + số ngày công nợ trên hợp đồng của khách (không có thì theo cấu hình).'}</p>
+        {!byCust.length && <EmptyState text={bucket === 'ALL' ? 'Không có công nợ' : `Không có công nợ nhóm ${bkm[bucket].label}`} art="ledger" />}
       </Panel>
     </div>
   );

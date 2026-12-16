@@ -1,5 +1,11 @@
-# 3A CRM v68 (Tách Đề xuất mua hàng (PR) và Đơn đặt hàng (PO) — nhánh v68)
+# 3A CRM v71 (Giao diện mật độ cao đợt 3: Sổ quỹ, Kế toán, MDF, Báo cáo + sửa lỗi — nhánh v71)
 
+> **v71 không có SQL mới.** Chế độ thử nghiệm vẫn dùng `supabase-v69.sql` (chạy 1 lần sau khi deploy nếu chưa chạy).
+>
+> **v70 không có SQL mới.** Nếu chưa chạy `supabase-v69.sql` (cài thẳng từ v68 lên v70) thì chạy file đó sau khi deploy code — Chế độ thử nghiệm cần nó; công tắc mặc định TẮT.
+>
+> **Thứ tự triển khai v69:** deploy code v69, rồi chạy `supabase-v69.sql` (sau `supabase-v58.sql`, `supabase-v66.sql`, `supabase-v67.sql`). Chạy lại một trong 3 file cũ thì chạy lại `supabase-v69.sql` ngay sau đó. Công tắc mặc định TẮT: chưa bật trong Console thì mọi luật như cũ.
+>
 > **v68 không có SQL mới**: giữ nguyên bảng `pos` và trigger `po_guard` của v66. Chỉ deploy code. Nếu chưa chạy `supabase-v66.sql` / `supabase-v67.sql` thì làm theo thứ tự bên dưới.
 >
 > **Thứ tự triển khai v67:** deploy code v67, rồi chạy `supabase-v67.sql` (Supabase › SQL Editor) — file này **cần `supabase-v66.sql` đã chạy trước** (dùng lại `has_perm`, `po_prefix`). Chạy SQL v67 trước hay sau deploy đều không chặn app cũ (bảng mới, app v66 không ghi `conversionOrders`).
@@ -9,6 +15,61 @@
 > 2. **Sau đó** mới chạy `supabase-v66.sql` trong Supabase › SQL Editor.
 >
 > Chạy SQL trước khi app v66 lên mạng: app cũ tạo PO không có trạng thái sẽ bị máy chủ chặn ("po_invalid: đề xuất / PO mới phải có trạng thái") — không tạo được PO cho tới khi deploy xong v66. Muốn quay lại: xem đoạn HOÀN TÁC cuối file SQL.
+
+## Cập nhật v71 — Giao diện mật độ cao (đợt 3): Sổ quỹ, Kế toán, MDF, Báo cáo + sửa lỗi (17/12)
+
+Không đổi dữ liệu, trạng thái, luồng duyệt, định khoản (v58), route, biến môi trường; không SQL mới.
+
+**Sửa lỗi**
+- **Sang năm mới:** kỳ mặc định khi mở app là năm hiện tại (trước đây ghi cứng 2026 → từ 01/01/2027 mọi danh sách vẫn lọc năm 2026, chứng từ mới bị ẩn). Mã lead `LD-`, hồ sơ claim `CLM-`, Credit Note `CN-3MVN-` lấy năm hiện tại (trước đây ghi cứng `-2026-`).
+- **Sổ quỹ:** dòng "Số dư đầu kỳ" và dòng cộng lệch sang phải 1 cột (Thu nằm dưới Chi, tồn quỹ nằm dưới cột thao tác) vì gộp ô trong khi cột "Diễn giải" ẩn mặc định → nay mỗi ô đúng cột, dòng cộng ở chân bảng.
+- **Kế toán › Đối chiếu đơn hàng:** cùng lỗi lệch cột ở dòng cộng (cột "Ngày đơn" ẩn mặc định), dòng cộng còn bị gắn ô chọn → chuyển xuống chân bảng.
+- **Quyết toán quỹ MDF:** dòng cộng bị đánh số thứ tự như một hồ sơ → chuyển xuống chân bảng.
+- **Đối soát MDF:** hồ sơ đã ghi "Lệch" hóa đơn bị kẹt vĩnh viễn (không nhận được Credit Note) → thêm "Đối soát lại" khi chưa có Credit Note.
+- **Hộp thoại trình duyệt:** từ chối duyệt giá báo giá và từ chối phiếu thu xưởng dùng `window.prompt` (popup chồng popup, sai giao diện) → nhập lý do ngay tại chỗ, Enter để gửi, Esc để thôi.
+
+**Giao diện (quy tắc v69)**
+- **Hoa hồng:** bỏ 4 thẻ KPI; tỷ lệ hoa hồng thành nhãn ngắn cạnh nút lọc; bảng tách cột (Mã đơn, Khách hàng, Đã thu, Ngày thu đủ, Người nhận, Ngày chi, Người chi), dòng cộng ở chân.
+- **MDF › Claim:** bỏ 3 thẻ KPI (số đếm đã ở chip). **MDF › Đối soát:** bỏ 4 thẻ KPI → lọc nhanh theo bước (Chờ đối soát VAT — badge đỏ, Chờ Hãng duyệt, Chờ Credit Note, Chờ cấn trừ, Đã cấn trừ); bảng 13 cột mỗi trường 1 cột, dòng cộng. **Kế hoạch quỹ:** bảng 16 cột (6 cột phụ ẩn mặc định), 1 nút chính theo trạng thái + menu ⋯, không tràn ngang ở 1440px. **Quyết toán quỹ MDF**, bảng ROI trong Báo cáo: tách cột.
+- **Kế toán:** form số hóa đơn 2 cột; bỏ các đoạn giải thích (bắt đầu ghi sổ, chân Cân đối, chân Đối chiếu). **Sổ quỹ:** form hóa đơn đầu vào, số dư đầu 2 cột; bỏ câu giải thích. **Công nợ:** dòng cộng theo từng nhóm tuổi nợ; bỏ đoạn giải thích.
+
+**Tính năng**
+- **Xuất Excel** cho Sổ nhật ký chung, Sổ cái (theo tài khoản đang xem), Cân đối số phát sinh, Đối chiếu đơn hàng.
+- **Chế độ thử nghiệm (mở rộng; chỉ Giám đốc / quản trị, cần `supabase-v69.sql`, ghi nhật ký `TEST_DELETE`):**
+  - Sổ quỹ › ⋯ › **Xóa (thử)**: phiếu lập tay; phiếu thu / hoàn tiền đơn hàng đã hủy (xóa cả phiếu gốc và phiếu đảo nên tồn quỹ không đổi); phiếu thặng dư MDF. Phiếu còn gắn khoản thu trên đơn: phải Hủy phiếu trước. Có Hoàn tác.
+  - Hoa hồng › **Hoàn chi (thử)**: bỏ quyết toán của đơn và xóa các phiếu chi hoa hồng của đơn đó.
+  - Kế toán › **Đặt lại sổ (thử)**: xóa toàn bộ bút toán, bỏ ngày ghi sổ / số dư đầu kỳ / khóa kỳ (giữ chế độ kế toán và hệ thống tài khoản) để chạy thử lại từ đầu.
+  - MDF › Kế hoạch quỹ › **Xóa (thử)** chương trình đã duyệt / đã claim kèm hồ sơ claim (chặn nếu còn phiếu quỹ gắn hồ sơ).
+
+Tệp: `app/App.tsx`, `lib/types.ts`, `modules/finance/{cashbook,commission,ar-aging}.tsx`, `modules/accounting/accounting.tsx`, `modules/mdf/{claims,settlement,surplus,programs,pre-approval}.tsx`, `modules/reports/reports.tsx`, `modules/messages/messenger.tsx` (bảng claim), `modules/alux/orders.tsx`, `modules/sales/quote.tsx`, `modules/leads/{lead-form,data-mkt}.tsx`. Mới: `scripts/cai-dat-v71.ps1`.
+
+## Cập nhật v70 — Giao diện mật độ cao (đợt 2): Bán hàng, Khách hàng, Lead (16/12)
+
+Áp dụng quy tắc v69 cho nhóm Bán hàng / Khách hàng / Lead. Không đổi dữ liệu, trạng thái, luồng duyệt, định khoản, route, biến môi trường; không SQL mới.
+- **Báo giá & Hợp đồng:** bỏ 2 hàng thẻ KPI → lọc nhanh có số đếm (Báo giá: Tất cả, Nháp khách lẻ, Đã gửi, Đã điều chỉnh, Khách chấp nhận, Khách từ chối, **Sắp hết hiệu lực** ≤ 7 ngày — badge đỏ; Hợp đồng: Chờ duyệt, Hiệu lực, Đã duyệt hiệu lực, **Bị từ chối** — badge đỏ). Form hợp đồng: Bên mua và Bảo lãnh / phạt / bảo hành lưới 2 cột. Bỏ câu hướng dẫn trong form báo giá, hộp trạng thái hợp đồng, mẫu tài liệu; "Công nợ (ngày)" chỉ cảnh báo khi vượt chuẩn của mẫu (cần duyệt).
+- **Đơn bán:** thông tin xuất hóa đơn lưới 2 cột (bỏ dòng hướng dẫn định dạng MST dưới form, giữ ở ô gợi ý); rút gọn câu trạng thái duyệt / hủy / sổ kế toán.
+- **Khách hàng:** khối người liên hệ 1 lưới 2 cột (thay lưới 3 + 4 cột); hạng khách chỉ nhắc khi lệch quy tắc; bỏ công thức MDF ROI và câu giải thích nguồn khách.
+- **Lead:** bỏ dải 4 thẻ quy trình ở màn Phân lead (số đếm đã có trên chip trạng thái); form lead / dự án bỏ 4 helper text và đoạn giải thích.
+- **Chế độ thử nghiệm (mở rộng, cần `supabase-v69.sql`, chỉ Giám đốc / quản trị khi doanh nghiệp đang thử nghiệm, ghi nhật ký `TEST_DELETE`):** **Xóa (thử)** bộ báo giá ở mọi trạng thái (chặn nếu còn đơn bán chưa hủy lập từ bộ đó), cả bộ hợp đồng (mọi phiên bản), khách hàng (chặn nếu còn đơn bán chưa hủy), lead đã chốt; đơn bán ở mọi trạng thái khi hàng đã xuất được nhập trả hết và thu − hoàn = 0 (nếu không, nút ghi rõ lý do); **Sửa** đơn bán đã duyệt khi chưa xuất kho. Có Hoàn tác. Vai trò khác và doanh nghiệp không thử nghiệm: như cũ.
+
+Tệp: `modules/sales/quote.tsx`, `orders.tsx`, `templates.tsx`, `smart-quote.tsx`, `sales-flow.tsx`, `modules/customers/customer-360.tsx`, `sources.tsx`, `getfly-history.tsx`, `modules/leads/allocation.tsx`, `data-mkt.tsx`, `lead-form.tsx`, `modules/contacts/contacts.tsx`. Mới: `scripts/cai-dat-v70.ps1`.
+
+## Cập nhật v69 — Giao diện mật độ cao (đợt 1) + Chế độ thử nghiệm (16/12)
+
+Quy tắc mới (chuẩn MISA AMIS / Getfly, áp dụng cho mọi bản sau, rà toàn bộ phần mềm theo đợt v69 → v74):
+- **Bảng:** mọi bảng kẻ ô đầy đủ (ngang + dọc), tiêu đề cột (STT, tên cột…) in đậm trên nền nhạt — áp dụng toàn cục bằng CSS của App (cả bảng dùng chung `Table` lẫn bảng dòng hàng trong form / bảng trượt). Bảng `Table` không còn tràn sát viền thẻ (tránh kẻ đôi). Bảng nằm trong hộp đã có viền dùng viền hộp làm khung ngoài.
+- **Không ghi chú hướng dẫn thừa:** `EmptyState` chỉ còn 1 câu + nút (bỏ `hint`, `steps`); bảng trượt bỏ `description`; bỏ câu giải thích / helper text tĩnh. Giữ nhãn ngắn, placeholder ví dụ định dạng, cảnh báo nghiệp vụ động (quá hạn, vượt hạn mức, thiếu tồn, thiếu thông tin để đặt hàng).
+- **Form / bảng trượt 2 cột:** lưới 2 cột từ 640px, nhãn trên ô nhập, nút hành động ghim ở chân. Khối "Xử lý mua hàng": Lưu / Hoàn tác ghim ở chân bảng trượt khi có thay đổi.
+- **Danh sách không có hàng thẻ KPI (v49):** số đếm trên nút lọc nhanh (`QuickChips` dùng chung, badge đỏ cho mục cần xử lý gấp).
+
+Đợt 1 đã rà: component dùng chung; Đề xuất mua hàng (PR) / Đơn đặt hàng (PO): bỏ 4 thẻ KPI, thêm lọc "Sắp về 15 ngày", badge đỏ "Trễ hạn", giữ dải cảnh báo trễ và đơn trễ lên đầu; form đề xuất, bảng trượt, form PO cũ, đợt hàng, phân bổ; Kho & giữ chỗ (bỏ 4 thẻ KPI, lọc nhanh có số đếm, tách cột Tên hàng / Loại đích); Kho (phiếu kho 2 cột, Xuất nhập tồn: tổng ở dòng cuối thay thẻ KPI); Lệnh chuyển đổi (bỏ 4 thẻ KPI, lọc nhanh theo trạng thái).
+
+**Chế độ thử nghiệm (bản Test)** — `supabase-v69.sql`:
+- 3A bật / tắt theo từng doanh nghiệp: Console › Doanh nghiệp › ⋯ › "Bật Chế độ thử nghiệm" (cột "Thử nghiệm", có nhật ký). Ghi `tenants.testMode` ở `_platform` (chỉ 3A ghi được). Doanh nghiệp đang thử nghiệm hiện nhãn "Thử nghiệm" ở thanh đầu.
+- Khi bật, **Giám đốc / quản trị doanh nghiệp** (và 3A) có thêm **Xóa (thử)** / **Sửa (thử)**: PR / PO ở mọi trạng thái (sửa NCC, dòng hàng, giá, ngày về, điều khoản — vẫn ghi lịch sử, lý do "Thử nghiệm"); lệnh chuyển đổi (đang giữ hàng phải Hủy lệnh trước); phiếu kho chưa ghi tồn (phiếu đã ghi tồn: Hủy phiếu để hoàn tồn rồi xóa). Mọi lần xóa / sửa thử ghi nhật ký `TEST_DELETE` / `TEST_EDIT` (mức WARN). Vai trò khác vẫn đi đúng luồng như bản thật.
+- Máy chủ: thân các trigger `journal_guard`, `acct_cfg_guard`, `invoice_req_guard` (v58), `po_guard` (v66), `conversion_guard` (v67) giữ nguyên; trigger được tạo lại với điều kiện `WHEN` (`app_test_free`) — bỏ qua chỉ khi doanh nghiệp đang thử nghiệm và người ghi là Giám đốc / quản trị. RLS tách doanh nghiệp, quyền ghi `perms` / `security` / `purchaseCfg`, kiểm tra trường tùy chỉnh luôn chạy. Lên bản thương mại: 3A tắt công tắc (không cần chạy lại SQL).
+
+Tệp: `app/App.tsx` (CSS bảng, `testMode` / `testFree` / `testRemove` / `poTestEdit`, nhãn Thử nghiệm), `lib/types.ts`, `lib/domain/purchase.ts` (`testEditPo`, lọc "Sắp về 15 ngày"), `components/ui.tsx`, `components/filters.tsx` (`QuickChips`), `components/kit/empty-state.tsx`, `components/kit/slide-over.tsx`, `modules/platform/console.tsx`, `modules/supply/*`, `modules/warehouse/warehouse.tsx`, `modules/warehouse/conversion.tsx`. Mới: `supabase-v69.sql`, `scripts/cai-dat-v69.ps1`.
 
 ## Cập nhật v68 — Tách Đề xuất mua hàng (PR) và Đơn đặt hàng (PO) (16/12)
 
