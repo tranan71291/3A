@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertTriangle, CalendarDays, Plus, Ship, Trash2, Warehouse } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutsideClose } from '../../app/header';
 import { useIntent } from '../../components/command-palette';
 import { CommentButton } from '../../components/comments';
@@ -10,7 +10,7 @@ import { FilterBar } from '../../components/filters';
 import { Chip, Code, EmptyState, Field, Modal, Panel, StatCard, Table, Tabs, useSticky } from '../../components/ui';
 import { poLineStats, poProgress } from '../../lib/business';
 import { btnGhost, btnPrimary, btnSm, C, compact, digits, fmtDate, inputBase, inputCls, inRangeOf, iso, kpiGrid, PO_PURPOSE, receivedReservedFor, rowCls, SHIP_MODE, SHIPMENT_STATUS, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
-import { etaAlert, PO_INBOUND, PO_QUICK, PO_STATUS, poEta, poQuickMatch, poStatusOf, type PoQuick } from '../../lib/domain/purchase';
+import { etaAlert, PO_INBOUND, PO_LIST_QUICK, PO_STATUS, PO_TAB, poEta, poListQuickMatch, poStage, poStatusOf, PR_QUICK, PR_TAB, prQuickMatch, type PoListQuick, type PrQuick } from '../../lib/domain/purchase';
 import type { PoAllocation, PoLine, PoPurpose, PoStatus, ResKind, Shipment, ShipmentStatus, ShipMode, SkuItem, VendorPO } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { InventoryPage } from './inventory';
@@ -26,17 +26,29 @@ import { PurchaseFormModal } from './purchase-form';
 //  - Danh mục SKU (Master SKU Catalog) dùng chung cho PO và bóc tách BOQ
 // =====================================================================
 
+/** v68: tab Đề xuất mua hàng (PR) / Đơn đặt hàng (PO) / Kho & giữ chỗ */
+type SupplyTab = 'pr' | 'po' | 'stock';
+
 export function SupplyModule() {
-  const { reservations, canDo, setIntent, openPo, setOpenPo } = useApp();
-  const [tab, setTab] = useSticky<'po' | 'stock'>('SupplyModule.tab', 'po');
+  const { reservations, pos, canDo, setIntent, intent, openPo, setOpenPo, me } = useApp();
+  const [tab, setTab] = useSticky<SupplyTab>('SupplyModule.tab', 'pr');
   const pending = reservations.filter((r) => r.status === 'PENDING_RELEASE').length;
   // v66: ai có quyền đề xuất (po.request) hoặc Phòng Mua (po.manage) đều tạo được đề xuất mua hàng
   const canCreate = canDo('po.request') || canDo('po.manage');
+  const buyer = canDo('po.manage');
+  // Lệnh "Tạo đề xuất" (bảng lệnh Ctrl+K) mở đúng tab Đề xuất để form tự mở
+  useEffect(() => { if (intent === 'po.create' && tab !== 'pr') setTab('pr'); }, [intent, tab, setTab]);
+  // Số trên tab Đề xuất: việc đang chờ mình (Phòng Mua: chờ nhận / đang xử lý; người khác: đề xuất của mình đang mở)
+  const prOpen = pos.filter((p) => poStage(p) === 'PR' && (buyer ? prQuickMatch(p, 'WAIT_BUY', me?.id) : prQuickMatch(p, 'MINE', me?.id) && !prQuickMatch(p, 'CLOSED', me?.id))).length;
   return (
     <div className="space-y-4">
-      <Tabs tabs={[{ id: 'po', label: 'Đề xuất & PO' }, { id: 'stock', label: 'Kho & giữ chỗ', count: pending || undefined }]} value={tab} onChange={setTab}
-        aside={canCreate ? <button className={cn(btnPrimary, btnSm, 'max-lg:hidden')} onClick={() => { setTab('po'); setIntent('po.create'); }}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo đề xuất</button> : undefined} />
-      {tab === 'po' ? <POPage /> : <InventoryPage />}
+      <Tabs tabs={[
+        { id: 'pr' as SupplyTab, label: 'Đề xuất mua hàng (PR)', count: prOpen || undefined },
+        { id: 'po' as SupplyTab, label: 'Đơn đặt hàng (PO)' },
+        { id: 'stock' as SupplyTab, label: 'Kho & giữ chỗ', count: pending || undefined },
+      ]} value={tab} onChange={setTab}
+        aside={canCreate && tab === 'pr' ? <button className={cn(btnPrimary, btnSm, 'max-lg:hidden')} onClick={() => setIntent('po.create')}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo đề xuất</button> : undefined} />
+      {tab === 'pr' ? <PRPage /> : tab === 'po' ? <POPage /> : <InventoryPage />}
       {openPo && <PurchaseDrawer id={openPo} onClose={() => setOpenPo(null)} />}
     </div>
   );
@@ -57,22 +69,126 @@ export function BackorderBadge({ ordered, received }: { ordered: number; receive
   return <Chip tone={owe === ordered ? 'red' : 'orange'}>Nợ {owe.toLocaleString('vi-VN')}{owe === ordered ? ' (100%)' : ''}</Chip>;
 }
 
+/** Thanh lọc nhanh dạng chip (số đếm; chip "Trễ hạn" có badge đỏ) */
+function QuickChips<T extends string>({ items, value, onChange, counts, red, label }: { items: { id: T; label: string }[]; value: T; onChange: (v: T) => void; counts: Record<T, number>; red?: T; label: string }) {
+  return (
+    <div className="flex max-w-full gap-1 overflow-x-auto rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--sunken))] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={label}>
+      {items.map((x) => {
+        const n = counts[x.id];
+        const isRed = x.id === red && n > 0;
+        return (
+          <button key={x.id} role="tab" aria-selected={value === x.id} onClick={() => onChange(x.id)}
+            className={cn('flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent))]', value === x.id ? 'bg-[rgb(var(--surface))] text-[rgb(var(--fg))] shadow-sm ring-1 ring-[rgb(var(--line))]' : 'text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]')}>
+            {x.label}
+            {isRed ? <span className="min-w-[18px] rounded-full bg-[rgb(var(--danger))] px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums" aria-label={`${n} đơn trễ hạn`}>{n}</span>
+              : <span className="font-mono text-[11.5px] font-normal tabular-nums text-[rgb(var(--muted))]">{n}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
- * v66: danh sách Đề xuất & PO. Lọc nhanh: Tất cả / Chờ mua hàng / Chờ BOD duyệt / Đang về / Trễ hạn (badge đỏ);
- * PO trễ ngày về lên đầu và có dải cảnh báo. Bấm dòng mở bảng trượt chi tiết (PurchaseDrawer) để xử lý theo trạng thái.
- * Việc đang mở (đề xuất, đang về) luôn hiện; đơn đã đóng lọc theo khoảng thời gian ở đầu trang.
+ * v68: tab "Đề xuất mua hàng (PR)": nháp, chờ Phòng Mua, Phòng Mua đang xử lý, chờ BOD duyệt, từ chối / hủy.
+ * Nút chính "+ Tạo đề xuất" (form chỉ phần người đề xuất). Bấm dòng mở bảng trượt: Phòng Mua "Nhận xử lý" rồi nhập NCC, giá, điều khoản ngay trong bảng.
+ * Phòng Mua cần đặt hàng chủ động (không qua Sales): tạo đề xuất nội bộ (Mục đích: Nhập tồn kho), gửi, rồi "Nhận xử lý".
+ */
+export function PRPage() {
+  const { pos, canDo, userName, range, setOpenPo, salesOrders, leads, me } = useApp();
+  const canCreate = canDo('po.request') || canDo('po.manage');
+  const today = todayISO();
+  const [q, setQ] = useSticky('PRPage.q', '');
+  const [quick, setQuick] = useSticky<PrQuick>('PRPage.quick', 'ALL');
+  const [st, setSt] = useState('ALL');
+  const [purpose, setPurpose] = useState('ALL');
+  const [form, setForm] = useState(false);
+  useIntent('po.create', () => setForm(true));
+  const inR = inRangeOf(range);
+  const closed = (p: VendorPO) => prQuickMatch(p, 'CLOSED', me?.id);
+  const reqDay = (p: VendorPO) => (p.requestedAt ? iso(new Date(p.requestedAt)) : p.orderDate);
+  const base = pos.filter((p) => {
+    const t = q.trim().toLowerCase();
+    return poStage(p) === 'PR'
+      && (!t || [p.code, p.vendor, p.note, userName(p.requestedBy ?? p.createdBy), ...p.lines.map((l) => l.sku)].some((v) => (v ?? '').toLowerCase().includes(t)))
+      && (st === 'ALL' || poStatusOf(p) === st) && (purpose === 'ALL' || p.purpose === purpose) && (!closed(p) || inR(reqDay(p)));
+  });
+  const counts = Object.fromEntries(PR_QUICK.map((x) => [x.id, base.filter((p) => prQuickMatch(p, x.id, me?.id)).length])) as Record<PrQuick, number>;
+  const at = (p: VendorPO) => Math.max(p.requestedAt ?? 0, p.decidedAt ?? 0, Date.parse(`${p.orderDate}T00:00:00`) || 0);
+  const list = base.filter((p) => prQuickMatch(p, quick, me?.id)).sort((a, b) => Number(closed(a)) - Number(closed(b)) || at(b) - at(a));
+  const paged = usePaged(list, 10);
+  const linkOf = (p: VendorPO) => { const so = salesOrders.find((o) => o.id === p.salesOrderId); const l = leads.find((x) => x.id === p.projectId); return so ? so.code : l ? l.company : '—'; };
+  const late = (p: VendorPO) => !!p.neededBy && p.neededBy < today && !closed(p);
+
+  return (
+    <div className="space-y-4">
+      <QuickChips items={PR_QUICK} value={quick} onChange={setQuick} counts={counts} label="Lọc nhanh đề xuất mua hàng" />
+      <FilterBar q={q} onQ={setQ} placeholder="Tìm mã đề xuất, người đề xuất, NCC, SKU…" status={st} onStatus={setSt} statusOptions={PR_TAB.map((x) => ({ value: x, label: PO_STATUS[x].label }))} extraActive={purpose !== 'ALL' ? 1 : 0}
+        actions={canCreate ? <button className={cn(btnPrimary, btnSm, 'lg:hidden')} onClick={() => setForm(true)}><Plus className="h-3.5 w-3.5" aria-hidden />Tạo đề xuất</button> : undefined}>
+        <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={purpose} onChange={(e) => setPurpose(e.target.value)} aria-label="Mục đích">
+          <option value="ALL">Mọi mục đích</option>
+          {(Object.keys(PO_PURPOSE) as PoPurpose[]).map((x) => <option key={x} value={x}>{PO_PURPOSE[x]}</option>)}
+        </select>
+      </FilterBar>
+
+      <Panel>
+        <div className="space-y-2 md:hidden">
+          {paged.slice.map((p) => (
+            <button key={p.id} className="w-full rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--surface))] p-3 text-left" onClick={() => setOpenPo(p.id)}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0"><p className="font-medium">{p.code}</p><p className="truncate text-xs text-[rgb(var(--muted))]">{userName(p.requestedBy ?? p.createdBy) || '—'} · {p.lines.length} mặt hàng</p></div>
+                <PoStatusChip po={p} />
+              </div>
+              <p className={cn('mt-2 text-xs', late(p) ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--muted))]')}>{p.neededBy ? `Cần trước ${fmtDate(p.neededBy)}` : `Đề xuất ${fmtDate(reqDay(p))}`}</p>
+            </button>
+          ))}
+        </div>
+        {/* Desktop: mỗi trường 1 cột; Mục đích, Liên kết là cột thêm (bộ chọn cột) */}
+        <div className="hidden md:block">
+          <Table stt={Math.max(0, paged.from - 1)} optional={[4, 5]} head={['Mã đề xuất', 'Người đề xuất', 'Ngày đề xuất', 'Ngày cần hàng', 'Mục đích', 'Đơn bán / dự án', <span key="n" className="block text-right">Mặt hàng</span>, 'Nhà cung cấp', 'Phòng Mua phụ trách', 'Trạng thái', 'Thao tác']} minW={1000}>
+            {paged.slice.map((p) => {
+              const s = poStatusOf(p);
+              return (
+                <tr key={p.id} className={cn(rowCls, 'cursor-pointer', (s === 'CANCELLED' || s === 'REJECTED') && 'opacity-60')} onClick={() => setOpenPo(p.id)}>
+                  <td className={tdFirst}><Code>{p.code}</Code></td>
+                  <td className={tdCls}><span className="block max-w-[150px] truncate">{userName(p.requestedBy ?? p.createdBy) || '—'}</span></td>
+                  <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(reqDay(p))}</td>
+                  <td className={cn(tdCls, 'font-mono text-xs tabular-nums', late(p) ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--fg2))]')} title={late(p) ? 'Đã qua ngày cần hàng' : undefined}>{p.neededBy ? fmtDate(p.neededBy) : '—'}</td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{PO_PURPOSE[p.purpose]}</td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[160px] truncate">{linkOf(p)}</span></td>
+                  <td className={cn(tdCls, 'text-right tabular-nums')}>{p.lines.length}</td>
+                  <td className={tdCls}><span className="block max-w-[180px] truncate" title={p.vendor}>{p.vendor || <span className="text-[rgb(var(--muted))]">Chưa chọn</span>}</span></td>
+                  <td className={tdCls}><span className="block max-w-[150px] truncate">{p.buyerId ? userName(p.buyerId) : <span className="text-[rgb(var(--muted))]">—</span>}</span></td>
+                  <td className={tdCls}><PoStatusChip po={p} /></td>
+                  <td className={tdLast} onClick={(e) => e.stopPropagation()}><div className="flex items-center justify-end gap-1.5"><CommentButton entity="po" entityId={p.id} title={`${p.code}${p.vendor ? ` · ${p.vendor}` : ''}`} module="supply" /></div></td>
+                </tr>
+              );
+            })}
+          </Table>
+        </div>
+        {!list.length && <EmptyState text={base.length || pos.some((p) => poStage(p) === 'PR') ? <>Không có đề xuất khớp bộ lọc.</> : <>Chưa có đề xuất mua hàng</>} hint={pos.some((p) => poStage(p) === 'PR') ? undefined : <>Sales / Kho / Kỹ thuật đề xuất mặt hàng, số lượng, ngày cần hàng; Phòng Mua nhận xử lý, chọn NCC, giá, duyệt trong thẩm quyền hoặc trình Ban Lãnh Đạo.</>} art={list.length || base.length ? 'search' : 'box'} action={canCreate ? 'Tạo đề xuất' : undefined} onAction={canCreate ? () => setForm(true) : undefined} />}
+        <Pagination paged={paged} unit="đề xuất" />
+      </Panel>
+
+      <Fab label="Tạo đề xuất mua hàng" onClick={() => setForm(true)} disabled={!canCreate} />
+      {form && <PurchaseFormModal onClose={() => setForm(false)} />}
+    </div>
+  );
+}
+
+/**
+ * v66 → v68: tab "Đơn đặt hàng (PO)": đơn đã duyệt mua (đã đặt, về một phần, hoàn tất; PO đã đặt rồi hủy lọc "Đã hủy").
+ * Lọc nhanh: Tất cả / Đang về / Trễ hạn (badge đỏ) / Hoàn tất / Đã hủy; PO trễ ngày về lên đầu và có dải cảnh báo.
+ * Bấm dòng mở bảng trượt: dời ngày về, thêm đợt hàng, nhập kho từng phần. Đơn đang về luôn hiện; đơn đã đóng lọc theo khoảng thời gian.
  */
 export function POPage() {
-  const { pos, canDo, userName, range, setOpenPo, salesOrders, leads } = useApp();
-  const canCreate = canDo('po.request') || canDo('po.manage');
+  const { pos, userName, range, setOpenPo, salesOrders, leads } = useApp();
   const today = todayISO();
   const in15 = iso(new Date(Date.now() + 15 * 864e5));
   const [q, setQ] = useSticky('POPage.q', '');
-  const [quick, setQuick] = useSticky<PoQuick>('POPage.quick', 'ALL');
+  const [quick, setQuick] = useSticky<PoListQuick>('POPage.quick2', 'ALL');
   const [st, setSt] = useState('ALL');
   const [purpose, setPurpose] = useState('ALL');
-  const [poForm, setPoForm] = useState(false);
-  useIntent('po.create', () => setPoForm(true));
   const inR = inRangeOf(range);
 
   // Số liệu hàng về: chỉ PO đã đặt, chưa về đủ (đề xuất chưa đặt không tính)
@@ -84,15 +200,16 @@ export function POPage() {
   const late = active.filter((p) => etaAlert(p, today)?.level === 'OVERDUE');
   const oweValue = active.reduce((a, p) => a + p.lines.reduce((b, l) => b + poLineStats(p, l).backorder * l.unitPrice, 0), 0);
 
-  const closed = (p: VendorPO) => { const s = poStatusOf(p); return s === 'COMPLETED' || s === 'CANCELLED' || s === 'REJECTED'; };
+  const closed = (p: VendorPO) => { const s = poStatusOf(p); return s === 'COMPLETED' || s === 'CANCELLED'; };
   const base = pos.filter((p) => {
     const t = q.trim().toLowerCase();
-    return (!t || [p.code, p.vendor, p.note, ...p.lines.map((l) => l.sku), ...p.shipments.map((s) => s.docNo)].some((v) => (v ?? '').toLowerCase().includes(t)))
+    return poStage(p) === 'PO'
+      && (!t || [p.code, p.vendor, p.note, ...p.lines.map((l) => l.sku), ...p.shipments.map((s) => s.docNo)].some((v) => (v ?? '').toLowerCase().includes(t)))
       && (st === 'ALL' || poStatusOf(p) === st) && (purpose === 'ALL' || p.purpose === purpose) && (!closed(p) || inR(p.orderDate));
   });
-  const counts = Object.fromEntries(PO_QUICK.map((x) => [x.id, base.filter((p) => poQuickMatch(p, x.id, today)).length])) as Record<PoQuick, number>;
+  const counts = Object.fromEntries(PO_LIST_QUICK.map((x) => [x.id, base.filter((p) => poListQuickMatch(p, x.id, today)).length])) as Record<PoListQuick, number>;
   const at = (p: VendorPO) => Math.max(p.approvedAt ?? 0, p.requestedAt ?? 0, Date.parse(`${p.orderDate}T00:00:00`) || 0);
-  const list = base.filter((p) => poQuickMatch(p, quick, today)).sort((a, b) => {
+  const list = base.filter((p) => poListQuickMatch(p, quick, today)).sort((a, b) => {
     const la = etaAlert(a, today), lb = etaAlert(b, today);
     const da = la?.level === 'OVERDUE' ? la.days : -1, db = lb?.level === 'OVERDUE' ? lb.days : -1;
     return db - da || at(b) - at(a);
@@ -131,22 +248,9 @@ export function POPage() {
         </div>
       )}
 
-      <div className="flex max-w-full gap-1 overflow-x-auto rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--sunken))] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Lọc nhanh đơn mua">
-        {PO_QUICK.map((x) => {
-          const n = counts[x.id];
-          const red = x.id === 'OVERDUE' && n > 0;
-          return (
-            <button key={x.id} role="tab" aria-selected={quick === x.id} onClick={() => setQuick(x.id)}
-              className={cn('flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent))]', quick === x.id ? 'bg-[rgb(var(--surface))] text-[rgb(var(--fg))] shadow-sm ring-1 ring-[rgb(var(--line))]' : 'text-[rgb(var(--muted))] hover:text-[rgb(var(--fg))]')}>
-              {x.label}
-              {red ? <span className="min-w-[18px] rounded-full bg-[rgb(var(--danger))] px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums" aria-label={`${n} PO trễ hạn`}>{n}</span>
-                : <span className="font-mono text-[11.5px] font-normal tabular-nums text-[rgb(var(--muted))]">{n}</span>}
-            </button>
-          );
-        })}
-      </div>
+      <QuickChips items={PO_LIST_QUICK} value={quick} onChange={setQuick} counts={counts} red="OVERDUE" label="Lọc nhanh đơn đặt hàng" />
 
-      <FilterBar q={q} onQ={setQ} placeholder="Tìm mã PO, NCC, SKU, số BL / AWB…" status={st} onStatus={setSt} statusOptions={(Object.keys(PO_STATUS) as PoStatus[]).map((x) => ({ value: x, label: PO_STATUS[x].label }))} extraActive={purpose !== 'ALL' ? 1 : 0}>
+      <FilterBar q={q} onQ={setQ} placeholder="Tìm mã PO, NCC, SKU, số BL / AWB…" status={st} onStatus={setSt} statusOptions={([...PO_TAB, 'CANCELLED'] as PoStatus[]).map((x) => ({ value: x, label: PO_STATUS[x].label }))} extraActive={purpose !== 'ALL' ? 1 : 0}>
         <select className={cn(inputCls, 'w-full border-[rgb(var(--line))] bg-[rgb(var(--bg))] py-2 sm:w-auto')} value={purpose} onChange={(e) => setPurpose(e.target.value)} aria-label="Mục đích">
           <option value="ALL">Mọi mục đích</option>
           {(Object.keys(PO_PURPOSE) as PoPurpose[]).map((x) => <option key={x} value={x}>{PO_PURPOSE[x]}</option>)}
@@ -200,12 +304,11 @@ export function POPage() {
             })}
           </Table>
         </div>
-        {!list.length && <EmptyState text={pos.length ? <>Không có đơn khớp bộ lọc.</> : <>Chưa có đề xuất mua hàng / PO</>} hint={pos.length ? undefined : <>Đề xuất mua hàng gửi Phòng Mua; Phòng Mua chọn NCC, giá, duyệt trong thẩm quyền hoặc trình Ban Lãnh Đạo, rồi theo dõi ngày về và nhập kho.</>} art={pos.length ? 'search' : 'box'} action={pos.length ? undefined : 'Tạo đề xuất'} onAction={canCreate ? () => setPoForm(true) : undefined} />}
+        {!list.length && (pos.some((p) => poStage(p) === 'PO')
+          ? <EmptyState text={<>Không có đơn khớp bộ lọc.</>} art="search" />
+          : <EmptyState text={<>Chưa có đơn đặt hàng</>} hint={<>Đơn đặt hàng xuất hiện ở đây khi Phòng Mua duyệt đặt hàng một đề xuất (tab Đề xuất mua hàng) hoặc Ban Lãnh Đạo duyệt đơn vượt thẩm quyền.</>} art="box" />)}
         <Pagination paged={paged} unit="đơn" />
       </Panel>
-
-      <Fab label="Tạo đề xuất mua hàng" onClick={() => setPoForm(true)} disabled={!canCreate} />
-      {poForm && <PurchaseFormModal onClose={() => setPoForm(false)} />}
     </div>
   );
 }

@@ -1,26 +1,31 @@
 'use client';
 
-import { AlertTriangle, CalendarClock, Check, PackageCheck, Pencil, Send, Ship, Trash2, Undo2, XCircle } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { AlertTriangle, CalendarClock, Check, PackageCheck, Paperclip, Pencil, Plus, RotateCcw, Save, Send, Ship, Trash2, Undo2, X, XCircle } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { CommentButton } from '../../components/comments';
 import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
-import { Chip, Code, Field } from '../../components/ui';
+import { Chip, Code, Field, MoneyInput } from '../../components/ui';
 import { shipmentAllocation } from '../../lib/business';
-import { btnGhost, btnPrimary, btnSm, daysBetween, fmtDate, fmtDT, inputCls, iso, openAttachment, PO_PURPOSE, SHIP_MODE, SHIPMENT_STATUS, todayISO, useApp, vnd } from '../../lib/core';
-import { etaAlert, isDate, PO_INBOUND, PO_STATUS, poEta, poOrderErrors, poReceiveRows, poStatusOf, poTotal, purchaseRouting, REV_FIELD } from '../../lib/domain/purchase';
-import type { ConfirmState, ShipmentStatus, VendorPO } from '../../lib/types';
+import { cloudMessage } from '../../lib/cloud';
+import { ATTACH_PREFIX, btnGhost, btnPrimary, btnSm, cloud, CLOUD_ON, CloudError, daysBetween, fmtDate, fmtDT, inputBase, inputCls, iso, openAttachment, PO_PURPOSE, SHIP_MODE, SHIPMENT_STATUS, todayISO, uid, useApp, vnd } from '../../lib/core';
+import { applyEdit, etaAlert, isDate, PO_INBOUND, PO_STATUS, poDiff, poEta, poOrderErrors, poReceiveRows, poRequestErrors, poStatusOf, poTotal, purchaseRouting, REV_FIELD, revNeedsReason, vendorApproved, vendorClean, vendorHasHistory, vendorKey } from '../../lib/domain/purchase';
+import type { ConfirmState, PoEditable, PoLine, PoQuote, ShipmentStatus, VendorPO } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { useHubItem } from '../tasks/tasks';
 import { PurchaseFormModal } from './purchase-form';
-import { AllocationModal, POFormModal, ShipmentModal, useAllocName } from './purchase-orders';
+import { AllocationModal, POFormModal, ShipmentModal, SkuPicker, useAllocName } from './purchase-orders';
 
 // =====================================================================
 //  v66: BẢNG TRƯỢT CHI TIẾT ĐỀ XUẤT / PO (mở từ danh sách, hàng chờ duyệt, đơn bán, dự án)
 //  - Nút theo trạng thái và quyền: người đề xuất, Phòng Mua (po.manage), Ban Lãnh Đạo (qua hàng chờ duyệt / bộ máy quy trình)
 //  - Thao tác cần lý do (từ chối, hủy, trả lại, dời ngày về, chốt thiếu) nhập ngay ở chân bảng, không mở popup chồng
 //  - Nhập kho từng phần ngay trong bảng: Đặt / Đã nhận / Còn thiếu / Nhận lần này
+//  v68: nghiệp vụ Phòng Mua (NCC, đơn giá mua, điều khoản, tạm ứng, ngày về, so sánh báo giá) chỉ nhập ở khối
+//  "Xử lý mua hàng" trong bảng này, khi Phòng Mua đã "Nhận xử lý" (PURCHASING_REVIEW). Form đề xuất chỉ còn phần người đề xuất.
 // =====================================================================
+
+const MAX_FILE = 10 * 1024 * 1024;
 
 export function PoStatusChip({ po }: { po: VendorPO }) {
   const s = PO_STATUS[poStatusOf(po)];
@@ -83,8 +88,12 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
   const [shipForm, setShipForm] = useState<{ shipmentId?: string } | null>(null);
   const [allocSku, setAllocSku] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  /** v68: khối Xử lý mua hàng còn thay đổi chưa lưu → khóa Duyệt / Trình BLĐ */
+  const [dirty, setDirty] = useState(false);
   const po = pos.find((p) => p.id === id);
   if (!po || !me) return null;
+  // v68: sửa nháp mở form thay cho bảng trượt (không chồng popup); đóng form thì quay lại bảng trượt
+  if (form) return <PurchaseFormModal id={po.id} onClose={() => setForm(false)} />;
 
   const today = todayISO();
   const st = poStatusOf(po);
@@ -96,6 +105,10 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
   const alert = etaAlert(po, today);
   const curEta = poEta(po);
   const preOrder = st === 'PENDING_PURCHASING' || st === 'PURCHASING_REVIEW';
+  /** Chưa vào bước Phòng Mua xử lý: chưa có NCC chốt, giá, điều khoản, ngày về */
+  const prOnly = st === 'DRAFT' || st === 'PENDING_PURCHASING';
+  /** Khối Xử lý mua hàng (sửa trực tiếp trong bảng trượt) */
+  const buyPanel = buyer && st === 'PURCHASING_REVIEW';
   const orderErrs = poOrderErrors(po);
   const route = buyer && preOrder && !orderErrs.length ? purchaseRouting(po, { cfg: purchaseCfg, pos, skus, viewCost }) : null;
   const hub = st === 'PENDING_BOD' ? hubOf('PURCHASE', po.id) : undefined;
@@ -149,17 +162,19 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
 
   // ---- Nút ở chân theo trạng thái / quyền ----
   const buttons: ReactNode[] = [];
-  if (st === 'DRAFT' && (isReq || buyer)) buttons.push(B('Xóa nháp', remove, { icon: Trash2, danger: true }), B('Sửa', () => setForm(true), { icon: Pencil }), B(buyer ? 'Gửi và xử lý' : 'Gửi Phòng Mua', () => act({ type: 'SUBMIT' }), { icon: Send, primary: true }));
+  if (st === 'DRAFT' && (isReq || buyer)) buttons.push(B('Xóa nháp', remove, { icon: Trash2, danger: true }), B('Sửa', () => setForm(true), { icon: Pencil }), B('Gửi đề xuất', () => act({ type: 'SUBMIT' }), { icon: Send, primary: true }));
   if (st === 'PENDING_PURCHASING') {
     if (isReq && !po.buyerId) buttons.push(B('Rút về nháp', () => act({ type: 'WITHDRAW' }), { icon: Undo2 }));
     if (isReq || buyer) buttons.push(B('Hủy đề xuất', () => open('cancel'), { icon: XCircle, danger: true }));
-    if (buyer) buttons.push(B('Từ chối', () => open('reject'), { danger: true }), B('Sửa', () => setForm(true), { icon: Pencil }), B('Nhận xử lý', () => act({ type: 'TAKE' }), { icon: Check, primary: true }));
+    // v68: Phòng Mua nhận xử lý trước, rồi mới nhập NCC / giá / điều khoản ở khối Xử lý mua hàng
+    if (buyer) buttons.push(B('Từ chối', () => open('reject'), { danger: true }), B('Nhận xử lý', () => act({ type: 'TAKE' }), { icon: Check, primary: true }));
   }
   if (st === 'PURCHASING_REVIEW') {
     if (isReq || buyer) buttons.push(B('Hủy', () => open('cancel'), { icon: XCircle, danger: true }));
     if (buyer) {
-      buttons.push(B('Từ chối', () => open('reject'), { danger: true }), B('Sửa', () => setForm(true), { icon: Pencil }));
-      if (orderErrs.length) buttons.push(B('Duyệt & Đặt hàng ngay', () => undefined, { primary: true, disabled: true, title: `Cần bổ sung: ${orderErrs.join('; ')}` }));
+      buttons.push(B('Từ chối', () => open('reject'), { danger: true }));
+      if (dirty) buttons.push(B(route && !route.ok ? 'Trình Ban Lãnh Đạo duyệt' : 'Duyệt & Đặt hàng ngay', () => undefined, { primary: true, disabled: true, title: 'Lưu thông tin mua hàng trước' }));
+      else if (orderErrs.length) buttons.push(B('Duyệt & Đặt hàng ngay', () => undefined, { primary: true, disabled: true, title: `Cần bổ sung: ${orderErrs.join('; ')}` }));
       else if (route?.ok) buttons.push(B('Duyệt & Đặt hàng ngay', () => act({ type: 'APPROVE' }), { icon: Check, primary: true }));
       else buttons.push(B('Trình Ban Lãnh Đạo duyệt', () => act({ type: 'SUBMIT_BOD' }), { icon: Send, primary: true }));
     }
@@ -201,7 +216,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
     <>
       <Drawer
         size="lg"
-        title={po.vendor || 'Chưa chọn nhà cung cấp'}
+        title={prOnly ? 'Đề xuất mua hàng' : po.vendor || 'Chưa chọn nhà cung cấp'}
         eyebrow={`${po.code} · đề xuất bởi ${userName(requester) || '—'}`}
         badge={<span className="flex flex-wrap gap-1.5"><PoStatusChip po={po} /><PoEtaChip po={po} today={today} /></span>}
         onClose={onClose}
@@ -220,11 +235,9 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
         {st === 'CANCELLED' && (po.cancelReason || legacy) && box('muted', <p><b>Đã hủy{po.cancelledBy ? ` bởi ${userName(po.cancelledBy)}` : ''}</b>{po.cancelReason ? `: ${po.cancelReason}` : ''}</p>)}
         {po.closedShortReason && box('muted', <p><b>Chốt thiếu hàng:</b> {po.closedShortReason}</p>)}
         {po.selfLog && box('muted', <p>Giám đốc duy nhất tự duyệt đơn này (đã ghi nhật ký bảo mật).</p>)}
-        {buyer && preOrder && (orderErrs.length ? box('muted', <p><b>Cần bổ sung trước khi đặt hàng:</b> {orderErrs.join('; ')}. Bấm "Sửa".</p>) : route && (route.ok
-          ? box('teal', <p><b>Trong thẩm quyền Phòng Mua</b> ({vnd(route.total)}). Bấm "Duyệt & Đặt hàng ngay".</p>)
-          : box('orange', <><p className="font-semibold">Vượt thẩm quyền Phòng Mua, cần trình Ban Lãnh Đạo:</p><ul className="mt-1 list-disc pl-5">{route.reasons.map((r) => <li key={r.code + (r.sku ?? '')}>{r.text}</li>)}</ul></>)))}
+        {buyer && st === 'PENDING_PURCHASING' && box('muted', <p>Bấm <b>"Nhận xử lý"</b> để nhập nhà cung cấp, đơn giá mua, điều khoản thanh toán, tạm ứng, ngày về dự kiến và so sánh báo giá.</p>)}
 
-        {/* ---- Thông tin ---- */}
+        {/* ---- Thông tin (trước khi Phòng Mua xử lý chỉ hiện phần của người đề xuất) ---- */}
         <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
           {row('Người đề xuất', userName(requester) || '—')}
           {row('Ngày đề xuất', po.requestedAt ? fmtDate(iso(new Date(po.requestedAt))) : fmtDate(po.orderDate))}
@@ -235,18 +248,40 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
           {/* v67: vật tư cho lệnh chuyển đổi: hàng về được giữ ngay cho lệnh */}
           {conv && row('Lệnh chuyển đổi', <button className="text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { onClose(); setOpenConv(conv.id); }}>{conv.code}: {conv.sourceSku} → {conv.targetSku}</button>)}
           {row('Mục đích', PO_PURPOSE[po.purpose])}
-          {row('Giá trị', <span className="font-medium tabular-nums">{total ? vnd(total) : 'chưa có đơn giá'}</span>)}
-          {row('Điều khoản thanh toán', po.paymentTerms || '—')}
-          {row('Tạm ứng', po.advancePct ? `${po.advancePct}%` : '—')}
-          {row('Ngày đặt hàng', inbound || st === 'COMPLETED' ? fmtDate(po.orderDate) : '—')}
-          {row('Ngày về gốc', po.etaOriginal ? fmtDate(po.etaOriginal) : legacy ? fmtDate(po.expectedDate) : '—')}
-          {row('Ngày về hiện tại', curEta ? <span className={cn('tabular-nums', alert?.level === 'OVERDUE' && 'font-semibold text-[rgb(var(--danger-fg))]')}>{fmtDate(curEta)}</span> : '—')}
-          {row('Người duyệt', po.approvedBy ? `${userName(po.approvedBy)}${po.approvedAt ? `, ${fmtDT(new Date(po.approvedAt).toISOString())}` : ''}` : '—')}
-          {po.note && <div className="sm:col-span-2">{row('Ghi chú', po.note)}</div>}
+          {prOnly ? row('Nhà cung cấp gợi ý', po.vendor || '—') : <>
+            {row('Giá trị', <span className="font-medium tabular-nums">{total ? vnd(total) : 'chưa có đơn giá'}</span>)}
+            {row('Điều khoản thanh toán', po.paymentTerms || '—')}
+            {row('Tạm ứng', po.advancePct ? `${po.advancePct}%` : '—')}
+            {row('Ngày đặt hàng', inbound || st === 'COMPLETED' ? fmtDate(po.orderDate) : '—')}
+            {row('Ngày về gốc', po.etaOriginal ? fmtDate(po.etaOriginal) : legacy ? fmtDate(po.expectedDate) : '—')}
+            {row('Ngày về hiện tại', curEta ? <span className={cn('tabular-nums', alert?.level === 'OVERDUE' && 'font-semibold text-[rgb(var(--danger-fg))]')}>{fmtDate(curEta)}</span> : '—')}
+            {row('Người duyệt', po.approvedBy ? `${userName(po.approvedBy)}${po.approvedAt ? `, ${fmtDT(new Date(po.approvedAt).toISOString())}` : ''}` : '—')}
+          </>}
+          {po.note && <div className="sm:col-span-2">{row(prOnly ? 'Ghi chú yêu cầu kỹ thuật' : 'Ghi chú', po.note)}</div>}
         </dl>
 
-        {/* ---- Dòng hàng ---- */}
-        <section className="mt-5">
+        {/* ---- v68: Phòng Mua xử lý ngay trong bảng trượt ---- */}
+        {buyPanel && <BuyerPanel key={`${po.id}-${po.revisions?.length ?? 0}`} po={po} onDirty={setDirty} />}
+
+        {/* ---- Dòng hàng (chỉ xem; khi Phòng Mua đang xử lý thì sửa ở khối trên) ---- */}
+        {!buyPanel && prOnly && (
+          <section className="mt-5">
+            <h3 className="mb-2 text-sm font-semibold">Mặt hàng ({po.lines.length})</h3>
+            <table className="dt w-full text-[13px]">
+              <thead className="text-xs text-[rgb(var(--muted))]"><tr className="border-b border-[rgb(var(--line))] text-left"><th className="py-1.5 pr-2 font-medium">Mã SKU</th><th className="px-2 font-medium">Tên hàng</th><th className="pl-2 text-right font-medium">Số lượng</th></tr></thead>
+              <tbody>
+                {po.lines.map((l) => (
+                  <tr key={l.sku} className="border-b border-[rgb(var(--ink)/0.05)]">
+                    <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-xs">{l.sku}</td>
+                    <td className="px-2"><span className="block max-w-[320px] truncate" title={skuOf(l.sku)?.name}>{skuOf(l.sku)?.name ?? 'SKU đã xóa'}</span></td>
+                    <td className="pl-2 text-right tabular-nums">{l.qty.toLocaleString('vi-VN')} {skuOf(l.sku)?.unit ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+        {!buyPanel && !prOnly && <section className="mt-5">
           <h3 className="mb-2 text-sm font-semibold">Mặt hàng ({po.lines.length})</h3>
           <div className="overflow-x-auto">
             <table className="dt w-full min-w-[640px] text-[13px]">
@@ -284,7 +319,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
               {po.lines.filter((l) => l.allocations.length).map((l) => <li key={l.sku}><span className="font-mono">{l.sku}</span> giữ chỗ: {l.allocations.map((a) => `${allocName(a)} ${a.qty.toLocaleString('vi-VN')}`).join('; ')} <button className="ml-1 text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => setAllocSku(l.sku)}>Phân bổ</button></li>)}
             </ul>
           )}
-        </section>
+        </section>}
 
         {/* ---- Đợt hàng về ---- */}
         {(inbound || po.shipments.length > 0) && (
@@ -332,8 +367,8 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
           </section>
         )}
 
-        {/* ---- So sánh báo giá ---- */}
-        {(po.quotes?.length || po.quoteNote) ? (
+        {/* ---- So sánh báo giá (chỉ xem; Phòng Mua đang xử lý thì sửa ở khối Xử lý mua hàng) ---- */}
+        {!buyPanel && (po.quotes?.length || po.quoteNote) ? (
           <section className="mt-5">
             <h3 className="mb-2 text-sm font-semibold">So sánh báo giá NCC</h3>
             {!!po.quotes?.length && (
@@ -357,7 +392,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
         ) : null}
 
         {/* ---- Lịch sử chỉnh sửa (Phòng Mua) ---- */}
-        <section className="mt-5">
+        {!(prOnly && !po.revisions?.length) && <section className="mt-5">
           <h3 className="mb-2 text-sm font-semibold">Lịch sử chỉnh sửa ({po.revisions?.length ?? 0})</h3>
           {po.revisions?.length ? (
             <div className="overflow-x-auto">
@@ -379,7 +414,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
               </table>
             </div>
           ) : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có thay đổi của Phòng Mua.</p>}
-        </section>
+        </section>}
 
         {/* ---- Lịch sử dời ngày về ---- */}
         {!!po.etaHistory?.length && (
@@ -403,12 +438,194 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
         )}
         {!buyer && !isReq && preOrder && <p className="mt-4 text-xs text-[rgb(var(--muted))]">Phòng Mua (quyền "Tạo / sửa PO") xử lý đề xuất này.</p>}
       </Drawer>
-      {form && <PurchaseFormModal id={po.id} onClose={() => setForm(false)} />}
       {legacyForm && <POFormModal id={po.id} onClose={() => setLegacyForm(false)} />}
       {shipForm && <ShipmentModal poId={po.id} shipmentId={shipForm.shipmentId} onClose={() => setShipForm(null)} />}
       {allocSku && <AllocationModal poId={po.id} sku={allocSku} onClose={() => setAllocSku(null)} />}
       {confirm && <ConfirmDialog {...confirm} onClose={() => setConfirm(null)} />}
     </>
+  );
+}
+
+/**
+ * v68: khối "Xử lý mua hàng" — chỉ Phòng Mua (po.manage), chỉ khi đề xuất đã được nhận xử lý (PURCHASING_REVIEW).
+ * Nhập / sửa NCC, đơn giá mua, số lượng, dòng hàng, điều khoản thanh toán, tạm ứng, ngày về dự kiến, so sánh 2–3 báo giá.
+ * Thẩm quyền tính ngay khi nhập (cùng công thức máy chủ); mỗi thay đổi ghi lịch sử, đổi NCC / giá / dời ngày về bắt buộc lý do (EDIT v66).
+ */
+function BuyerPanel({ po, onDirty }: { po: VendorPO; onDirty: (dirty: boolean) => void }) {
+  const { pos, skus, me, canDo, org, notify, purchaseCfg, poAction, salesOrders } = useApp();
+  const viewCost = canDo('price.viewCost');
+  const [vendor, setVendor] = useState(po.vendor ?? '');
+  const [lines, setLines] = useState<PoLine[]>(() => po.lines.map((l) => ({ ...l })));
+  const [paymentTerms, setPaymentTerms] = useState(po.paymentTerms ?? '');
+  const [advancePct, setAdvancePct] = useState<number>(po.advancePct ?? 0);
+  const [etaOriginal, setEtaOriginal] = useState(po.etaOriginal ?? '');
+  const [quotes, setQuotes] = useState<PoQuote[]>(po.quotes ?? []);
+  const [quoteNote, setQuoteNote] = useState(po.quoteNote ?? '');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reset = () => { setVendor(po.vendor ?? ''); setLines(po.lines.map((l) => ({ ...l }))); setPaymentTerms(po.paymentTerms ?? ''); setAdvancePct(po.advancePct ?? 0); setEtaOriginal(po.etaOriginal ?? ''); setQuotes(po.quotes ?? []); setQuoteNote(po.quoteNote ?? ''); setReason(''); };
+
+  const so = salesOrders.find((o) => o.id === po.salesOrderId);
+  const setLine = (i: number, p: Partial<PoLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  /** Dòng thêm mới giữ chỗ theo liên kết của đề xuất; dòng 1 đích giữ chỗ đi theo số lượng */
+  const fixAlloc = (l: PoLine): PoLine => {
+    if (l.allocations.length === 1) return { ...l, allocations: [{ ...l.allocations[0], qty: l.qty }] };
+    if (l.allocations.length || po.lines.some((x) => x.sku === l.sku)) return l;
+    const lead = po.projectId || so?.leadId;
+    if (lead) return { ...l, allocations: [{ kind: 'LEAD', refId: lead, qty: l.qty }] };
+    if (so?.customerId) return { ...l, allocations: [{ kind: 'CUSTOMER', refId: so.customerId, qty: l.qty }] };
+    return l;
+  };
+  const clean = lines.filter((l) => l.sku);
+  const patch: PoEditable = {
+    vendor, lines: clean.map(fixAlloc), purpose: po.purpose, note: po.note, neededBy: po.neededBy, salesOrderId: po.salesOrderId, projectId: po.projectId,
+    paymentTerms, advancePct: advancePct || undefined, etaOriginal: etaOriginal || undefined, quotes: quotes.filter((q) => q.vendor.trim() || q.amount || q.file), quoteNote,
+  };
+  const preview = applyEdit(po, patch);
+  const revs = me ? poDiff(po, { ...patch, vendor: vendorClean(vendor) }, me.id, reason.trim(), Date.now()) : [];
+  const needReason = revNeedsReason(revs);
+  const quotesChanged = JSON.stringify(patch.quotes ?? []) !== JSON.stringify(po.quotes ?? []) || quoteNote.trim() !== (po.quoteNote ?? '').trim();
+  const dirty = revs.length > 0 || quotesChanged;
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
+
+  const errs: string[] = [...poRequestErrors({ lines: clean.length ? clean : lines })];
+  if (etaOriginal && !isDate(etaOriginal)) errs.push('Ngày về dự kiến không hợp lệ');
+  if (advancePct < 0 || advancePct > 100) errs.push('Tạm ứng trong khoảng 0–100%');
+  if (needReason && reason.trim().length < 3) errs.push('Nhập lý do thay đổi');
+  const missing = poOrderErrors(preview);
+  const route = !missing.length ? purchaseRouting(preview, { cfg: purchaseCfg, pos, skus, viewCost }) : null;
+  const total = clean.reduce((a, l) => a + l.qty * l.unitPrice, 0);
+
+  const vk = vendorKey(vendor);
+  const vendorTag = !vk ? null : vendorApproved(purchaseCfg, vendor) ? <Chip tone="teal">NCC chuẩn</Chip> : vendorHasHistory(pos, vendor, po.id) ? <Chip tone="muted">Đã từng đặt</Chip> : <Chip tone="orange">NCC mới</Chip>;
+  const vendorOpts = Array.from(new Map([...purchaseCfg.approvedVendors, ...pos.map((p) => p.vendor)].filter((v) => vendorKey(v)).map((v) => [vendorKey(v), vendorClean(v)])).values()).sort((a, b) => a.localeCompare(b, 'vi'));
+  const emptyPrice = clean.filter((l) => !(l.unitPrice > 0) && (skus.find((k) => k.sku === l.sku)?.costPrice ?? 0) > 0);
+
+  const attach = async (i: number, f: File) => {
+    if (!CLOUD_ON) return notify('Cần kết nối máy chủ để đính kèm báo giá (tệp lưu ở kho riêng của doanh nghiệp)', 'orange');
+    if (f.size > MAX_FILE) return notify(`${f.name} lớn hơn 10 MB`, 'orange');
+    setBusy(true);
+    try {
+      const up = await cloud.uploadAttachment(org.id, `supply/${po.id}`, f, f.name);
+      setQuotes((qs) => qs.map((q, j) => (j === i ? { ...q, file: { name: f.name, url: `${ATTACH_PREFIX}${up.path}`, path: up.path, size: f.size } } : q)));
+    } catch (e) { notify(e instanceof CloudError ? cloudMessage(e) : `Không tải được ${f.name}`, 'red'); }
+    finally { setBusy(false); }
+  };
+  const save = () => {
+    if (errs.length) return notify(errs[0], 'red');
+    if (busy || !dirty) return;
+    poAction(po.id, { type: 'EDIT', patch, reason });
+  };
+
+  return (
+    <section className="mt-5 rounded-lg border border-[rgb(var(--line))] p-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Xử lý mua hàng (Phòng Mua)</h3>
+        {dirty && <span className="text-xs text-[rgb(var(--accent-fg))]">Có thay đổi chưa lưu</span>}
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <Field label="Nhà cung cấp *" className="sm:col-span-2">
+          <div className="flex items-center gap-2">
+            <input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} list="po-buy-vendor-list" placeholder="Tên NCC" />
+            {vendorTag}
+          </div>
+        </Field>
+        <datalist id="po-buy-vendor-list">{vendorOpts.map((v) => <option key={v} value={v} />)}</datalist>
+        <Field label="Ngày về dự kiến *" className="sm:col-span-2" hint={po.neededBy && etaOriginal > po.neededBy ? `Trễ so với ngày cần hàng ${fmtDate(po.neededBy)}` : po.neededBy ? `Cần hàng trước ${fmtDate(po.neededBy)}` : undefined}>
+          <input className={inputCls} type="date" value={etaOriginal} onChange={(e) => setEtaOriginal(e.target.value)} />
+        </Field>
+        <Field label="Điều khoản thanh toán" className="sm:col-span-3"><input className={inputCls} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} placeholder="VD: tạm ứng 30%, còn lại 30 ngày sau giao" /></Field>
+        <Field label="Tạm ứng (%)"><input className={cn(inputCls, 'text-right tabular-nums')} type="number" min={0} max={100} value={advancePct || ''} onChange={(e) => setAdvancePct(Number(e.target.value))} /></Field>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-[13px] font-semibold">Mặt hàng & đơn giá mua</h4>
+        {viewCost && emptyPrice.length > 0 && <button className={cn(btnGhost, btnSm)} onClick={() => setLines((ls) => ls.map((l) => (l.sku && !(l.unitPrice > 0) ? { ...l, unitPrice: skus.find((k) => k.sku === l.sku)?.costPrice ?? 0 } : l)))}>Điền theo giá vốn ({emptyPrice.length})</button>}
+      </div>
+      <div className="mt-2 overflow-x-auto">
+        <table className="dt w-full min-w-[600px] text-[13px]">
+          <thead className="text-xs text-[rgb(var(--muted))]"><tr className="border-b border-[rgb(var(--line))] text-left"><th className="py-1.5 pr-2 font-medium">Mã SKU / tên hàng</th><th className="px-2 text-right font-medium">Số lượng</th><th className="px-2 text-right font-medium">Đơn giá mua</th><th className="px-2 text-right font-medium">Thành tiền</th><th className="w-8" /></tr></thead>
+          <tbody>
+            {lines.map((l, i) => {
+              const k = skus.find((s) => s.sku === l.sku);
+              const isNew = !po.lines.some((x) => x.sku === l.sku);
+              return (
+                <tr key={i} className="border-b border-[rgb(var(--ink)/0.05)] align-top">
+                  <td className="py-1.5 pr-2">
+                    {isNew ? <SkuPicker value={l.sku} exclude={lines.filter((_, j) => j !== i).map((x) => x.sku)} onChange={(sku) => setLine(i, { sku })} />
+                      : <><span className="font-mono text-xs">{l.sku}</span><span className="block max-w-[260px] truncate text-[rgb(var(--fg2))]" title={k?.name}>{k?.name ?? 'SKU đã xóa'}</span></>}
+                    {k && <span className="block text-[11px] text-[rgb(var(--muted))]">{k.unit}, tồn {k.stock.toLocaleString('vi-VN')}{viewCost && k.costPrice ? `, giá vốn ${k.costPrice.toLocaleString('vi-VN')}` : ''}{k.supplier ? `, NCC thường mua: ${k.supplier}` : ''}</span>}
+                  </td>
+                  <td className="px-2"><input className={cn(inputBase, 'ml-auto w-20 py-1 text-right text-xs tabular-nums')} type="number" min={0} value={l.qty || ''} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label={`Số lượng ${l.sku || `dòng ${i + 1}`}`} /></td>
+                  <td className="px-2"><input className={cn(inputBase, 'ml-auto w-32 py-1 text-right text-xs tabular-nums')} inputMode="numeric" placeholder="Đơn giá" value={l.unitPrice ? new Intl.NumberFormat('vi-VN').format(l.unitPrice) : ''} onChange={(e) => setLine(i, { unitPrice: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label={`Đơn giá mua ${l.sku || `dòng ${i + 1}`}`} /></td>
+                  <td className="px-2 pt-2 text-right tabular-nums text-[rgb(var(--fg2))]">{l.qty && l.unitPrice ? (l.qty * l.unitPrice).toLocaleString('vi-VN') : '—'}</td>
+                  <td className="pt-1"><button className="flex w-8 justify-center pt-1 text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))] disabled:opacity-40" disabled={lines.length <= 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label={`Bỏ dòng ${l.sku || i + 1}`}><Trash2 className="h-4 w-4" /></button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot><tr><td className="pt-2" colSpan={3}><button className={cn(btnGhost, btnSm)} onClick={() => setLines((ls) => [...ls, { sku: '', qty: 0, unitPrice: 0, allocations: [] }])}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm mặt hàng</button></td><td className="px-2 pt-2 text-right font-semibold tabular-nums">{total ? vnd(total) : '—'}</td><td /></tr></tfoot>
+        </table>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <h4 className="text-[13px] font-semibold">So sánh báo giá NCC <span className="font-normal text-[rgb(var(--muted))]">(2–3 báo giá)</span></h4>
+        <button className={cn(btnGhost, btnSm)} disabled={quotes.length >= 3} onClick={() => setQuotes((qs) => [...qs, { id: uid('pq'), vendor: '', amount: 0 }])}><Plus className="h-3.5 w-3.5" aria-hidden />Thêm báo giá</button>
+      </div>
+      {quotes.length > 0 && (
+        <div className="mt-2 space-y-2">
+          {quotes.map((q, i) => (
+            <div key={q.id} className="grid grid-cols-12 items-center gap-2 rounded bg-[rgb(var(--raised))] p-2">
+              <input className={cn(inputBase, 'col-span-12 py-1.5 text-xs sm:col-span-3')} list="po-buy-vendor-list" placeholder="NCC" value={q.vendor} onChange={(e) => setQuotes((qs) => qs.map((x, j) => (j === i ? { ...x, vendor: e.target.value } : x)))} aria-label="NCC báo giá" />
+              <div className="col-span-6 sm:col-span-3"><MoneyInput value={q.amount} onChange={(n) => setQuotes((qs) => qs.map((x, j) => (j === i ? { ...x, amount: n } : x)))} label="Tổng báo giá" /></div>
+              <input className={cn(inputBase, 'col-span-6 py-1.5 text-right text-xs tabular-nums sm:col-span-2')} type="number" min={0} placeholder="Giao (ngày)" value={q.leadDays ?? ''} onChange={(e) => setQuotes((qs) => qs.map((x, j) => (j === i ? { ...x, leadDays: e.target.value ? Number(e.target.value) : undefined } : x)))} aria-label="Thời gian giao (ngày)" />
+              <input className={cn(inputBase, 'col-span-12 py-1.5 text-xs sm:col-span-2')} placeholder="Ghi chú" value={q.note ?? ''} onChange={(e) => setQuotes((qs) => qs.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)))} aria-label="Ghi chú báo giá" />
+              <div className="col-span-10 flex min-w-0 items-center gap-1 sm:col-span-1">
+                {q.file ? (
+                  <button className="truncate text-xs text-[rgb(var(--secondary-fg))] hover:underline" title={q.file.name} onClick={() => void openAttachment(q.file!)}>{q.file.name}</button>
+                ) : (
+                  <label className={cn(btnGhost, btnSm, 'cursor-pointer px-2')} title="Đính kèm báo giá (PDF, ảnh)">
+                    <Paperclip className="h-3.5 w-3.5" aria-hidden /><span className="sr-only">Đính kèm</span>
+                    <input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void attach(i, f); }} />
+                  </label>
+                )}
+              </div>
+              <button className="col-span-2 flex justify-center text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))] sm:col-span-1" onClick={() => setQuotes((qs) => qs.filter((_, j) => j !== i))} aria-label="Bỏ báo giá"><X className="h-4 w-4" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+      <Field label="Nhận xét so sánh báo giá" className="mt-3"><textarea className={cn(inputCls, 'min-h-14')} value={quoteNote} onChange={(e) => setQuoteNote(e.target.value)} placeholder="VD: chọn NCC A vì giá thấp hơn 4%, giao sớm 5 ngày" /></Field>
+
+      {missing.length > 0 ? (
+        <p className="mt-3 rounded-lg bg-[rgb(var(--raised))] px-3 py-2 text-[13px] text-[rgb(var(--fg2))]"><b>Cần đủ trước khi đặt hàng:</b> {missing.join('; ')}.</p>
+      ) : route && (
+        <div className={cn('mt-3 rounded-lg px-3 py-2.5 text-[13px]', route.ok ? 'bg-[rgb(var(--ok)/0.1)]' : 'bg-[rgb(var(--accent)/0.08)]')} role="status">
+          {route.ok ? <p><b>Trong thẩm quyền Phòng Mua</b> ({vnd(route.total)}). {dirty ? 'Lưu rồi bấm "Duyệt & Đặt hàng ngay".' : 'Bấm "Duyệt & Đặt hàng ngay".'}</p> : (
+            <>
+              <p className="font-semibold">Vượt thẩm quyền Phòng Mua, cần trình Ban Lãnh Đạo:</p>
+              <ul className="mt-1 list-disc pl-5">{route.reasons.map((r) => <li key={r.code + (r.sku ?? '')}>{r.text}</li>)}</ul>
+            </>
+          )}
+        </div>
+      )}
+
+      {revs.length > 0 && (
+        <div className="mt-3 rounded-lg border border-[rgb(var(--line))] p-3">
+          <p className="text-[13px] font-semibold">Thay đổi sẽ ghi vào lịch sử ({revs.length})</p>
+          <ul className="mt-1 space-y-0.5 text-[12.5px] text-[rgb(var(--fg2))]">
+            {revs.map((r, i) => <li key={i}>{REV_FIELD[r.field]}{r.sku ? ` ${r.sku}` : ''}: {fmtVal(r.oldValue, r.field)} → {fmtVal(r.newValue, r.field)}</li>)}
+          </ul>
+          <Field label={needReason ? 'Lý do thay đổi *' : 'Lý do thay đổi'} className="mt-2"><textarea className={cn(inputCls, 'min-h-14')} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: NCC gợi ý hết hàng, chuyển sang NCC B giá tương đương" /></Field>
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <button className={btnGhost} disabled={!dirty || busy} onClick={reset}><RotateCcw className="h-4 w-4" aria-hidden />Hoàn tác</button>
+        <button className={btnPrimary} disabled={!dirty || busy || errs.length > 0} title={errs[0]} onClick={save}><Save className="h-4 w-4" aria-hidden />Lưu thông tin mua hàng</button>
+      </div>
+    </section>
   );
 }
 

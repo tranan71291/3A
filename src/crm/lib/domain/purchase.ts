@@ -179,6 +179,49 @@ export function poQuickMatch(po: VendorPO, q: PoQuick, today: string): boolean {
   return true;
 }
 
+// ---------------- v68: tách danh sách Đề xuất (PR) / Đơn đặt hàng (PO) ----------------
+/** Tab "Đề xuất mua hàng (PR)": việc của người đề xuất và Phòng Mua trước khi đặt hàng, kể cả đề xuất bị từ chối / hủy */
+export const PR_TAB: readonly PoStatus[] = ['DRAFT', 'PENDING_PURCHASING', 'PURCHASING_REVIEW', 'PENDING_BOD', 'REJECTED', 'CANCELLED'];
+/** Tab "Đơn đặt hàng (PO)": đơn đã duyệt mua */
+export const PO_TAB: readonly PoStatus[] = ['APPROVED_ORDERED', 'PARTIAL_RECEIVED', 'COMPLETED'];
+/**
+ * Đơn thuộc tab nào. Riêng PO đã đặt rồi mới hủy (có người duyệt đặt hàng, hoặc PO cũ trước v66) là chứng từ của Phòng Mua:
+ * nằm ở tab PO (lọc "Đã hủy"), không lẫn với đề xuất bị hủy.
+ */
+export function poStage(po: VendorPO): 'PR' | 'PO' {
+  const st = poStatusOf(po);
+  if (PO_TAB.includes(st)) return 'PO';
+  if (st === 'CANCELLED' && (!po.status || !!po.approvedAt)) return 'PO';
+  return 'PR';
+}
+
+export type PrQuick = 'ALL' | 'MINE' | 'DRAFT' | 'WAIT_BUY' | 'WAIT_BOD' | 'CLOSED';
+export const PR_QUICK: { id: PrQuick; label: string }[] = [
+  { id: 'ALL', label: 'Tất cả' }, { id: 'MINE', label: 'Của tôi' }, { id: 'DRAFT', label: 'Nháp' }, { id: 'WAIT_BUY', label: 'Chờ Phòng Mua' }, { id: 'WAIT_BOD', label: 'Chờ BOD duyệt' }, { id: 'CLOSED', label: 'Từ chối / hủy' },
+];
+export function prQuickMatch(po: VendorPO, q: PrQuick, meId: string | undefined): boolean {
+  const st = poStatusOf(po);
+  if (q === 'MINE') return !!meId && (po.requestedBy ?? po.createdBy) === meId;
+  if (q === 'DRAFT') return st === 'DRAFT';
+  if (q === 'WAIT_BUY') return st === 'PENDING_PURCHASING' || st === 'PURCHASING_REVIEW';
+  if (q === 'WAIT_BOD') return st === 'PENDING_BOD';
+  if (q === 'CLOSED') return st === 'REJECTED' || st === 'CANCELLED';
+  return true;
+}
+
+export type PoListQuick = 'ALL' | 'INBOUND' | 'OVERDUE' | 'COMPLETED' | 'CANCELLED';
+export const PO_LIST_QUICK: { id: PoListQuick; label: string }[] = [
+  { id: 'ALL', label: 'Tất cả' }, { id: 'INBOUND', label: 'Đang về' }, { id: 'OVERDUE', label: 'Trễ hạn' }, { id: 'COMPLETED', label: 'Hoàn tất' }, { id: 'CANCELLED', label: 'Đã hủy' },
+];
+export function poListQuickMatch(po: VendorPO, q: PoListQuick, today: string): boolean {
+  const st = poStatusOf(po);
+  if (q === 'INBOUND') return PO_INBOUND.includes(st);
+  if (q === 'OVERDUE') return etaAlert(po, today)?.level === 'OVERDUE';
+  if (q === 'COMPLETED') return st === 'COMPLETED';
+  if (q === 'CANCELLED') return st === 'CANCELLED';
+  return true;
+}
+
 // ---------------- Nhận hàng ----------------
 /** Tiến độ nhận từng dòng: đặt / đã nhận / còn thiếu / chưa lên lịch đợt */
 export const poReceiveRows = (po: VendorPO) => po.lines.map((l) => { const s = poLineStats(po, l); return { sku: l.sku, ordered: s.ordered, received: s.received, remaining: s.backorder, unscheduled: s.unscheduled }; });
@@ -273,8 +316,8 @@ export type PoActResult =
 const bad = (error: string): PoActResult => ({ ok: false, error });
 const reasonOk = (s: string | undefined) => (s ?? '').trim().length >= 3;
 
-/** Ghép phần sửa được vào PO (không đụng trạng thái, người duyệt, lịch sử) */
-function applyEdit(po: VendorPO, patch: PoEditable): VendorPO {
+/** Ghép phần sửa được vào PO (không đụng trạng thái, người duyệt, lịch sử). v68: dùng cả ở form sửa nháp (lưu + gửi trong 1 lượt bấm) */
+export function applyEdit(po: VendorPO, patch: PoEditable): VendorPO {
   const eta = patch.etaOriginal || undefined;
   return {
     ...po, vendor: vendorClean(patch.vendor ?? ''), lines: patch.lines.map((l) => ({ ...l, allocations: l.allocations.filter((a) => a.qty > 0) })), purpose: patch.purpose, note: patch.note.trim(),
@@ -308,9 +351,9 @@ export function applyPoAction(po: VendorPO, act: PoAct, ctx: PoActCtx): PoActRes
       if (!isReq && !buyer) return bad('Chỉ người đề xuất gửi được đề xuất này');
       const errs = poRequestErrors(po);
       if (errs.length) return bad(errs.join('; '));
-      if (buyer) return { ok: true, po: { ...po, status: 'PURCHASING_REVIEW', requestedAt: ctx.now, buyerId: me, takenAt: ctx.now }, msg: `${po.code}: đã tạo, Phòng Mua (bạn) đang xử lý`, tell: [] };
+      // v68: mọi đề xuất (kể cả do Phòng Mua / Giám đốc tạo) vào hàng chờ Phòng Mua; Phòng Mua bấm "Nhận xử lý" mới nhập NCC, giá, điều khoản
       return {
-        ok: true, po: { ...po, status: 'PENDING_PURCHASING', requestedAt: ctx.now }, msg: `Đã gửi ${po.code} cho Phòng Mua`,
+        ok: true, po: { ...po, status: 'PENDING_PURCHASING', requestedAt: ctx.now }, msg: buyer ? `Đã gửi ${po.code}. Bấm "Nhận xử lý" để nhập NCC, đơn giá, ngày về` : `Đã gửi ${po.code} cho Phòng Mua`,
         tell: (ctx.buyers ?? []).filter((u) => u !== me).map((to) => ({ to, title: `Đề xuất mua hàng mới: ${po.code}`, body: `${ctx.me.name} đề xuất ${po.lines.length} mặt hàng${po.neededBy ? `, cần trước ${fmtD(po.neededBy)}` : ''}` })),
       };
     }
