@@ -2,6 +2,7 @@
 
 import { type ReactNode, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Printer, Target } from 'lucide-react';
+import { CustLk } from '../../components/entity-link';
 import { Chip, EmptyState, Field, MoneyInput, ProgressBar, SideSheet, Table, Tabs, useSticky } from '../../components/ui';
 import { claimState, scoreLead } from '../../lib/business';
 import { agoText, bizMode, boqTotal, btnGhost, btnPrimary, btnSm, channelOfSource, compact, daysInMonth, deltaPct, inputCls, inScope, isoMs, KPI_CFG_DEFAULT, kpiId, kpiMonthKey, LEAD_STATUS, leadAt, LOST_REASON, median, MKT_CH, MQL_THRESHOLD, paceStatus, PROGRAM_LABEL, ROLE_LABEL, rowCls, salesFunnel, SOURCE_LABEL, splitUnit, ST_NONE, ST_OK, ST_SLOW, ST_WATCH, tdCls, tdFirst, tdLast, TONE_RGB, useApp } from '../../lib/core';
@@ -538,7 +539,7 @@ export function DashSalesTab({ d }: { d: DashData }) {
         </DashPanel>
         <DashPanel title="Khách doanh số cao" sub={`năm ${new Date(d.now).getFullYear()}`} more="Khách hàng" onMore={() => go('customers')}>
           {top.length ? <ul className="divide-y divide-[rgb(var(--line))]">{top.map((c) => { const g = deltaPct(c.ytdRevenue, c.lastYearRevenue); return (
-            <li key={c.id} className="flex items-center gap-3 py-2 first:pt-0"><button className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline" onClick={() => app.openCustomer(c.id)}>{c.name}</button><span className="text-xs text-[rgb(var(--muted))]">{c.tier}</span>
+            <li key={c.id} className="flex items-center gap-3 py-2 first:pt-0"><span className="min-w-0 flex-1 text-sm"><CustLk id={c.id} name={c.name} /></span><span className="text-xs text-[rgb(var(--muted))]">{c.tier}</span>
               <span className="w-20 text-right font-num text-sm tabular-nums">{compact(c.ytdRevenue)}</span>
               <span className={cn('w-14 text-right text-xs tabular-nums', g == null ? 'text-[rgb(var(--faint))]' : g >= 0 ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--danger-fg))]')}>{g == null ? 'Mới' : `${g >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(g))}%`}</span></li>
           ); })}</ul> : <EmptyState text={<>Chưa có doanh số khách hàng</>} compact />}
@@ -687,7 +688,7 @@ export function DashFinTab({ d }: { d: DashData }) {
         <DashPanel title="Vượt hạn mức" badge={over.length} more="Khách hàng" onMore={() => go('customers')}>
           {over.length ? (
             <Table head={['Khách', <span key="d" className="block text-right">Nợ</span>, <span key="h" className="block text-right">Hạn mức</span>, <span key="v" className="block text-right">Vượt</span>]} minW={420} stt={false}>
-              {over.slice(0, 6).map((c) => <tr key={c.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => app.openCustomer(c.id)}><td className={tdFirst}>{c.name}</td><td className={cn(tdCls, 'text-right font-num tabular-nums')}>{compact(c.debt)}</td><td className={cn(tdCls, 'text-right font-num tabular-nums')}>{compact(c.creditLimit)}</td><td className={cn(tdLast, 'text-right font-num tabular-nums text-[rgb(var(--danger-fg))]')}>{compact(c.debt - c.creditLimit)}</td></tr>)}
+              {over.slice(0, 6).map((c) => <tr key={c.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => app.openCustomer(c.id)}><td className={tdFirst}><span className="lk">{c.name}</span></td><td className={cn(tdCls, 'text-right font-num tabular-nums')}>{compact(c.debt)}</td><td className={cn(tdCls, 'text-right font-num tabular-nums')}>{compact(c.creditLimit)}</td><td className={cn(tdLast, 'text-right font-num tabular-nums text-[rgb(var(--danger-fg))]')}>{compact(c.debt - c.creditLimit)}</td></tr>)}
             </Table>
           ) : <EmptyState text={<>Không khách nào vượt hạn mức</>} compact />}
         </DashPanel>

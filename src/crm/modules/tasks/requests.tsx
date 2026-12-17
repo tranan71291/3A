@@ -58,7 +58,7 @@ export function RequestsPanel() {
         {toMe.length > 0 && (
           <SetBlock title="Chờ tôi duyệt" sub={`${toMe.length} đề nghị`}>
             <ul className="divide-y divide-[rgb(var(--line))] text-[13px]">
-              {toMe.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><Code>{r.code}</Code><button className="font-medium hover:underline" onClick={() => setReqOpen(r.id)}>{r.title}</button><span className="text-[rgb(var(--muted))]">{users.find((u) => u.id === r.requesterId)?.name}{r.amount ? ` · ${vnd(r.amount)}` : ''} · bước {runStep(r) + 1}/{r.steps.length}</span><span className="ml-auto flex gap-1.5"><button className={cn(btnGhost, btnSm)} onClick={() => hubOf('REQUEST', r.id)?.approve?.()}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Duyệt</button><button className={cn(btnGhost, btnSm)} onClick={() => setReqOpen(r.id)}>Xem</button></span></li>)}
+              {toMe.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><Code>{r.code}</Code><button className="lk font-medium" onClick={() => setReqOpen(r.id)}>{r.title}</button><span className="text-[rgb(var(--muted))]">{users.find((u) => u.id === r.requesterId)?.name}{r.amount ? ` · ${vnd(r.amount)}` : ''} · bước {runStep(r) + 1}/{r.steps.length}</span><span className="ml-auto flex gap-1.5"><button className={cn(btnGhost, btnSm)} onClick={() => hubOf('REQUEST', r.id)?.approve?.()}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Duyệt</button><button className={cn(btnGhost, btnSm)} onClick={() => setReqOpen(r.id)}>Xem</button></span></li>)}
             </ul>
           </SetBlock>
         )}
@@ -78,7 +78,7 @@ export function RequestsPanel() {
                 <tr key={r.id} className={cn(rowCls, sel.has(r.id) && 'bg-[rgb(var(--accent)/0.05)]')}>
                   <td className={cn(tdFirst, 'w-10')}><input type="checkbox" className="h-4 w-4" checked={sel.has(r.id)} onChange={() => sel.toggle(r.id)} aria-label={`Chọn ${r.code}`} /></td>
                   <td className={tdCls}><Code>{r.code}</Code></td>
-                  <td className={tdCls}><button className="max-w-[260px] truncate text-left hover:underline" onClick={() => setReqOpen(r.id)}>{r.title}</button></td>
+                  <td className={tdCls}><button className="lk" onClick={() => setReqOpen(r.id)}>{r.title}</button></td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{app.wfDef(r.key)?.name ?? ''}</td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{r.amount ? fmtN(r.amount) : '—'}</td>
                   <td className={cn(tdCls, 'text-[13px]')}>{r.status === 'PENDING' ? `${i + 1}/${r.steps.length} · ${r.steps[i]?.name ?? ''}` : r.status === 'APPROVED' ? 'Xong' : '—'}</td>

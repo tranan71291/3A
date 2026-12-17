@@ -7,7 +7,8 @@ import { BulkBar, Fab, MobileRow, Pagination, RowMenu, usePaged, useSelection } 
 import { ConfirmDialog } from '../../components/crud';
 import { ChipFilter, FilterBar, stMatch, useInRange } from '../../components/filters';
 import { ImportModal } from '../../components/import-csv';
-import { Chip, Code, EmptyState, Panel, Table, useSort, useSticky } from '../../components/ui';
+import { CustLk, Lk } from '../../components/entity-link';
+import { Chip, EmptyState, Panel, Table, useSort, useSticky } from '../../components/ui';
 import { scoreLead } from '../../lib/business';
 import { boqIsEstimate, boqTotal, btnGhost, btnSm, compact, digits, findByTax, inputBase, inputCls, LEAD_STATUS, leadDate, lListCols, LOST_REASON, nextCode, todayISO, REGION_LABEL, rowCls, SEGMENT_LABEL, segName, SOURCE_LABEL, tdCls, tdFirst, tdLast, useApp } from '../../lib/core';
 import { downloadCsv, matchEnum } from '../../lib/csv';
@@ -133,8 +134,8 @@ export function DataMktPage({ cfg }: { cfg?: LBlockCfg } = {}) {
             return (
               <tr key={l.id} className={rowCls}>
                 <td className={cn(tdFirst, 'w-10')}><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} aria-label={`Chọn ${l.code}`} /></td>
-                <td className={tdCls} title={`Nhận ${l.receivedDaysAgo === 0 ? 'hôm nay' : `${l.receivedDaysAgo} ngày trước`}`}><Code>{l.code}</Code></td>
-                <td className={tdCls}><span className="block max-w-[240px] truncate font-medium" title={l.company}>{l.company}</span></td>
+                <td className={tdCls} title={`Nhận ${l.receivedDaysAgo === 0 ? 'hôm nay' : `${l.receivedDaysAgo} ngày trước`}`}><Lk kind="lead" id={l.id} className="code-chip">{l.code}</Lk></td>
+                <td className={tdCls}><CustLk id={l.customerId} name={l.company} className="font-medium" /></td>
                 <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[160px] truncate">{l.contact || '—'}</span></td>
                 <td className={cn(tdCls, 'tabular-nums text-[rgb(var(--fg2))]')}>{l.phone || '—'}</td>
                 <td className={cn(tdCls, 'tabular-nums')} title={findByTax(customers, l.taxCode) ? 'Khách hiện hữu' : undefined}>{l.taxCode ? <span className={findByTax(customers, l.taxCode) ? 'text-[rgb(var(--success-fg))]' : ''}>{l.taxCode}</span> : <span className="text-[rgb(var(--faint))]">—</span>}</td>

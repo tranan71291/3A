@@ -2,7 +2,7 @@
 
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { useEscClose, useOverlay } from '../ui';
+import { OverlayBack, useEscClose, useOverlay } from '../ui';
 import { btnGhost, btnPrimary } from '../../lib/core';
 import { cn } from '../../lib/utils';
 import type { PageAction } from './page-header';
@@ -46,7 +46,7 @@ export function SlideOverDrawer({
   footerNote?: ReactNode;
   bodyClassName?: string;
 }) {
-  const ov = useOverlay();
+  const ov = useOverlay(eyebrow && eyebrow.length < 40 ? eyebrow : title);
   useEscClose(ov.id, onClose);
   const panel = useRef<HTMLElement>(null);
   const hid = useId();
@@ -75,6 +75,7 @@ export function SlideOverDrawer({
         className={cn('absolute inset-y-0 right-0 flex w-full flex-col outline-none', WIDTH[size], 'border-l border-[rgb(var(--border))] bg-[rgb(var(--surface))] shadow-[var(--shadow-lg)] motion-safe:animate-[slideIn_.28s_cubic-bezier(.2,.8,.2,1)]')}>
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[rgb(var(--border))] px-6 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
           <div className="min-w-0">
+            <OverlayBack back={ov.back} onClose={onClose} />
             {(eyebrow || badge) && (
               <div className="flex min-h-5 flex-wrap items-center gap-2">
                 {eyebrow && <span className="truncate text-[13px] text-[rgb(var(--muted))]">{eyebrow}</span>}

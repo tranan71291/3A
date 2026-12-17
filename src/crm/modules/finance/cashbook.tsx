@@ -7,8 +7,9 @@ import { removeWithUndo } from '../../app/context';
 import { useIntent } from '../../components/command-palette';
 import { Pagination, RowMenu, usePaged } from '../../components/controls';
 import { ConfirmDialog } from '../../components/crud';
+import { CustLk, Lk, RefText } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, useSticky } from '../../components/ui';
-import { bizMode, btnGhost, btnPrimary, btnSm, C, CASH_ACCOUNT, CASH_IN_CATS, CASH_OUT_CATS, CASH_SRC, cashEff, cashReversed, compact, esc, fmtDate, fmtN, fold, inputCls, isCashReversal, iso, jobCustName, nextCode, rangeBounds, readAsDataUrl, rowCls, saleOwed, salePaid, tdCls, tdFirst, tdLast, tipStyle, todayISO, uid, useApp, vnd } from '../../lib/core';
+import { bizMode, btnGhost, btnPrimary, C, CASH_ACCOUNT, CASH_IN_CATS, CASH_OUT_CATS, CASH_SRC, cashEff, cashReversed, compact, esc, fmtDate, fmtN, fold, inputCls, isCashReversal, iso, jobCustName, nextCode, rangeBounds, readAsDataUrl, rowCls, saleOwed, salePaid, tdCls, tdFirst, tdLast, tipStyle, todayISO, uid, useApp, vnd } from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
 import { allocCost, cashEvent, cashJournal, saleCostEst, saleDirectCost, saleNetRevenue, saleTotals } from '../../lib/getfly';
 import type { CashAccount, CashEntry, CashFile, CashLine, CashSub, CompanyInfo, ConfirmState, PickItem, SalesOrder } from '../../lib/types';
@@ -402,7 +403,7 @@ export function CashEntryModal({ kind, entry, onClose, onAgain, onDelete, bal }:
 
 /** v51.2: xem phiếu (phiếu tự sinh / phiếu đảo): chứng từ gốc, sửa ngày và diễn giải, hủy phiếu thu / chi đơn hàng bằng phiếu đảo */
 export function CashViewModal({ e, onClose }: { e: CashEntry; onClose: () => void }) {
-  const { cashEntries, setCashEntries, salesOrders, setSalesOrders, postCash, company, users, canDo, go, setOpenSale, openJob, notify, audit } = useApp();
+  const { cashEntries, setCashEntries, salesOrders, setSalesOrders, postCash, company, users, canDo, jobs, notify, audit } = useApp();
   const { cfg: acfg } = useAcct();
   const can = canDo('cash.manage');
   const rev = cashReversed(cashEntries, e);
@@ -438,7 +439,6 @@ export function CashViewModal({ e, onClose }: { e: CashEntry; onClose: () => voi
     notify(`Đã hủy ${e.code}, sinh phiếu đảo ${revCode}`, 'orange');
     onClose();
   };
-  const openSrc = (o: SalesOrder) => { onClose(); go('sales'); setOpenSale(o.id); };
   const paidOn = (o: SalesOrder) => o.payments.filter((p) => pids.includes(p.id)).reduce((s, p) => s + p.amount, 0);
   return (
     <Modal xl flush title={e.kind === 'IN' ? 'Phiếu thu' : e.kind === 'OUT' ? 'Phiếu chi' : 'Chuyển quỹ'} head={<><Code>{e.code}</Code>{status}{auto && <span className="rounded-md border border-[rgb(var(--line))] px-2 py-0.5 text-[12px] text-[rgb(var(--fg2))]">{isRev ? 'Phiếu đảo' : `Tự sinh · ${CASH_SRC[e.source ?? 'MANUAL']}`}</span>}</>} onClose={onClose} footer={<>
@@ -452,23 +452,23 @@ export function CashViewModal({ e, onClose }: { e: CashEntry; onClose: () => voi
           {(orders.length > 0 || e.jobId || orig || (e.ref && auto)) && (
             <div className="rounded-xl border border-[rgb(var(--line))] p-3.5">
               <p className="text-[12px] text-[rgb(var(--muted))]">Chứng từ gốc</p>
-              {orig && <div className="mt-2 flex items-center gap-2"><p className="text-[13.5px]">Phiếu bị đảo <Code>{orig.code}</Code></p></div>}
+              {/* v73: mỗi chứng từ / khách hàng là một liên kết riêng, mở đúng bản ghi đó (thay nút "Mở" đóng phiếu rồi chuyển trang) */}
+              {orig && <p className="mt-2 text-[13.5px]">Phiếu bị đảo <Lk kind="cash" id={orig.id} className="code-chip">{orig.code}</Lk></p>}
               {orders.map((o) => (
-                <div key={o.id} className="mt-2 flex items-center gap-2">
-                  <ShoppingBag className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden />
-                  <div className="min-w-0"><p className="text-[13.5px] font-medium">Đơn hàng <Code>{o.code}</Code></p><p className="truncate text-[12px] text-[rgb(var(--muted))]">{o.customer} · đã thu {fmtN(salePaid(o))} / {fmtN(saleOwed(o))}</p></div>
-                  <button className={cn(btnGhost, btnSm, 'ml-auto shrink-0')} onClick={() => openSrc(o)}><ArrowRight className="h-3.5 w-3.5" aria-hidden />Mở</button>
+                <div key={o.id} className="mt-2 flex items-start gap-2">
+                  <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden />
+                  <div className="min-w-0"><p className="text-[13.5px]">Đơn hàng <Lk kind="sale" id={o.id} className="code-chip">{o.code}</Lk></p><p className="text-[13px]"><CustLk id={o.customerId} name={o.customer} /></p><p className="text-[12px] tabular-nums text-[rgb(var(--muted))]">Đã thu {fmtN(salePaid(o))} / {fmtN(saleOwed(o))}</p></div>
                 </div>
               ))}
-              {e.jobId && <div className="mt-2 flex items-center gap-2"><p className="text-[13.5px]">Đơn hàng xưởng</p><button className={cn(btnGhost, btnSm, 'ml-auto')} onClick={() => { onClose(); openJob(e.jobId!); }}><ArrowRight className="h-3.5 w-3.5" aria-hidden />Mở</button></div>}
-              {!orders.length && !e.jobId && !orig && e.ref && <p className="mt-1.5 text-[13.5px]">{CASH_SRC[e.source ?? 'MANUAL']} · {e.ref}</p>}
+              {e.jobId && <p className="mt-2 text-[13.5px]">Đơn công trình <Lk kind="job" id={e.jobId} className="code-chip">{jobs.find((j) => j.id === e.jobId)?.code ?? 'Đơn hàng xưởng'}</Lk></p>}
+              {!orders.length && !e.jobId && !orig && e.ref && <p className="mt-1.5 text-[13.5px]">{CASH_SRC[e.source ?? 'MANUAL']} · <RefText text={e.ref} /></p>}
             </div>
           )}
           <div>
             <p className="text-[12px] text-[rgb(var(--muted))]">Thông tin phiếu</p>
             <CbKv a="Số tiền" b={<span className="inline-flex items-center gap-1.5">{fmtN(e.amount)}<Lock className="h-3 w-3 text-[rgb(var(--muted))]" aria-hidden /></span>} />
             <CbKv a="Quỹ" b={<span className="inline-flex items-center gap-1.5">{e.kind === 'TRANSFER' ? `${CASH_ACCOUNT[e.account]} → ${CASH_ACCOUNT[e.toAccount ?? 'BANK']}` : CASH_ACCOUNT[e.account]}<Lock className="h-3 w-3 text-[rgb(var(--muted))]" aria-hidden /></span>} />
-            {e.partner && <CbKv a={e.kind === 'IN' ? 'Người nộp' : 'Người nhận'} b={e.partner} />}
+            {e.partner && <CbKv a={e.kind === 'IN' ? 'Người nộp' : 'Người nhận'} b={<CustLk name={e.partner} />} />}
             <CbKv a="Khoản mục" b={e.category} />
             {e.invNo && <CbKv a="Hóa đơn" b={`${e.invNo}${e.vatRate != null ? ` · ${e.vatRate}%` : ''}`} />}
           </div>
@@ -478,7 +478,7 @@ export function CashViewModal({ e, onClose }: { e: CashEntry; onClose: () => voi
           </div>
           <JournalBox cfg={acfg} lines={acfg ? cashJournal(e, acfg).lines : []} />
           {e.files && e.files.length > 0 && <div className="flex flex-wrap gap-2"><CbFiles files={e.files} /></div>}
-          {revs.length > 0 && <p className="text-[13px] text-[rgb(var(--fg2))]">Đã đảo bằng {revs.map((r) => <Code key={r.id} className="mx-0.5">{r.code}</Code>)} · {fmtN(rev)}</p>}
+          {revs.length > 0 && <p className="text-[13px] text-[rgb(var(--fg2))]">Đã đảo bằng {revs.map((r) => <Lk key={r.id} kind="cash" id={r.id} className="code-chip mx-0.5">{r.code}</Lk>)} · {fmtN(rev)}</p>}
           {canVoid ? (
             <div className="rounded-xl border border-[rgb(var(--danger)/0.35)] bg-[rgb(var(--danger)/0.04)] p-3.5">
               <p className="font-medium">Hủy phiếu</p>
@@ -637,11 +637,12 @@ export function CashbookModule() {
               return (
                 <tr key={l.id} className={cn(rowCls, (e || l.jobId) && 'cursor-pointer hover:bg-[rgb(var(--ink)/0.03)]', dead && 'text-[rgb(var(--muted))]')} onClick={openRow}>
                   <td className={cn(tdFirst, 'whitespace-nowrap tabular-nums text-[rgb(var(--fg2))]')}>{fmtDate(l.date)}</td>
-                  <td className={tdCls}><Code className={dead ? 'line-through' : undefined}>{l.code}</Code></td>
+                  {/* v73: số phiếu = mã của chính dòng (mở phiếu này); diễn giải có mã chứng từ thì mở đúng chứng từ đó; đối tượng là khách thì mở hồ sơ khách */}
+                  <td className={tdCls}><span className={cn('code-chip', (e || l.jobId) && 'lk', dead && 'line-through')}>{l.code}</span></td>
                   <td className={tdCls}><span className="inline-flex items-center gap-1.5"><span className={cn('whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[12px]', isRev ? 'border-[rgb(var(--danger)/0.3)] bg-[rgb(var(--danger)/0.06)] text-[rgb(var(--danger-fg))]' : 'border-[rgb(var(--line))] bg-[rgb(var(--ink)/0.03)] text-[rgb(var(--fg2))]')}>{src}</span>{refs[0] && <Code className={dead ? 'line-through' : undefined}>{refs[0]}</Code>}{refs.length > 1 && <span className="text-[11.5px] text-[rgb(var(--muted))]" title={srcRef}>+{refs.length - 1}</span>}</span></td>
                   <td className={tdCls}><span className={cn(!dead && 'font-medium')}>{l.category}</span></td>
-                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[200px] truncate" title={l.note}>{l.note || '—'}</span></td>
-                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[190px] truncate" title={l.partner}>{l.partner ?? '—'}</span></td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[220px] truncate" title={l.note}>{l.note ? <RefText text={l.note} /> : '—'}</span></td>
+                  <td className={cn(tdCls, 'min-w-[160px] text-[rgb(var(--fg2))]')}>{l.partner ? <CustLk name={l.partner} /> : '—'}</td>
                   {acc === 'ALL' && <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{l.account === 'CASH' ? 'Tiền mặt' : 'Ngân hàng'}</td>}
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums', !dead && 'text-[rgb(var(--success-fg))]')}>{l.kind === 'IN' ? l.amount.toLocaleString('vi-VN') : ''}</td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums', !dead && 'text-[rgb(var(--danger-fg))]')}>{l.kind === 'OUT' ? l.amount.toLocaleString('vi-VN') : ''}</td>
@@ -698,7 +699,7 @@ export function CashbookModule() {
                 {jobRows.map((r) => (
                   <tr key={r.j.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openJob(r.j.id)}>
                     <td className={tdFirst}><Code>{r.j.code}</Code></td>
-                    <td className={tdCls}><span className="block max-w-[240px] truncate font-medium" title={jobCustName(r.j, customers)}>{jobCustName(r.j, customers)}</span></td>
+                    <td className={tdCls}><CustLk id={r.j.customerId} className="font-medium">{jobCustName(r.j, customers)}</CustLk></td>
                     <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[220px] truncate" title={r.j.title}>{r.j.title}</span></td>
                     <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.j.contractValue ?? 0)}</td>
                     <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums text-[rgb(var(--success-fg))]')}>{compact(r.thu)}</td>

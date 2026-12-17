@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus, Truck, Warehouse } from 'lucide-react';
 import { Pagination, usePaged } from '../../components/controls';
 import { FilterBar, QuickChips } from '../../components/filters';
+import { Lk, RefText, SkuLk } from '../../components/entity-link';
 import { Chip, EmptyState, Field, Modal, Panel, Table, useSticky } from '../../components/ui';
 import { btnGhost, btnPrimary, btnSm, fmtDate, inputCls, MOVE_LABEL, receivedReservedFor, RESERVATION_STATUS, rowCls, tdCls, tdFirst, tdLast, useApp } from '../../lib/core';
 import type { PoAllocation, StockReservation } from '../../lib/types';
@@ -259,11 +260,12 @@ export function InventoryPage() {
           <Table stt={Math.max(0, paged.from - 1)} optional={[3, 4]} head={['SKU', 'Tên hàng', 'Giữ cho', 'Loại đích', 'Nguồn', 'Ngày nhập', <span key="q" className="block text-right">Còn trong kho</span>, <span key="d" className="block text-right">Đã giao</span>, 'Trạng thái', 'Thao tác']} minW={1000}>
             {paged.slice.map((r) => (
               <tr key={r.id} className={rowCls}>
-                <td className={tdFirst}><span className="code-chip">{r.sku}</span></td>
+                {/* v73: SKU mở thẻ sản phẩm; "Giữ cho" mở đúng dự án / khách hàng / lệnh chuyển đổi; "Nguồn" mở đơn mua */}
+                <td className={tdFirst}><SkuLk sku={r.sku} className="code-chip" /></td>
                 <td className={tdCls}><span className="block max-w-[220px] truncate">{skus.find((s) => s.sku === r.sku)?.name ?? '—'}</span></td>
-                <td className={tdCls}><span className="block max-w-[200px] truncate">{allocName(r)}</span></td>
+                <td className={cn(tdCls, 'min-w-[160px]')}><Lk kind={r.kind === 'LEAD' ? 'lead' : r.kind === 'CONVERSION' ? 'conversion' : 'customer'} id={r.refId}>{allocName(r)}</Lk></td>
                 <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{r.kind === 'LEAD' ? 'Dự án' : r.kind === 'CONVERSION' ? 'Chuyển đổi' : 'Khách hàng'}</td>
-                <td className={cn(tdCls, 'text-xs')}>{source(r)}</td>
+                <td className={cn(tdCls, 'text-xs')}>{r.poId ? <Lk kind="po" id={r.poId}>{source(r)}</Lk> : source(r)}</td>
                 <td className={cn(tdCls, 'tabular-nums')}>{fmtDate(r.receivedAt)}</td>
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{r.qty.toLocaleString('vi-VN')}</td>
                 <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums text-[rgb(var(--success-fg))]')}>{r.delivered ? r.delivered.toLocaleString('vi-VN') : '—'}</td>
@@ -283,10 +285,10 @@ export function InventoryPage() {
             <tr key={m.id} className={rowCls}>
               <td className={cn(tdFirst, 'tabular-nums')}>{fmtDate(m.at)}</td>
               <td className={tdCls}><Chip tone={m.type === 'DELIVER' ? 'teal' : m.type === 'RELEASE' ? 'orange' : m.type === 'TRANSFER' ? 'blue' : 'muted'}>{MOVE_LABEL[m.type]}</Chip></td>
-              <td className={cn(tdCls, 'font-mono text-xs')}>{m.sku}</td>
+              <td className={cn(tdCls, 'font-mono text-xs')}><SkuLk sku={m.sku} /></td>
               <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{m.type === 'DELIVER' ? '-' : '+'}{m.qty.toLocaleString('vi-VN')}</td>
-              <td className={tdCls}>{m.refId && m.kind ? allocName({ kind: m.kind, refId: m.refId }) : 'Tồn tự do'}</td>
-              <td className={cn(tdCls, 'text-xs text-[rgb(var(--muted))]')}>{m.note}</td>
+              <td className={tdCls}>{m.refId && m.kind ? <Lk kind={m.kind === 'LEAD' ? 'lead' : m.kind === 'CONVERSION' ? 'conversion' : 'customer'} id={m.refId}>{allocName({ kind: m.kind, refId: m.refId })}</Lk> : 'Tồn tự do'}</td>
+              <td className={cn(tdCls, 'text-xs text-[rgb(var(--muted))]')}><RefText text={m.note} /></td>
               <td className={tdLast}>{m.by ? userName(m.by) : '—'}</td>
             </tr>
           ))}

@@ -10,6 +10,7 @@ import { Drawer } from '../../components/drawer';
 import { StatusBar, stMatch, useInRange } from '../../components/filters';
 import { WorkflowStepper, type StepState, type WorkflowStep } from '../../components/kit/status';
 import { Sla } from '../../components/sla';
+import { CustLk, Lk, Rel, RelatedLinks } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, Tabs, useSort, useSticky } from '../../components/ui';
 import { btnBase, btnGhost, btnPrimary, btnSm, compact, DESIGN_STATUS, digits, esc, fmtDate, fmtDT, holdingOverdue, inputCls, iso, JOB_LOST, JOB_STAGE, JOB_STAGES, jobCustName, jobPhone, lineAmount, lineDims, needsCare, nextCode, PAY_TRIGGER, pct, phoneKey, PRICE_UNIT, RECEIPT_STATUS, rowCls, secHead, tdCls, tdFirst, tdLast, techUsers, todayISO, toLocal, uid, useApp, vnd, wfNeeds, wfReasons, WO_STAGE } from '../../lib/core';
 import type { CompanyInfo, Customer, InstallJob, Job, JobCare, JobFile, JobFilter, JobLine, JobLostReason, JobQuote, JobStage,MfgConfig, PayStage, PriceItem, PriceUnit, Receipt, Tone, User, WfSubject, WorkOrder } from '../../lib/types';
@@ -479,7 +480,7 @@ export function QuoteEditorModal({ job, onClose, onWin }: { job: Job; onClose: (
   const left = (
     <>
       <section className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--surface))] p-3">
-        <p className="truncate text-sm"><b>{jobCustName(job, customers)}</b> <span className="text-[rgb(var(--muted))]">{job.siteAddress}</span></p>
+        <p className="text-sm"><CustLk id={job.customerId} className="font-semibold">{jobCustName(job, customers)}</CustLk> <span className="text-[rgb(var(--muted))]">{job.siteAddress}</span></p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button className={cn(btnGhost, btnSm)} disabled={busy} onClick={checkin}><MapPin className="h-3.5 w-3.5" aria-hidden />Check-in</button>
           <FilePicker accept="image/*" multiple disabled={busy} onFiles={(f) => void addFiles(f, 'PHOTO')} className={cn(btnGhost, btnSm, 'inline-flex')}><Camera className="h-3.5 w-3.5" aria-hidden />Ảnh hiện trạng</FilePicker>
@@ -756,6 +757,11 @@ export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) 
   return (
     <Drawer title={jobCustName(j, customers)} eyebrow={`${j.code} · ${j.title}`} badge={<Chip tone={JOB_STAGE[stage].tone}>{JOB_STAGE[stage].label}</Chip>} onClose={onClose} actions={actions}>
       {/* v59: thanh tiến trình chung (WorkflowStepper); báo giá lãi gộp dưới 25% đang chờ / bị trả lại thì bước Báo giá hiện "vướng" */}
+      <RelatedLinks>
+        <Rel label="Khách hàng"><CustLk id={j.customerId}>{jobCustName(j, customers)}</CustLk></Rel>
+        {wo && <Rel label="Lệnh SX"><Lk kind="workorder" id={wo.id} className="code-chip">{wo.code}</Lk></Rel>}
+        {installs.map((x) => <Rel key={x.id} label="Lịch lắp"><Lk kind="install" id={x.id} className="code-chip">{x.code}</Lk></Rel>)}
+      </RelatedLinks>
       <WorkflowStepper label="Tiến độ đơn hàng" steps={jobSteps(j, stage)} />
       {j.lostAt && <p className="rounded bg-[rgb(var(--danger)/0.1)] p-3 text-sm text-[rgb(var(--danger-fg))]">Trượt ngày {fmtDate(j.lostAt)}: {JOB_LOST[j.lostReason ?? 'OTHER']}{j.lostNote ? `. ${j.lostNote}` : ''}</p>}
       <p className={cn('rounded px-3 py-2 text-sm', lateSurvey ? 'bg-[rgb(var(--danger)/0.1)] text-[rgb(var(--danger-fg))]' : 'bg-[rgb(var(--raised))] text-[rgb(var(--fg))]')}>{lateSurvey ? 'Quá giờ hẹn khảo sát. ' : ''}{detail}</p>
@@ -1002,7 +1008,7 @@ export function JobsList() {
                 <tr key={j.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openJob(j.id)}>
                   <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{startIdx + i + 1}</td>
                   <td className={cn(tdCls, late && 'shadow-[inset_3px_0_0_rgb(var(--danger))]')}><Code>{j.code}</Code></td>
-                  <td className={tdCls}><span className="block max-w-[220px] truncate font-medium">{jobCustName(j, customers)}</span></td>
+                  <td className={tdCls}><CustLk id={j.customerId} className="font-medium">{jobCustName(j, customers)}</CustLk></td>
                   <td className={cn(tdCls, 'tabular-nums')}>{jobPhone(j, customers)}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[220px] truncate" title={j.siteAddress}>{j.siteAddress}</span></td>
                   <td className={tdCls}><span className="block max-w-[220px] truncate" title={j.title}>{j.title}</span></td>
@@ -1074,7 +1080,7 @@ export function MfgLeadsPage() {
               {pagedNew.slice.map((r, i) => (
                 <tr key={r.j.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openJob(r.j.id)}>
                   <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{(pagedNew.page - 1) * 20 + i + 1}</td>
-                  <td className={tdCls}><p className="font-medium">{jobCustName(r.j, customers)}</p><p className="text-xs text-[rgb(var(--muted))]">{srcName(r.cust?.sourceId)}</p></td>
+                  <td className={tdCls}><p><CustLk id={r.j.customerId} className="font-medium">{jobCustName(r.j, customers)}</CustLk></p><p className="text-xs text-[rgb(var(--muted))]">{srcName(r.cust?.sourceId)}</p></td>
                   <td className={cn(tdCls, 'whitespace-nowrap tabular-nums')}>{jobPhone(r.j, customers)}</td>
                   <td className={cn(tdCls, 'max-w-[220px]')}><p className="line-clamp-2 text-xs">{r.j.siteAddress}</p></td>
                   <td className={cn(tdCls, 'max-w-[200px]')}><p className="line-clamp-2 text-xs">{r.j.title}</p></td>
@@ -1093,7 +1099,7 @@ export function MfgLeadsPage() {
               {pagedCare.slice.map((r, i) => (
                 <tr key={r.j.id} className={rowCls}>
                   <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{(pagedCare.page - 1) * 20 + i + 1}</td>
-                  <td className={tdCls}><button className="text-left font-medium hover:text-[rgb(var(--accent-fg))]" onClick={() => openJob(r.j.id)}>{jobCustName(r.j, customers)}</button><p className="text-xs text-[rgb(var(--muted))]">{r.j.code}</p></td>
+                  <td className={tdCls}><p><CustLk id={r.j.customerId} className="font-medium">{jobCustName(r.j, customers)}</CustLk></p><p className="text-xs"><Lk kind="job" id={r.j.id} className="code-chip">{r.j.code}</Lk></p></td>
                   <td className={cn(tdCls, 'whitespace-nowrap tabular-nums')}>{jobPhone(r.j, customers)}</td>
                   <td className={cn(tdCls, 'max-w-[200px]')}><p className="line-clamp-2 text-xs">{r.j.title}</p></td>
                   <td className={cn(tdCls, 'text-right tabular-nums whitespace-nowrap')}>{r.lastQ ? compact(r.lastQ.total) : '—'}</td>

@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveCo
 import { useState } from 'react';
 import { DateRangePicker, Fab, Pagination, usePaged } from '../../components/controls';
 import { useInRange } from '../../components/filters';
+import { CustLk } from '../../components/entity-link';
 import { Chip, EmptyState, Panel, StatCard, Table, Tabs, useSort, useSticky } from '../../components/ui';
 import { avg, btnGhost, btnPrimary, btnSm, C, compact, DAY, fmtDate, fmtDays, fmtDT, gfCount, holdingOverdue, inputBase, inputCls, isoMs, JOB_LOST, JOB_STAGE, JOB_STAGES, jobCustName, kpiGrid, monthKey, pct, rowCls, segName, spanDays, tdCls, tdFirst, tdLast, tipStyle, todayISO, useApp, vnd, wonQuoteOf } from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
@@ -223,7 +224,7 @@ export function MfgCustomersList() {
           <Table stt={Math.max(0, paged.from - 1)} head={['Khách hàng', 'Loại / nguồn', 'Phụ trách', 'Đơn', 'Giá trị HĐ', 'Đã thu', 'Còn phải thu']} minW={900} sort={srt.th}>
             {paged.slice.map((r) => (
               <tr key={r.c.id} className={cn(rowCls, r.lastJob && 'cursor-pointer')} onClick={() => r.lastJob && openJob(r.lastJob.id)}>
-                <td className={tdFirst}><p className="font-medium">{r.c.name}</p><p className="max-w-[280px] truncate text-xs text-[rgb(var(--muted))]">{r.c.code}, {r.c.contactPhone}, {r.c.address}</p></td>
+                <td className={tdFirst}><p><CustLk id={r.c.id} name={r.c.name} className="font-medium" /></p><p className="max-w-[280px] truncate text-xs text-[rgb(var(--muted))]">{r.c.code}, {r.c.contactPhone}, {r.c.address}</p></td>
                 <td className={cn(tdCls, 'text-xs')}>{segName(r.c.segment)}<p className="text-[rgb(var(--muted))]">{srcName(r.c.sourceId)}</p></td>
                 <td className={cn(tdCls, 'text-xs')}>{userName(r.c.amId)}</td>
                 <td className={cn(tdCls, 'tabular-nums')}>{r.js.length}{r.active > 0 && <span className="text-xs text-[rgb(var(--accent-fg))]"> ({r.active} đang chạy)</span>}</td>
@@ -324,7 +325,7 @@ export function MfgReports() {
             <Table head={['Khách hàng / hạng mục', 'Ngày chốt', 'Giá trị HĐ', 'Giá vốn dự toán', 'Lãi gộp', 'GM dự toán', 'Chi phí thực tế', 'GM thực tế', 'Đã thu']} minW={1080}>
               {wonRows.map((r) => (
                 <tr key={r.j.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openJob(r.j.id)}>
-                  <td className={tdFirst}><p className="font-medium">{jobCustName(r.j, customers)}</p><p className="max-w-[240px] truncate text-xs text-[rgb(var(--muted))]">{r.j.code}, {r.j.title}</p></td>
+                  <td className={tdFirst}><p className="font-medium"><CustLk id={r.j.customerId}>{jobCustName(r.j, customers)}</CustLk></p><p className="max-w-[240px] truncate text-xs text-[rgb(var(--muted))]">{r.j.code}, {r.j.title}</p></td>
                   <td className={cn(tdCls, 'text-xs')}>{fmtDate(r.j.wonAt)}</td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.value)}</td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(r.cost)}</td>

@@ -12,6 +12,7 @@ import { RowMenu } from '../../components/controls';
 import { WorkflowStepper } from '../../components/kit/status';
 import { StatusBar, StatusChecklist, stEffective, stMatch, type StatusOpt } from '../../components/kit/status-filter';
 import { Drawer } from '../../components/drawer';
+import { CustLk, Lk, RefLk, SkuLk } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, MoneyInput, useSticky, useUserPref } from '../../components/ui';
 import { invoiceView } from '../../lib/accounting';
 import { cloudMessage } from '../../lib/cloud';
@@ -477,19 +478,20 @@ export function SaleList({ onNew, onEdit, onCancel, cfg }: { onNew?: () => void;
   const money = (n: number, warn?: boolean) => <span className={cn('tabular-nums', warn && 'text-[rgb(var(--accent-fg))]')}>{fmtN(n)}</span>;
   const COLS: Col[] = [
     { id: 'date', label: 'Ngày', group: 'Thông tin', def: true, cell: (o) => <span className="tabular-nums">{fmtDate(o.date)}</span> },
-    { id: 'code', label: 'Mã đơn', group: 'Thông tin', lock: true, cell: (o) => <span className="flex flex-col items-start gap-0.5"><Code>{o.code}</Code>{(cols.length ? cols : DEF).includes('seller') && <span className="text-[12.5px] text-[rgb(var(--muted))]">{short(o.by)}</span>}</span> },
+    { id: 'code', label: 'Mã đơn', group: 'Thông tin', lock: true, cell: (o) => <span className="flex flex-col items-start gap-0.5"><span className="lk code-chip">{o.code}</span>{(cols.length ? cols : DEF).includes('seller') && <span className="text-[12.5px] text-[rgb(var(--muted))]">{short(o.by)}</span>}</span> },
     { id: 'seller', label: 'NV bán (dòng dưới mã đơn)', group: 'Thông tin', def: true, cell: () => null },
-    { id: 'cust', label: 'Khách hàng', group: 'Thông tin', lock: true, cell: (o) => <span className="block max-w-[260px] truncate font-medium" title={o.customer}>{o.customer}</span> },
+    { id: 'cust', label: 'Khách hàng', group: 'Thông tin', lock: true, cell: (o) => <span className="block min-w-[160px] whitespace-normal font-medium"><CustLk id={o.customerId} name={o.customer} /></span> },
     // v59 Lô C: Ghi chú ẩn sẵn (bật trong Cột hiển thị) để bảng vừa khung 1440px, không cuộn ngang (v49)
     { id: 'note', label: 'Ghi chú', group: 'Thông tin', cell: (o) => <span className="block max-w-[200px] truncate text-[rgb(var(--fg2))]" title={o.note}>{o.note || '—'}</span> },
-    { id: 'origin', label: 'Nguồn đơn', group: 'Thông tin', cell: (o) => (o.quoteId ? <Code>{quotes.find((x) => x.id === o.quoteId)?.code ?? 'Báo giá'}</Code> : o.origin ?? 'Tại quầy') },
+    { id: 'origin', label: 'Nguồn đơn', group: 'Thông tin', cell: (o) => (o.quoteId ? <Lk kind="quote" id={o.quoteId} className="code-chip">{quotes.find((x) => x.id === o.quoteId)?.code ?? 'Báo giá'}</Lk> : o.origin ?? 'Tại quầy') },
     { id: 'by', label: 'Người tạo', group: 'Thông tin', cell: (o) => nm(o.by) || '—' },
     { id: 'wh', label: 'Kho xuất', group: 'Thông tin', cell: (o) => warehouses.find((w) => w.id === o.whId)?.name ?? '—' },
     { id: 'status', label: 'Trạng thái', group: 'Tiến độ', lock: true, cell: (o) => { const s = stage(o); return <Chip tone={SALE_STAGE[s].tone}>{SALE_STAGE[s].label}</Chip>; } },
     { id: 'issue', label: 'Trạng thái xuất kho', group: 'Tiến độ', right: true, cell: (o) => { const u = unitsOf(o); return u.all ? <span className="tabular-nums">{fmtN(u.done)} / {fmtN(u.all)}</span> : '—'; } },
     { id: 'deliver', label: 'Ngày giao', group: 'Tiến độ', cell: (o) => (o.deliverAt ? <span className="tabular-nums">{fmtDate(o.deliverAt)}</span> : '—') },
     { id: 'gross', label: 'Doanh số', group: 'Tiền', def: true, right: true, sum: (o) => saleTotals(o).net, cell: (o) => money(saleTotals(o).net) },
-    { id: 'vat', label: 'VAT', group: 'Tiền', def: true, right: true, sum: (o) => saleTotals(o).vat, cell: (o) => money(saleTotals(o).vat) },
+    // v73: VAT ẩn sẵn (bật trong Cột hiển thị) để bảng vừa khung 1440px khi tên khách hiện đủ; Tổng đơn − Doanh số vẫn cho thấy phần thuế
+    { id: 'vat', label: 'VAT', group: 'Tiền', right: true, sum: (o) => saleTotals(o).vat, cell: (o) => money(saleTotals(o).vat) },
     { id: 'grand', label: 'Tổng đơn', group: 'Tiền', def: true, right: true, sum: (o) => saleTotals(o).grand, cell: (o) => <span className="font-medium tabular-nums">{fmtN(saleTotals(o).grand)}</span> },
     { id: 'disc', label: 'Chiết khấu', group: 'Tiền', right: true, sum: (o) => saleTotals(o).discount, cell: (o) => money(saleTotals(o).discount) },
     { id: 'ret', label: 'Hàng trả lại', group: 'Tiền', right: true, sum: (o) => saleReturned(o), cell: (o) => (saleReturned(o) ? money(saleReturned(o)) : '—') },
@@ -1229,7 +1231,7 @@ export function SaleIssueDrawer({ o, onClose, view }: { o: SalesOrder; onClose: 
       <section>
         <p className="mb-2 text-[14px] font-medium">Lịch sử giao hàng</p>
         {vs.length ? <ul className="space-y-1.5">{vs.map((v) => (
-          <li key={v.id} className="flex items-center gap-2 text-[13.5px]"><Code>{v.code}</Code><span>{v.type === 'IN' ? 'Nhập trả' : 'Phiếu xuất'}</span><span className="tabular-nums text-[rgb(var(--fg2))]">{fmtDate(v.date)}</span><span className="tabular-nums">{fmtN(v.lines.reduce((s, l) => s + l.qty, 0))}</span><span className="ml-auto text-[12.5px] text-[rgb(var(--muted))]">{nm(v.approvedBy ?? v.requestedBy)}</span><Chip tone={v.status === 'PENDING' ? 'orange' : v.status === 'DONE' ? 'teal' : 'muted'}>{v.status === 'PENDING' ? 'Chờ kho' : v.status === 'DONE' ? (v.type === 'IN' ? 'Đã nhập' : 'Đã xuất') : 'Đã hủy'}</Chip></li>
+          <li key={v.id} className="flex items-center gap-2 text-[13.5px]"><Lk kind="voucher" id={v.id} className="code-chip">{v.code}</Lk><span>{v.type === 'IN' ? 'Nhập trả' : 'Phiếu xuất'}</span><span className="tabular-nums text-[rgb(var(--fg2))]">{fmtDate(v.date)}</span><span className="tabular-nums">{fmtN(v.lines.reduce((s, l) => s + l.qty, 0))}</span><span className="ml-auto text-[12.5px] text-[rgb(var(--muted))]">{nm(v.approvedBy ?? v.requestedBy)}</span><Chip tone={v.status === 'PENDING' ? 'orange' : v.status === 'DONE' ? 'teal' : 'muted'}>{v.status === 'PENDING' ? 'Chờ kho' : v.status === 'DONE' ? (v.type === 'IN' ? 'Đã nhập' : 'Đã xuất') : 'Đã hủy'}</Chip></li>
         ))}</ul> : <p className="text-[13px] text-[rgb(var(--muted))]">Chưa có phiếu xuất</p>}
       </section>
     </Drawer>
@@ -1380,7 +1382,7 @@ export function SaleInvoiceForm({ o, onClose }: { o: SalesOrder; onClose: () => 
               <tbody>{rows.map((r, i) => (
                 <tr key={r.l.id} className={cn('border-b border-[rgb(var(--ink)/0.06)]', !r.on && 'text-[rgb(var(--muted))]')}>
                   <td className="py-2 pl-3"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--fg))]" checked={r.on} disabled={!r.max} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} aria-label={`Chọn ${r.l.name}`} /></td>
-                  <td className="whitespace-nowrap pr-2">{r.l.ref ? <Code>{r.l.ref}</Code> : '—'}</td>
+                  <td className="whitespace-nowrap pr-2">{r.l.ref ? <SkuLk sku={r.l.ref} /> : '—'}</td>
                   <td className="py-1.5 pr-2"><input className={cn(inputBase, 'w-full min-w-[180px] py-1', r.name !== r.l.name && 'border-[rgb(var(--accent))]')} value={r.name} disabled={!r.on} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} aria-label={`Tên trên hóa đơn dòng ${i + 1}`} title={r.name !== r.l.name ? `Tên trên đơn: ${r.l.name}` : undefined} /></td>
                   <td className="whitespace-nowrap pr-2">{r.l.unit}</td>
                   <td className="pr-2 text-right tabular-nums">{fmtN(r.max)}</td>
@@ -1558,7 +1560,7 @@ export function SalePayPage({ o, onBack }: { o: SalesOrder; onBack: () => void }
                   <tbody>
                     {o.payments.map((p) => (
                       <tr key={p.id} className="border-b border-[rgb(var(--ink)/0.06)]">
-                        <td className={cn(soTd, 'pl-5')}>{cashCode(p.id) ? <Code>{cashCode(p.id)}</Code> : '—'}</td>
+                        <td className={cn(soTd, 'pl-5')}>{cashCode(p.id) ? <RefLk code={cashCode(p.id)} className="code-chip" /> : '—'}</td>
                         <td className={cn(soTd, 'tabular-nums text-[rgb(var(--fg2))]')}>{fmtDate(p.date ?? iso(new Date(p.at)))}</td>
                         <td className={soTd}>{p.refund ? 'Hoàn tiền' : 'Khách trả'}</td>
                         <td className={soTd}>{p.method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'}</td>
@@ -1579,7 +1581,7 @@ export function SalePayPage({ o, onBack }: { o: SalesOrder; onBack: () => void }
         </div>
         <div className="space-y-4">
           <SoCard title="Đơn hàng" action={<Code>{o.code}</Code>}>
-            <p className="font-medium">{o.customer}</p>
+            <p className="font-medium"><CustLk id={o.customerId} name={o.customer} /></p>
             <p className="text-[12.5px] text-[rgb(var(--muted))]">{[nm(o.by), SALE_PAY[o.pay] + (o.creditDays ? ` ${o.creditDays} ngày` : ''), o.creditDays && o.issuedAt ? `hạn ${fmtDate(saleDue(o))}` : ''].filter(Boolean).join(' · ')}</p>
             <div className="mt-3">
               <SoKv label="Tổng sau VAT">{fmtN(t.grand)}</SoKv>
@@ -1722,9 +1724,9 @@ export function SaleApprove({ o, onBack, onGo, rejectFirst }: { o: SalesOrder; o
         <div className="min-w-0 space-y-4">
           <SoCard title="Thông tin đơn hàng">
             <div className={soGrid}>
-              <SoInfo label="Khách hàng" span={2}><Building2 className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden /><span className="truncate">{o.customer}</span>{cust && <span className="truncate text-[12.5px] text-[rgb(var(--muted))]">{cust.code}</span>}</SoInfo>
+              <SoInfo label="Khách hàng" span={2}><Building2 className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden /><CustLk id={o.customerId} name={o.customer} />{cust &&<span className="truncate text-[12.5px] text-[rgb(var(--muted))]">{cust.code}</span>}</SoInfo>
               <SoInfo label="Mã đơn hàng"><Code>{o.code}</Code></SoInfo>
-              <SoInfo label="Nguồn đơn hàng">{o.quoteId ? <>Từ báo giá <Code>{quotes.find((x) => x.id === o.quoteId)?.code ?? ''}</Code></> : o.origin ?? 'Tại quầy'}</SoInfo>
+              <SoInfo label="Nguồn đơn hàng">{o.quoteId ? <>Từ báo giá <Lk kind="quote" id={o.quoteId} className="code-chip">{quotes.find((x) => x.id === o.quoteId)?.code ?? ''}</Lk></> : o.origin ?? 'Tại quầy'}</SoInfo>
               <SoInfo label="Người thực hiện"><Users className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden />{nm(o.by) || '—'}</SoInfo>
               <SoInfo label="Kho xuất"><Warehouse className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden />{warehouses.find((w) => w.id === o.whId)?.name ?? '—'}</SoInfo>
               <SoInfo label="Nguồn chứng từ"><FileText className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden />{o.docRef || '—'}</SoInfo>
@@ -1739,7 +1741,7 @@ export function SaleApprove({ o, onBack, onGo, rejectFirst }: { o: SalesOrder; o
                   {stock.map(({ l, short: sh, track, res, free }, i) => (
                     <tr key={l.id} className="border-b border-[rgb(var(--ink)/0.06)]">
                       <td className={cn(soTd, 'pl-5 text-[rgb(var(--muted))]')}>{i + 1}</td>
-                      <td className={soTd}>{l.ref ? <Code>{l.ref}</Code> : '—'}</td>
+                      <td className={soTd}>{l.ref ? <SkuLk sku={l.ref} className="code-chip" /> : '—'}</td>
                       <td className={soTd}><span className="block max-w-[220px] truncate font-medium" title={l.name}>{l.name}</span></td>
                       <td className={cn(soTd, 'text-[rgb(var(--muted))]')}>{l.unit}</td>
                       <td className={cn(soTd, 'text-right tabular-nums', sh > 0 && 'font-medium text-[rgb(var(--accent-fg))]')}>{track ? <span className="inline-flex items-center gap-1">{sh > 0 && <AlertTriangle className="h-3.5 w-3.5" aria-hidden />}{fmtN(res + free)}</span> : '—'}</td>
@@ -1977,7 +1979,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
   const docsV = docs.filter((d) => docF === 'ALL' || d.g === docF);
   const notes = o.notes ?? [];
   const sys: { at: number; icon: typeof Wallet; text: ReactNode }[] = [
-    { at: o.createdAt, icon: FileText, text: <>{nm(o.by) || 'Hệ thống'} tạo đơn{q ? <> từ <Code>{q.code}</Code></> : ''}</> },
+    { at: o.createdAt, icon: FileText, text: <>{nm(o.by) || 'Hệ thống'} tạo đơn{q ? <> từ <Lk kind="quote" id={q.id} className="code-chip">{q.code}</Lk></> : ''}</> },
     ...(o.approval?.decidedAt ? [{ at: o.approval.decidedAt, icon: CheckIcon, text: <>{nm(o.approval.decidedBy)} {o.approval.status === 'APPROVED' ? 'duyệt đơn' : o.approval.status === 'REJECTED' ? 'từ chối đơn' : 'yêu cầu bổ sung'}{o.approval.note ? ` · ${o.approval.note}` : ''}</> }] : []),
     ...vs.filter((v) => v.status === 'DONE').map((v) => ({ at: v.approvedAt ?? v.createdAt, icon: v.type === 'IN' ? Undo2 : PackageMinus, text: <>{nm(v.approvedBy) || 'Kho'} {v.type === 'IN' ? 'nhập trả' : 'xuất kho'} <Code>{v.code}</Code> · {fmtN(v.lines.reduce((s, l) => s + l.qty, 0))}</> })),
     ...o.payments.filter((p) => p.confirmed).map((p) => ({ at: p.confirmedAt ?? p.at, icon: Banknote, text: <>{nm(p.confirmedBy)} xác nhận {p.refund ? 'hoàn' : 'thu'} {fmtN(Math.abs(p.amount))} · {p.method === 'CASH' ? 'tiền mặt' : 'chuyển khoản'}</> })),
@@ -2144,8 +2146,8 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
         const taxMatch = custRec?.taxInfo && custRec.taxInfo.taxCode === taxNorm(o.taxCode) && textSame(custRec.taxInfo.name, o.customer);
         const infoValue = (id: string): ReactNode => {
           if (id === 'customer') return sheetKeys.has('taxCode')
-            ? <span className="truncate font-medium text-[rgb(var(--secondary-fg))]">{o.customer}</span>
-            : <><Building2 className={iconCls} aria-hidden /><span className="truncate">{o.customer}</span><span className="truncate text-[12.5px] text-[rgb(var(--muted))]">{[o.taxCode && `MST ${o.taxCode}`, o.phone].filter(Boolean).join(' · ')}</span></>;
+            ? <CustLk id={o.customerId} name={o.customer} className="font-medium" />
+            : <><Building2 className={iconCls} aria-hidden /><CustLk id={o.customerId} name={o.customer} /><span className="truncate text-[12.5px] text-[rgb(var(--muted))]">{[o.taxCode && `MST ${o.taxCode}`, o.phone].filter(Boolean).join(' · ')}</span></>;
           if (id === 'taxCode') return o.taxCode ? <><span className="font-mono text-[12.5px]">{o.taxCode}</span>{taxMatch && <span className="inline-flex items-center gap-1 rounded-md bg-[rgb(var(--success)/0.12)] px-1.5 py-0.5 text-[11px] font-medium text-[rgb(var(--success-fg))]" title={`Tra lúc ${new Date(custRec!.taxInfo!.at).toLocaleString('vi-VN')}`}><BadgeCheck className="h-3 w-3" aria-hidden />Khớp dữ liệu thuế</span>}</> : '—';
           if (id === 'address') return <span className="truncate" title={custRec?.address || o.address}>{custRec?.address || o.address || '—'}</span>;
           // v61: liên hệ ghi trên đơn trước, trống thì theo hồ sơ khách; điện thoại người nhận riêng (đơn cũ chưa tách thì dùng điện thoại trên đơn)
@@ -2161,7 +2163,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
           if (id === 'dept') { const dc = o.dept ?? users.find((x) => x.id === o.by)?.dept; return departments.find((d) => d.code === dc)?.name ?? dc ?? '—'; }
           if (id === 'pay') return `${SALE_PAY[o.pay]}${o.creditDays ? ` ${o.creditDays} ngày` : ''}`;
           if (id === 'code') return <Code>{o.code}</Code>;
-          if (id === 'origin') return q ? <button className="hover:underline" onClick={() => openComposer({ quoteId: q.id, view: true, mode: 'QUOTE' })}>Từ báo giá <Code>{q.code}</Code></button> : o.origin ?? 'Tại quầy';
+          if (id === 'origin') return q ? <>Từ báo giá <Lk kind="quote" id={q.id} className="code-chip">{q.code}</Lk></> : o.origin ?? 'Tại quầy';
           if (id === 'by') return <><Users className={iconCls} aria-hidden />{nm(o.by) || '—'}</>;
           if (id === 'wh') return <><Warehouse className={iconCls} aria-hidden />{warehouses.find((w) => w.id === o.whId)?.name ?? '—'}</>;
           if (id === 'docRef') return <><FileText className={iconCls} aria-hidden />{o.docRef || '—'}</>;
@@ -2216,7 +2218,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
         type LCol = { h: ReactNode; right?: boolean; td: (l: SaleLine, i: number) => ReactNode; tot?: ReactNode; cls?: string };
         const LCOL: Record<string, LCol> = {
           stt: { h: '#', td: (_l, i) => <span className="text-[rgb(var(--muted))]">{i + 1}</span>, cls: 'w-10' },
-          ref: { h: 'Mã hàng', td: (l) => (l.ref ? <Code>{l.ref}</Code> : '—') },
+          ref: { h: 'Mã hàng', td: (l) => (l.ref ? <SkuLk sku={l.ref} className="code-chip" /> : '—') },
           // tên hàng nhận phần rộng còn lại của bảng và tự cắt "…" (bảng luôn vừa khung, không cuộn ngang ở 1440px)
           name: { h: 'Tên hàng', td: (l) => <span className="block truncate font-medium" title={l.name}>{l.name}</span>, tot: <span className="text-[rgb(var(--muted))]">Cộng {o.lines.length} mặt hàng</span>, cls: 'w-full max-w-0 min-w-[140px]' },
           unit: { h: 'ĐVT', td: (l) => <span className="text-[rgb(var(--muted))]">{l.unit}</span> },
@@ -2318,7 +2320,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
                 <thead><tr className="border-b border-[rgb(var(--line))]"><th className={cn(soTh, 'pl-0')}>Mã chứng từ</th><th className={soTh}>Loại</th><th className={soTh}>Ngày</th><th className={cn(soTh, 'text-right')}>Giá trị</th><th className={soTh}>Người xử lý</th><th className={soTh}>Trạng thái</th></tr></thead>
                 <tbody>{docsV.map((d) => (
                   <tr key={d.key} className="cursor-pointer border-b border-[rgb(var(--ink)/0.06)] hover:bg-[rgb(var(--ink)/0.03)]" onClick={() => setView(d.key)}>
-                    <td className={cn(soTd, 'pl-0')}><Code>{d.code}</Code></td><td className={soTd}>{d.type}</td><td className={cn(soTd, 'tabular-nums text-[rgb(var(--fg2))]')}>{fmtDate(d.date)}</td>
+                    <td className={cn(soTd, 'pl-0')}><RefLk code={d.code} className="code-chip" /></td><td className={soTd}>{d.type}</td><td className={cn(soTd, 'tabular-nums text-[rgb(var(--fg2))]')}>{fmtDate(d.date)}</td>
                     <td className={cn(soTd, 'text-right tabular-nums')}>{d.amt !== undefined ? fmtN(d.amt) : d.qty !== undefined ? `${fmtN(d.qty)} đv` : '—'}</td><td className={soTd}><span className="block max-w-[140px] truncate">{d.who ?? '—'}</span></td><td className={soTd}>{d.st}</td>
                   </tr>))}</tbody>
               </table>
@@ -2329,7 +2331,7 @@ export function SaleDetail({ o, onBack, onApprove, onPay, onEdit, startCancel }:
                 <thead><tr className="border-b border-[rgb(var(--line))]"><th className={cn(soTh, 'pl-0')}>Ngày</th><th className={soTh}>Chứng từ</th><th className={soTh}>Diễn giải</th><th className={soTh}>Nợ</th><th className={soTh}>Có</th><th className={cn(soTh, 'text-right')}>Số tiền</th></tr></thead>
                 <tbody>{myJ.flatMap((e) => e.lines.map((l, i) => (
                   <tr key={`${e.id}-${i}`} className={cn(i === e.lines.length - 1 && 'border-b border-[rgb(var(--ink)/0.08)]', e.reversedBy && 'text-[rgb(var(--muted))]')}>
-                    <td className={cn(soTd, 'pl-0 tabular-nums')}>{i === 0 ? fmtDate(e.date) : ''}</td><td className={soTd}>{i === 0 ? <span className="inline-flex items-center gap-1.5"><Code>{e.ref}</Code>{e.src === 'REV' ? <Chip tone="red">đảo</Chip> : e.reversedBy ? <Chip>đã đảo</Chip> : null}</span> : ''}</td>
+                    <td className={cn(soTd, 'pl-0 tabular-nums')}>{i === 0 ? fmtDate(e.date) : ''}</td><td className={soTd}>{i === 0 ? <span className="inline-flex items-center gap-1.5"><RefLk code={e.ref} className="code-chip" />{e.src === 'REV' ? <Chip tone="red">đảo</Chip> : e.reversedBy ? <Chip>đã đảo</Chip> : null}</span> : ''}</td>
                     <td className={soTd}><span className="block max-w-[220px] truncate" title={l.desc ?? e.desc}>{l.desc ?? e.desc}</span></td><td className={soTd}><Code>{l.dr}</Code></td><td className={soTd}><Code>{l.cr}</Code></td><td className={cn(soTd, 'text-right tabular-nums')}>{fmtN(l.amount)}</td>
                   </tr>)))}</tbody>
               </table>

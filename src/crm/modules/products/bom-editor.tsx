@@ -2,7 +2,7 @@
 
 import { ListTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Code } from '../../components/ui';
+import { SkuLk } from '../../components/entity-link';
 import { btnGhost, btnPrimary, btnSm, fmtDT, fmtN, inputCls, useApp } from '../../lib/core';
 import { bomClean, bomErrors } from '../../lib/domain/conversion';
 import type { BomLine, SkuItem } from '../../lib/types';
@@ -47,7 +47,7 @@ export function BomSection({ s, startEdit = false }: { s: SkuItem; startEdit?: b
             <tbody>
               {s.bom.map((l) => (
                 <tr key={l.sku} className="border-b border-[rgb(var(--ink)/0.06)]">
-                  <td className="py-1.5"><Code>{l.sku}</Code></td>
+                  <td className="py-1.5"><SkuLk sku={l.sku} /></td>
                   <td className="py-1.5"><span className="block max-w-[220px] truncate" title={l.note ? `${nameOf(l.sku)} · ${l.note}` : nameOf(l.sku)}>{nameOf(l.sku)}</span></td>
                   <td className="py-1.5 text-right tabular-nums">{fmtN(l.qty)}</td>
                   <td className="py-1.5 pl-2 text-[rgb(var(--fg2))]">{unitOf(l.sku)}</td>
