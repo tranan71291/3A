@@ -5,7 +5,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CommentButton } from '../../components/comments';
 import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
-import { Chip, Code, Field, MoneyInput } from '../../components/ui';
+import { CustLk, Lk, SkuLk, SupLk } from '../../components/entity-link';
+import { Chip, Field, MoneyInput } from '../../components/ui';
 import { shipmentAllocation } from '../../lib/business';
 import { cloudMessage } from '../../lib/cloud';
 import { ATTACH_PREFIX, btnGhost, btnPrimary, btnSm, cloud, CLOUD_ON, CloudError, daysBetween, fmtDate, fmtDT, inputBase, inputCls, iso, openAttachment, PO_PURPOSE, SHIP_MODE, SHIPMENT_STATUS, todayISO, uid, useApp, vnd } from '../../lib/core';
@@ -40,7 +41,6 @@ export function PoEtaChip({ po, today }: { po: VendorPO; today: string }) {
 
 /** v66: PO gắn với đơn bán / dự án: trạng thái, ngày về, cảnh báo trễ (Sales, quản lý dự án theo dõi) */
 export function PoLinkList({ pos, empty }: { pos: VendorPO[]; empty?: ReactNode }) {
-  const { go, setOpenPo, canSee } = useApp();
   const today = todayISO();
   if (!pos.length) return <>{empty ?? null}</>;
   return (
@@ -49,13 +49,11 @@ export function PoLinkList({ pos, empty }: { pos: VendorPO[]; empty?: ReactNode 
         const eta = poEta(p);
         return (
           <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-            <Code>{p.code}</Code>
-            <span className="min-w-0 max-w-[200px] truncate">{p.vendor || 'Chưa chọn NCC'}</span>
+            <Lk kind="po" id={p.id} className="code-chip">{p.code}</Lk>
+            <span className="min-w-0">{p.vendor ? <SupLk name={p.vendor} /> : 'Chưa chọn NCC'}</span>
             <PoStatusChip po={p} />
             {eta && PO_INBOUND.includes(poStatusOf(p)) && <span className="font-mono text-xs tabular-nums text-[rgb(var(--fg2))]">Về {fmtDate(eta)}</span>}
-            <PoEtaChip po={p} today={today} />
-            {canSee('supply') && <button className={cn(btnGhost, btnSm, 'ml-auto')} onClick={() => { go('supply'); setOpenPo(p.id); }}>Xem</button>}
-          </li>
+            <PoEtaChip po={p} today={today} />          </li>
         );
       })}
     </ul>
@@ -79,7 +77,7 @@ const MODE_TEXT: Record<Exclude<Mode, null | 'receive'>, { label: string; ok: st
 type BuyState = { dirty: boolean; err?: string; busy: boolean; save: () => void; reset: () => void };
 
 export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { pos, setPos, skus, me, canDo, userName, salesOrders, leads, purchaseCfg, poAction, receivePo, receiveShipment, notify, go, setOpenSale, canSee, conversionOrders, setOpenConv, testFree, testRemove } = useApp();
+  const { pos, setPos, skus, me, canDo, userName, salesOrders, leads, purchaseCfg, poAction, receivePo, receiveShipment, notify, conversionOrders, testFree, testRemove } = useApp();
   const hubOf = useHubItem();
   const allocName = useAllocName();
   const [mode, setMode] = useState<Mode>(null);
@@ -269,12 +267,13 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
           {row('Ngày đề xuất', po.requestedAt ? fmtDate(iso(new Date(po.requestedAt))) : fmtDate(po.orderDate))}
           {row('Ngày cần hàng', po.neededBy ? fmtDate(po.neededBy) : '—')}
           {row('Phòng Mua phụ trách', po.buyerId ? userName(po.buyerId) : '—')}
-          {row('Đơn bán', so ? <button className="text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { go('sales'); setOpenSale(so.id); }} hidden={!canSee('sales')}>{so.code}: {so.customer}</button> : '—')}
-          {row('Dự án', lead ? `${lead.code}: ${lead.company}` : '—')}
+          {row('Đơn bán', so ? <span className="flex flex-wrap items-baseline justify-end gap-x-2"><Lk kind="sale" id={so.id} className="code-chip">{so.code}</Lk><CustLk id={so.customerId} name={so.customer} /></span> : '—')}
+          {row('Dự án', lead ? <Lk kind="lead" id={lead.id}>{lead.code}: {lead.company}</Lk> : '—')}
           {/* v67: vật tư cho lệnh chuyển đổi: hàng về được giữ ngay cho lệnh */}
-          {conv && row('Lệnh chuyển đổi', <button className="text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { onClose(); setOpenConv(conv.id); }}>{conv.code}: {conv.sourceSku} → {conv.targetSku}</button>)}
+          {conv && row('Lệnh chuyển đổi', <Lk kind="conversion" id={conv.id}>{conv.code}: {conv.sourceSku} → {conv.targetSku}</Lk>)}
           {row('Mục đích', PO_PURPOSE[po.purpose])}
-          {prOnly ? row('NCC gợi ý', po.vendor || '—') : <>
+          {prOnly ? row('NCC gợi ý', po.vendor ? <SupLk name={po.vendor} /> : '—') : <>
+            {row('Nhà cung cấp', po.vendor ? <SupLk name={po.vendor} /> : '—')}
             {row('Giá trị', <span className="font-medium tabular-nums">{total ? vnd(total) : 'chưa có đơn giá'}</span>)}
             {row('Điều khoản thanh toán', po.paymentTerms || '—')}
             {row('Tạm ứng', po.advancePct ? `${po.advancePct}%` : '—')}
@@ -298,7 +297,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
               <tbody>
                 {po.lines.map((l) => (
                   <tr key={l.sku} className="border-b border-[rgb(var(--ink)/0.05)]">
-                    <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-xs">{l.sku}</td>
+                    <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-xs"><SkuLk sku={l.sku} /></td>
                     <td className="px-2"><span className="block max-w-[320px] truncate" title={skuOf(l.sku)?.name}>{skuOf(l.sku)?.name ?? 'SKU đã xóa'}</span></td>
                     <td className="pl-2 text-right tabular-nums">{l.qty.toLocaleString('vi-VN')} {skuOf(l.sku)?.unit ?? ''}</td>
                   </tr>
@@ -320,7 +319,7 @@ export function PurchaseDrawer({ id, onClose }: { id: string; onClose: () => voi
                   const r = rows.find((x) => x.sku === l.sku)!;
                   return (
                     <tr key={l.sku} className="border-b border-[rgb(var(--ink)/0.05)]">
-                      <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-xs">{l.sku}</td>
+                      <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-xs"><SkuLk sku={l.sku} /></td>
                       <td className="px-2"><span className="block max-w-[220px] truncate" title={skuOf(l.sku)?.name}>{skuOf(l.sku)?.name ?? 'SKU đã xóa'}</span></td>
                       <td className="px-2 text-right tabular-nums">{r.ordered.toLocaleString('vi-VN')}</td>
                       <td className="px-2 text-right tabular-nums">{r.received.toLocaleString('vi-VN')}</td>

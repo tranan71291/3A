@@ -9,7 +9,8 @@ import { AgeBadge, Avatar, BulkBar, Pagination, RowMenu, usePaged, useSelection 
 import { ConfirmDialog } from '../../components/crud';
 import { ChipFilter, FilterBar, stMatch, useInRange } from '../../components/filters';
 import { fmtOver, QuoteTimer, Sla } from '../../components/sla';
-import { Chip, Code, EmptyState, Modal, Panel, Table, useSticky, ViewSwitch } from '../../components/ui';
+import { CustLk, Lk } from '../../components/entity-link';
+import { Chip, EmptyState, Modal, Panel, Table, useSticky, ViewSwitch } from '../../components/ui';
 import { scoreLead } from '../../lib/business';
 import { boqIsEstimate, boqTotal, btnGhost, btnPrimary, btnSm, C, compact, deptIcon, fmtDur, initials, inputCls, isAcceptLate, isQuoteOverdue, LEAD_STATUS, leadAgeH, leadDate, OPEN_STATUSES, overdueCls, REGION_LABEL, rowCls, SEGMENT_LABEL, segName, tdCls, tdFirst, tdLast, useApp } from '../../lib/core';
 import type { ConfirmState, DeptCode, Lead, LeadStatus, MenuItem, Region } from '../../lib/types';
@@ -253,8 +254,8 @@ export function AllocationPage() {
                 return (
                   <tr key={l.id} className={cn(rowCls, sel.has(l.id) && 'bg-[rgb(var(--accent)/0.05)]')}>
                     <td className={cn(tdFirst, 'w-10', late && 'shadow-[inset_3px_0_0_rgb(var(--danger))]')}><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" disabled={!canSel || !canRoute} checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} aria-label={`Chọn ${l.company}`} /></td>
-                    <td className={tdCls}><Code>{l.code}</Code></td>
-                    <td className={tdCls} title={`${l.province ?? REGION_LABEL[l.region]}${l.phone ? ` · ${l.phone}` : ''}`}><span className="block max-w-[240px] truncate font-medium">{l.company}</span></td>
+                    <td className={tdCls}><Lk kind="lead" id={l.id} className="code-chip">{l.code}</Lk></td>
+                    <td className={tdCls} title={`${l.province ?? REGION_LABEL[l.region]}${l.phone ? ` · ${l.phone}` : ''}`}><CustLk id={l.customerId} name={l.company} className="font-medium" /></td>
                     <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[200px] truncate" title={l.boqNote}>{l.boqNote || (l.province ?? REGION_LABEL[l.region])}</span></td>
                     <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{l.dept ? deptOf(l.dept)?.short ?? l.dept : <span className="text-[rgb(var(--muted))]">MKT</span>}</td>
                     <td className={cn(tdCls, 'max-w-[170px]')}>{l.assignee ? <span className="flex items-center gap-2"><Avatar name={userName(l.assignee)} size={22} /><span className="truncate text-sm">{userName(l.assignee)}</span></span> : <span className="text-xs text-[rgb(var(--muted))]">{l.dept ? 'Chờ chỉ định' : '—'}</span>}</td>

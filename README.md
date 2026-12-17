@@ -19,6 +19,37 @@
 >
 > Chạy SQL trước khi app v66 lên mạng: app cũ tạo PO không có trạng thái sẽ bị máy chủ chặn ("po_invalid: đề xuất / PO mới phải có trạng thái") — không tạo được PO cho tới khi deploy xong v66. Muốn quay lại: xem đoạn HOÀN TÁC cuối file SQL.
 
+## Cập nhật v73 — Liên kết theo từng trường: bấm chữ nào mở đúng bản ghi chữ đó (17/12)
+
+Không có SQL mới, không đổi phiên bản dữ liệu. Chạy `cai-dat-v73.ps1` là đủ (máy chủ giữ nguyên `supabase-v69.sql`, `supabase-v72.sql`).
+
+**Quy tắc (áp dụng từ nay cho mọi màn hình).** Chữ xanh nghĩa là bấm được và mở ĐÚNG thứ đang ghi. Ví dụ ở phiếu xuất kho: *Mã phiếu* mở phiếu xuất, *Chứng từ gốc* mở đơn bán, *Khách hàng* mở hồ sơ khách. Bấm vùng trống của dòng vẫn mở bản chính của dòng. v72 tô xanh theo tên cột (mọi ô xanh đều mở bản ghi của dòng) đã bỏ.
+
+- Chỉ xanh khi mở được: có bản ghi thật, vai trò được cấp phân hệ đích **và** phân hệ đang bật cho doanh nghiệp, bản ghi nằm trong phạm vi dữ liệu của người dùng. Không đủ điều kiện thì là chữ thường (chứng từ giấy, khách ngoài phạm vi phụ trách, Sales không có Sổ quỹ nhìn mã phiếu thu…).
+- Màu: nền sáng `#10519F`, nền tối `#7AADF0`, rê chuột `#F28C28` + gạch chân (biến `--link`, `--link-hover`; không ghi cứng màu).
+- Mã chứng từ không bao giờ bị cắt "…"; liên kết chữ dài thì xuống dòng.
+
+**Cách làm trong mã.**
+
+- `lib/entity.ts` (thuần, không React): 16 loại bản ghi (`EntityKind`), phân hệ đích từng loại (`ENTITY_MODULES`), `entityOpenable`, tra theo mã `entityByCode`, tra khách theo ID / đúng tên `customerRef`, nhà cung cấp gom theo tên đã chuẩn hóa (`supplierKey` = `vendorKey` của Mua hàng).
+- `components/entity-link.tsx`: `Lk` (theo loại + ID), `RefLk` (theo mã), `RefText` (diễn giải có lẫn mã), `CustLk`, `SupLk`, `SkuLk`, dải `RelatedLinks` / `Rel` đặt đầu bảng chi tiết. Không mở được thì tự vẽ chữ thường.
+- `modules/entity/entity-host.tsx`: App giữ MỘT ngăn xếp `ents` (thay 3 trạng thái mở bảng khách / claim / đơn công trình cũ) và `openEntity(ref)` trong `AppCtx`. Bảng mới thay bảng cũ (không chồng bảng), đầu bảng có "‹ Quay lại <bảng trước>", Esc đóng lớp trên cùng; bấm lại bản ghi đang nằm dưới thì quay về lớp đó. Ba màn đích mới: *Đơn bán (xem nhanh)*, *Chương trình quỹ*, *Nhà cung cấp* (gom đơn mua, sản phẩm, phiếu nhập theo tên).
+- `components/ui.tsx`: `Table` chỉ còn tự tô cột ĐẦU khi đó là mã của chính dòng (`OWN_CODE`) trong dòng bấm được; `OverlayBack`, `OverlayName` (tên bảng do nơi mở đặt, VD "Đơn mua PO-2026-0001"); `Modal noBack` cho hộp xác nhận.
+
+**Đã áp dụng** ở Kho (phiếu, thẻ kho, xuất nhập tồn, chuyển đổi), Bán hàng (danh sách, chi tiết, báo giá, hợp đồng), Thu chi, Công nợ, Hoa hồng, Kế toán, Đặt hàng (PR / PO), Hàng giữ chỗ, Dự án, Lead, Khách hàng (thêm tab *Đơn bán*), Quỹ MDF/CS, Báo cáo, Lịch công tác, Yêu cầu duyệt, Tổng quan, xưởng ALUX (đơn công trình, lệnh sản xuất, lịch lắp, vật tư). Các nút "Xem" / "Mở" kiểu đóng bảng rồi chuyển trang được thay bằng liên kết tại chỗ.
+
+**Sửa bố cục khi rà màn hình đích** (đo trên App chạy thật ở 1440px):
+
+- Bảng tự vừa khung: cột tên (khách hàng, nhà cung cấp, công ty…) nhường chỗ trước (200 → 150 → 120px, vẫn hiện đủ tên, xuống dòng); mã là liên kết không bao giờ bị cắt (cột không hẹp hơn mã dài nhất); cột có liên kết chữ không co dưới 160px; hết mức mà vẫn tràn thì ép thêm mọi cột chữ thường xuống tới 64px, vẫn 1 dòng, cắt "…" có chú thích khi rê chuột.
+- Ẩn sẵn (bật lại ở nút chọn cột; ai đã tự chọn cột thì giữ nguyên): *Số mã* + *Người lập* ở phiếu kho, *VAT* ở danh sách đơn bán, *Số hóa đơn* + *Giá trị CN* ở Đối soát quỹ, *HĐ VAT* + *Giá trị CN* ở Quyết toán quỹ MDF.
+- Tra liên kết dùng bảng tra dựng một lần cho mỗi lượt vẽ (đo với 120.000 bản ghi: 110 ms cho lượt đầu, các liên kết sau gần như tức thì).
+- Phiếu kho (bảng dòng hàng trong hộp thoại) hết cuộn ngang; phiếu quỹ: khối *Chứng từ gốc* tách đơn hàng / khách hàng thành liên kết riêng; đơn mua: thêm dòng *Nhà cung cấp*.
+- Sửa lỗi có sẵn: ở Kế toán, "Mở đơn hàng" gọi mở đơn rồi mới chuyển trang nên đơn không mở; nay mở đúng đơn.
+
+**Đã kiểm.** Biên dịch TypeScript không lỗi mới. Kết xuất thành phần: v73 47 kiểm; hồi quy v67 25, v69 26, v70 25, v71 35, v72 44 (2 kiểm của v72 về "tô theo tên cột" đổi theo quy tắc mới). Luồng nghiệp vụ v67 89, v68 41, v69 21, v71 45; đơn vị 80 + 90. **App chạy thật trên Chrome** (chế độ cục bộ, không Supabase): 23 kiểm bấm liên kết (đúng đích, Quay lại, Esc, màu sáng / tối / rê chuột), 5 kiểm quyền với tài khoản Sales, quét 27 bảng ở 1440px: 0 bảng cuộn ngang, 0 liên kết bị cắt.
+
+**Chưa kiểm được.** Chế độ máy chủ Supabase thật; màn xưởng ALUX trên trình duyệt (mới kiểm bằng kết xuất thành phần); ở 1366px còn 4 bảng nhiều cột số tràn 16–60px (Đơn bán, Đối chiếu đơn hàng, Đối soát quỹ, Quyết toán quỹ MDF; thu gọn thanh bên thì vừa). Trên điện thoại, bảng dạng thẻ vẫn có liên kết từng trường; riêng thẻ đơn công trình và lịch lắp của xưởng là một nút lớn nên không lồng liên kết con: bấm thẻ mở bản chính, bản ghi liên quan nằm ở dải *Liên quan* đầu bảng chi tiết.
+
 ## Cập nhật v72 — Nhiều hãng tài trợ, ẩn theo quyền, khóa hợp đồng, Ngân sách MKT, mật độ cao đợt 4–6 (17/12)
 
 **Hãng tài trợ theo doanh nghiệp (0 / 1 / nhiều hãng).** Hãng = `vendorCode` của các ngân sách đã khai (`sponsorsOf`, `sponsorScope`, `sponsorOfProgram` trong `lib/business.tsx`; không thêm danh mục riêng, không đổi phiên bản dữ liệu). Không có hãng: ẩn phân hệ quỹ và mọi thông tin quỹ ở nơi khác (`mdfOn` trong `useApp()`), riêng người có quyền cấu hình thấy tab **Hạn mức quỹ** để khai hãng đầu tiên. Từ 2 hãng: nút chuyển hãng ở đầu phân hệ (`modules/mdf/sponsor.tsx`); ngân sách, chương trình, claim, đối soát tính riêng theo hãng đang xem; chương trình mới tự gắn `sponsor`; chương trình cũ chưa gắn tính cho hãng khai đầu tiên; báo cáo quyết toán gộp mọi hãng có thêm cột Hãng. Bỏ chữ "3M" ghi cứng trên giao diện (dùng tên / mã hãng đã khai; `CN-<mã hãng>-<năm>-`).

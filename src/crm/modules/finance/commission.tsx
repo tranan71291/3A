@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Banknote } from 'lucide-react';
 import { Pagination, usePaged } from '../../components/controls';
 import { useInRange } from '../../components/filters';
-import { Chip, Code, EmptyState, Field, Modal, Panel, Table } from '../../components/ui';
+import { CustLk, Lk } from '../../components/entity-link';
+import { Chip, EmptyState, Field, Modal, Panel, Table } from '../../components/ui';
 import { btnGhost, btnPrimary, btnSm, CASH_ACCOUNT, COMMISSION_STATUS, compact, inputCls, jobCustName, rowCls, tdCls, tdFirst, tdLast, useApp, vnd, wonQuoteOf } from '../../lib/core';
 import type { CashAccount, CommissionRow, InstallJob, Job, MfgConfig, Receipt } from '../../lib/types';
 import { cn } from '../../lib/utils';
@@ -29,7 +30,7 @@ export function commissionRows(jobs: Job[], receipts: Receipt[], installs: Insta
 }
 
 export function CommissionPanel() {
-  const { jobs, setJobs, receipts, installJobs, mfgConfig, customers, userName, canDo, role, me, postCash, audit, notify, openJob, testFree, testRemove } = useApp();
+  const { jobs, setJobs, receipts, installJobs, mfgConfig, customers, userName, canDo, role, me, postCash, audit, notify, testFree, testRemove } = useApp();
   const inR = useInRange();
   const [st, setSt] = useState<'ALL' | CommissionRow['status']>('READY');
   const [pay, setPay] = useState<CommissionRow[] | null>(null);
@@ -67,8 +68,8 @@ export function CommissionPanel() {
           foot={[`Cộng ${rows.length} đơn`, '', '', <span key="b" className="block text-right tabular-nums">{rows.reduce((s, r) => s + r.base, 0).toLocaleString('vi-VN')}</span>, '', '', '', <span key="t" className="block text-right font-semibold tabular-nums" data-commission-total>{rows.reduce((s, r) => s + r.total, 0).toLocaleString('vi-VN')}</span>, '', '', '', '']}>
           {paged.slice.map((r) => (
             <tr key={r.j.id} className={rowCls}>
-              <td className={tdFirst}><button className="hover:underline" onClick={() => openJob(r.j.id)}><Code>{r.j.code}</Code></button></td>
-              <td className={tdCls}><span className="block max-w-[220px] truncate font-medium" title={jobCustName(r.j, customers)}>{jobCustName(r.j, customers)}</span></td>
+              <td className={tdFirst}><Lk kind="job" id={r.j.id} className="code-chip">{r.j.code}</Lk></td>
+              <td className={tdCls}><CustLk id={r.j.customerId} className="font-medium">{jobCustName(r.j, customers)}</CustLk></td>
               <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[200px] truncate" title={r.j.title}>{r.j.title}</span></td>
               <td className={cn(tdCls, 'text-right tabular-nums')}>{r.base.toLocaleString('vi-VN')}</td>
               <td className={cn(tdCls, 'text-right tabular-nums', r.pctPaid >= 100 ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--warn))]')}>{r.pctPaid.toFixed(0)}%</td>

@@ -6,6 +6,7 @@ import { useIntent } from '../../components/command-palette';
 import { Pagination, usePaged } from '../../components/controls';
 import { StatusBar, useInRange } from '../../components/filters';
 import { FilterChips, FilterPopover } from '../../components/kit/filter-popover';
+import { CustLk, Lk, RefLk, RefText, SkuLk, SupLk } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, Modal, Panel, Table, Tabs, useSort, useSticky } from '../../components/ui';
 import { addWh, btnDanger, btnGhost, btnPrimary, btnSm, downloadBlob, esc, fmtDate, fold, inputBase, inputCls, MAIN_WH, MOVE_LABEL, moveEffect, nextVoucherCode, rangeText, rowCls, saleIssQ, saleRetQ, tdCls, tdFirst, tdLast, todayISO, uid, useApp, V_STATUS, VOUCHER_META, vStatusLabel, whQty } from '../../lib/core';
 import { xlsxBlob } from '../../lib/csv';
@@ -164,7 +165,7 @@ export function VoucherModal({ type, voucher, preset, onClose, focusReject }: { 
           <Field label="Diễn giải" className={type === 'IN' || type === 'OUT' ? undefined : 'sm:col-span-2'}><input className={inputCls} value={f.note ?? ''} onChange={(e) => set('note', e.target.value || undefined)} /></Field>
         </fieldset>
         {f.saleId && (() => { const so = salesOrders.find((x) => x.id === f.saleId); return (
-          <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">{type === 'IN' ? 'Hàng bán trả lại của đơn' : 'Xuất kho cho đơn'} <Code>{so?.code ?? f.ref}</Code> · {so?.customer ?? f.partner}</p>
+          <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">{type === 'IN' ? 'Hàng bán trả lại của đơn' : 'Xuất kho cho đơn'} <Lk kind="sale" id={so?.id} className="code-chip">{so?.code ?? f.ref}</Lk> · <CustLk id={so?.customerId} name={so?.customer ?? f.partner} /></p>
         ); })()}
         {!ro && type === 'IN' && !voucher && (
           <Field label="Đơn hàng trả lại">
@@ -185,17 +186,17 @@ export function VoucherModal({ type, voucher, preset, onClose, focusReject }: { 
         )}
         <div className="overflow-x-auto rounded-md border border-[rgb(var(--line))]">
           <table className="dt w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-[rgb(var(--raised))] text-[11px] text-[rgb(var(--muted))]"><tr><th className="px-3 py-2">Mã / tên hàng</th>{f.saleId && <th className="px-3 py-2 text-right">{type === 'IN' ? 'Được trả tối đa' : 'Yêu cầu'}</th>}<th className="px-3 py-2 text-right">{type === 'COUNT' ? 'Sổ sách' : 'Tồn kho đi/nhận'}</th><th className="px-3 py-2 text-right">{type === 'COUNT' ? 'Thực tế đếm' : 'Số lượng'}</th>{type === 'COUNT' ? <th className="px-3 py-2 text-right">Chênh lệch</th> : <><th className="px-3 py-2 text-right">Đơn giá</th><th className="px-3 py-2 text-right">Thành tiền</th></>}<th /></tr></thead>
+            <thead className="bg-[rgb(var(--raised))] text-[11px] text-[rgb(var(--muted))]"><tr><th className="px-3 py-2">Mã / tên hàng</th>{f.saleId && <th className="px-3 py-2 text-right">{type === 'IN' ? 'Được trả tối đa' : 'Yêu cầu'}</th>}<th className="px-3 py-2 text-right"><span title={type === 'COUNT' ? undefined : 'Tồn tại kho xuất / kho nhận của phiếu'}>{type === 'COUNT' ? 'Sổ sách' : 'Tồn kho'}</span></th><th className="px-3 py-2 text-right">{type === 'COUNT' ? 'Thực tế đếm' : 'Số lượng'}</th>{type === 'COUNT' ? <th className="px-3 py-2 text-right">Chênh lệch</th> : <><th className="px-3 py-2 text-right">Đơn giá</th><th className="px-3 py-2 text-right">Thành tiền</th></>}<th /></tr></thead>
             <tbody>
               {f.lines.map((l, i) => { const s = skuOf(l.sku); const sys = type === 'COUNT' ? (ro ? l.system ?? 0 : whQty(s ?? ({} as SkuItem), f.whId, warehouses)) : s ? whQty(s, f.whId, warehouses) : 0; const diff = ro && type === 'COUNT' ? l.diff ?? l.qty - sys : l.qty - sys; return (
                 <tr key={l.lineId ?? l.sku} className="border-t border-[rgb(var(--line))]">
-                  <td className="px-3 py-2"><p className="code-chip">{l.sku}</p><p className="max-w-[260px] truncate text-xs text-[rgb(var(--muted))]">{s?.name} · {s?.unit}</p></td>
+                  <td className="px-3 py-2"><p><SkuLk sku={l.sku} className="code-chip" /></p><p className="max-w-[260px] truncate text-xs text-[rgb(var(--muted))]">{s?.name} · {s?.unit}</p></td>
                   {f.saleId && <td className="px-3 py-2 text-right tabular-nums">{(l.req ?? 0).toLocaleString('vi-VN')}</td>}
                   <td className="px-3 py-2 text-right tabular-nums text-[rgb(var(--muted))]">{s ? sys.toLocaleString('vi-VN') : '—'}</td>
-                  <td className="px-3 py-2 text-right"><input type="number" min={0} disabled={ro} className={cn(inputBase, 'w-24 py-1 text-right')} value={l.qty} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label={`Số lượng ${l.sku}`} /></td>
+                  <td className="px-3 py-2 text-right"><input type="number" min={0} disabled={ro} className={cn(inputBase, 'w-20 py-1 text-right')} value={l.qty} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label={`Số lượng ${l.sku}`} /></td>
                   {type === 'COUNT' ? <td className={cn('px-3 py-2 text-right font-semibold tabular-nums', diff > 0 ? 'text-[rgb(var(--success-fg))]' : diff < 0 ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--muted))]')}>{diff > 0 ? '+' : ''}{diff.toLocaleString('vi-VN')}</td>
                     : hidePrice ? <><td className="px-3 py-2 text-right text-[rgb(var(--muted))]">—</td><td className="px-3 py-2 text-right text-[rgb(var(--muted))]">—</td></>
-                    : <><td className="px-3 py-2 text-right"><input type="number" min={0} disabled={ro} className={cn(inputBase, 'w-32 py-1 text-right')} value={l.price ?? 0} onChange={(e) => setLine(i, { price: Number(e.target.value) })} aria-label={`Đơn giá ${l.sku}`} /></td><td className="px-3 py-2 text-right tabular-nums">{(l.qty * (l.price ?? 0)).toLocaleString('vi-VN')}</td></>}
+                    : <><td className="px-3 py-2 text-right"><input type="number" min={0} disabled={ro} className={cn(inputBase, 'w-28 py-1 text-right')} value={l.price ?? 0} onChange={(e) => setLine(i, { price: Number(e.target.value) })} aria-label={`Đơn giá ${l.sku}`} /></td><td className="px-3 py-2 text-right tabular-nums">{(l.qty * (l.price ?? 0)).toLocaleString('vi-VN')}</td></>}
                   <td className="px-2 py-2 text-right">{!ro && !f.saleId && <button className="rounded p-1 text-[rgb(var(--muted))] hover:text-[rgb(var(--danger-fg))]" onClick={() => setF((p) => ({ ...p, lines: p.lines.filter((_, j) => j !== i) }))} aria-label={`Bỏ ${l.sku}`}><X className="h-4 w-4" aria-hidden /></button>}</td>
                 </tr>
               ); })}
@@ -207,7 +208,7 @@ export function VoucherModal({ type, voucher, preset, onClose, focusReject }: { 
         {!ro && errs.length > 0 && f.lines.length > 0 && <p className="text-sm text-[rgb(var(--danger-fg))]">{errs.join(' · ')}</p>}
         {/* v67: phiếu sinh khi hoàn thành lệnh chuyển đổi: chỉ xem, không hủy lẻ (hủy sẽ lệch giữ chỗ / giá vốn của lệnh) */}
         {f.convId && (
-          <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">Phiếu của lệnh chuyển đổi <button className="font-medium text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => { onClose(); app.setOpenConv(f.convId ?? null); }}>{app.conversionOrders.find((o) => o.id === f.convId)?.code ?? f.ref}</button></p>
+          <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">Phiếu của lệnh chuyển đổi <Lk kind="conversion" id={f.convId} className="code-chip">{app.conversionOrders.find((o) => o.id === f.convId)?.code ?? f.ref}</Lk></p>
         )}
         {voucher && !f.convId && voucher.status !== 'CANCELLED' && (appr || (voucher.status === 'PENDING' && voucher.requestedBy === me?.id)) && (
           <div className="flex flex-col gap-2 rounded-md border border-[rgb(var(--danger)/0.3)] p-3 sm:flex-row sm:items-center">
@@ -260,14 +261,15 @@ export function VoucherList({ type }: { type: VoucherType }) {
       <Panel>
         {list.length ? (
           <>
-            <Table stt={Math.max(0, paged.from - 1)} head={['Mã phiếu', 'Chứng từ gốc', 'Ngày', type === 'TRANSFER' ? 'Kho đi → kho đến' : 'Kho', type === 'IN' ? 'Nhà cung cấp' : type === 'OUT' ? 'Khách hàng' : 'Diễn giải', 'Lý do', <span key="m" className="block text-right">Số mã</span>, <span key="q" className="block text-right">{type === 'COUNT' ? 'Lệch' : 'Số lượng'}</span>, 'Người lập', 'Trạng thái', 'Thao tác']} minW={1120} sort={srt.th}>
+            <Table stt={Math.max(0, paged.from - 1)} head={['Mã phiếu', 'Chứng từ gốc', 'Ngày', type === 'TRANSFER' ? 'Kho đi → kho đến' : 'Kho', type === 'IN' ? 'Nhà cung cấp' : type === 'OUT' ? 'Khách hàng' : 'Diễn giải', 'Lý do', <span key="m" className="block text-right">Số mã</span>, <span key="q" className="block text-right">{type === 'COUNT' ? 'Lệch' : 'Số lượng'}</span>, 'Người lập', 'Trạng thái', 'Thao tác']} minW={1000} optional={[6, 8]} sort={srt.th}>
               {paged.slice.map((v) => (
                 <tr key={v.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => setOpen(v)}>
                   <td className={tdFirst}><Code>{v.code}</Code></td>
-                  <td className={tdCls}>{v.ref ? <Code>{v.ref}</Code> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
+                  {/* v73: mỗi liên kết mở đúng thứ nó ghi: chứng từ gốc -> chứng từ đó, khách hàng -> hồ sơ khách, nhà cung cấp -> hồ sơ NCC */}
+                  <td className={tdCls}>{v.ref ? <RefLk code={v.ref} className="code-chip" /> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
                   <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(v.date)}</td>
                   <td className={tdCls}>{type === 'TRANSFER' ? <>{whName(v.whId)} <ArrowRight className="inline h-3.5 w-3.5 text-[rgb(var(--muted))]" aria-hidden /> {whName(v.toWhId)}</> : whName(v.whId)}</td>
-                  <td className={tdCls}><span className="block max-w-[240px] truncate font-medium" title={v.partner ?? v.note}>{v.partner ?? v.note ?? '—'}</span></td>
+                  <td className={tdCls}>{v.partner ? ((type === 'OUT' && v.reason !== 'Trả hàng nhà cung cấp') || (type === 'IN' && (v.saleId || v.reason === 'Khách trả hàng')) ? <CustLk name={v.partner} /> : type === 'IN' || type === 'OUT' ? <SupLk name={v.partner} /> : v.partner) : <span className="text-[rgb(var(--fg2))]">{v.note ?? '—'}</span>}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[180px] truncate">{v.reason || '—'}</span></td>
                   <td className={cn(tdCls, 'text-right tabular-nums')} title={v.lines.map((l) => l.sku).join(', ')}>{v.lines.length}</td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{v.lines.reduce((a, l) => a + (type === 'COUNT' ? Math.abs(l.diff ?? 0) : l.qty), 0).toLocaleString('vi-VN')}</td>
@@ -326,7 +328,7 @@ export function StockMatrix() {
           <tbody>
             {paged.slice.map((s) => (
               <tr key={s.sku} className="h-11 whitespace-nowrap border-b border-[rgb(var(--ink)/0.06)] hover:bg-[rgb(var(--ink)/0.03)]">
-                <td className="px-3 py-2"><Code>{s.sku}</Code></td>
+                <td className="px-3 py-2"><SkuLk sku={s.sku} className="code-chip" /></td>
                 <td className="px-3 py-2"><span className="block max-w-[320px] truncate font-medium" title={s.name}>{s.name}</span></td>
                 <td className="px-3 py-2 text-[rgb(var(--fg2))]">{s.unit}</td>
                 <td className="border-l border-[rgb(var(--line))] px-3 py-2 text-right font-medium tabular-nums">{n(actual(s, 'ALL'))}</td><td className="px-3 py-2 text-right">{n(available(s, 'ALL'))}</td>
@@ -365,7 +367,7 @@ export function StockCard() {
           {rows.map(({ m, d }, i) => { bal += d; return (
             <tr key={`${m.id}-${i}`} className={rowCls}>
               <td className={cn(tdFirst, 'whitespace-nowrap')}>{fmtDate(m.at)}</td>
-              <td className={tdCls}><p className="max-w-[340px] truncate">{m.note}</p></td>
+              <td className={tdCls}><RefText text={m.note} /></td>
               <td className={cn(tdCls, 'text-xs')}>{MOVE_LABEL[m.type]}{m.type === 'WH_TRANSFER' ? ` (${warehouses.find((w) => w.id === m.fromWh)?.code} → ${warehouses.find((w) => w.id === m.toWh)?.code})` : ''}</td>
               <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--success-fg))]')}>{d > 0 ? d.toLocaleString('vi-VN') : ''}</td>
               <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--danger-fg))]')}>{d < 0 ? (-d).toLocaleString('vi-VN') : ''}</td>
@@ -415,7 +417,7 @@ export function StockXnt() {
           foot={['Tổng cộng', `${rows.length} mặt hàng`, '', sum('open').toLocaleString('vi-VN'), sum('nin').toLocaleString('vi-VN'), sum('nout').toLocaleString('vi-VN'), sum('close').toLocaleString('vi-VN'), sum('close', true).toLocaleString('vi-VN')]}>
           {paged.slice.map((r) => (
             <tr key={r.s.sku} className={rowCls}>
-              <td className={tdFirst}><Code>{r.s.sku}</Code></td>
+              <td className={tdFirst}><SkuLk sku={r.s.sku} /></td>
               <td className={tdCls}><span className="block max-w-[320px] truncate font-medium" title={r.s.name}>{r.s.name}</span></td>
               <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{r.s.unit}</td>
               <td className={cn(tdCls, 'text-right tabular-nums')}>{r.open.toLocaleString('vi-VN')}</td>

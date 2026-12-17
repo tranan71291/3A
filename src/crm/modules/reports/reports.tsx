@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Coins, Eye, Inbox, Megaphone, TrendingUp } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CustLk } from '../../components/entity-link';
 import { Chip, Panel, ProgressBar, StatCard, Table, Tabs, useSticky } from '../../components/ui';
 import { roiRating } from '../../lib/business';
 import { bizMode, boqTotal, btnGhost, btnSm, C, compact, isAcceptLate, isMktCustomer, kpiGrid, LOST_REASON, mdfOfCustomer, pct, progName, PROGRAM_COLOR, PROGRAM_TYPES, rowCls, tdCls, tdFirst, tdLast, tierInfo, useApp, vnd } from '../../lib/core';
@@ -253,7 +254,7 @@ export function TradingReports({ embedded }: { embedded?: boolean } = {}) {
               const r = roiRating(lev);
               return (
                 <tr key={c.id} className={rowCls}>
-                  <td className={tdFirst}><span className="block max-w-[260px] truncate" title={c.name}>{c.name}</span></td>
+                  <td className={tdFirst}><CustLk id={c.id} name={c.name} /></td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{isMktCustomer(c) ? 'Data MKT' : 'Tự khai thác'}</td>
                   <td className={tdCls}><Chip tone={tierInfo(c.tier).tone}>{tierInfo(c.tier).label}</Chip></td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(mdf)}</td>

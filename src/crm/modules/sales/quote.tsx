@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, Copy, Download, E
 import { Avatar, Pagination, RowMenu, usePaged } from '../../components/controls';
 import { Collapse, ConfirmDialog } from '../../components/crud';
 import { FilterBar, QuickChips, useInRange } from '../../components/filters';
+import { CustLk, Lk, RefLk } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, Panel, Table, Tabs, useOverlay, useSticky } from '../../components/ui';
 import { latestContracts } from '../../lib/business';
 import { APPROVAL_LEVEL, approvalReasons, btnBase, btnGhost, btnPrimary, btnSm, CHECK_DOT, compact, contractVersions, digits9, docGroupOf, docLineToQuote, esc, findByTax, fmtDate, fmtN, GENDOC_STATUS, GM_RULE, GUARANTEE_LABEL, guessTx, inputBase, inputCls, iso, latestQuote, nextCode, partyOf, PRICE_TIER, QUOTE_STATUS, quoteLineToDoc, rowCls, SAMPLE_FORM, tdCls, tdFirst, tdLast, TEMPLATE_FLAGS, TEMPLATE_VARS, tierPrice, todayISO, TX_TYPE, uid, useApp, wfNeeds, wfReasons } from '../../lib/core';
@@ -1310,9 +1311,10 @@ export function SalesDocsPanel() {
               {qPaged.slice.map((r) => (
                 <Fragment key={r.key}>
                   <tr className={rowCls}>
-                    <td className={tdFirst}><Code>{r.latest.code}</Code>{r.latest.draft && <span className="ml-1.5 rounded bg-[rgb(var(--raised))] px-1.5 py-0.5 text-[11px] text-[rgb(var(--fg2))]">Nháp</span>}{r.versions.length > 1 && <button className="ml-1.5 font-mono text-xs text-[rgb(var(--muted))] hover:underline" onClick={() => setOpen(open === r.key ? null : r.key)} aria-expanded={open === r.key} title="Phiên bản cũ">v{r.latest.version}</button>}</td>
-                    <td className={tdCls}><button className="block max-w-[260px] truncate text-left font-medium hover:underline" title={nameOfQuote(r.latest)} onClick={() => openComposer({ quoteId: r.latest.id, mode: 'QUOTE' })}>{nameOfQuote(r.latest)}</button></td>
-                    <td className={tdCls}>{r.lead ? <Code>{r.lead.code}</Code> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
+                    <td className={tdFirst}><Lk kind="quote" id={r.latest.id} className="code-chip">{r.latest.code}</Lk>{r.latest.draft &&<span className="ml-1.5 rounded bg-[rgb(var(--raised))] px-1.5 py-0.5 text-[11px] text-[rgb(var(--fg2))]">Nháp</span>}{r.versions.length > 1 && <button className="ml-1.5 font-mono text-xs text-[rgb(var(--muted))] hover:underline" onClick={() => setOpen(open === r.key ? null : r.key)} aria-expanded={open === r.key} title="Phiên bản cũ">v{r.latest.version}</button>}</td>
+                    {/* v73: trước đây bấm tên khách lại mở báo giá. Nay: mã báo giá mở báo giá, khách hàng mở hồ sơ khách, dự án mở dự án */}
+                    <td className={tdCls}><CustLk id={r.latest.customerId ?? r.lead?.customerId} name={nameOfQuote(r.latest)} className="font-medium" /></td>
+                    <td className={tdCls}>{r.lead ? <Lk kind="lead" id={r.lead.id} className="code-chip">{r.lead.code}</Lk> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
                     <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(r.latest.date)}</td>
                     <td className={cn(tdCls, 'font-mono text-xs', r.latest.validUntil && r.latest.validUntil < todayISO() && r.latest.status === 'SENT' ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--fg2))]')}>{r.latest.validUntil ? fmtDate(r.latest.validUntil) : '—'}</td>
                     <td className={cn(tdCls, 'text-right tabular-nums')}>{compact(r.latest.amount)}</td>
@@ -1362,10 +1364,10 @@ export function SalesDocsPanel() {
                 return (
                   <Fragment key={d.id}>
                     <tr className={rowCls}>
-                      <td className={cn(tdFirst, d.status === 'REJECTED' && 'shadow-[inset_3px_0_0_rgb(var(--danger))]')}><button className="hover:underline" onClick={() => openComposer({ docId: d.id, view: true })} title={`Phiên bản ${d.version ?? 1}`}><Code>{d.contractCode}</Code></button>{versions.length > 1 && <button className="ml-1.5 font-mono text-xs text-[rgb(var(--muted))] hover:underline" onClick={() => setOpen(open === d.id ? null : d.id)} aria-expanded={open === d.id} title="Phiên bản cũ">v{d.version ?? 1}</button>}</td>
-                      <td className={tdCls}><span className="block max-w-[160px] overflow-hidden text-ellipsis whitespace-nowrap font-medium" title={d.partyName}>{d.partyName}</span></td>
+                      <td className={cn(tdFirst, d.status === 'REJECTED' && 'shadow-[inset_3px_0_0_rgb(var(--danger))]')}><Lk kind="contract" id={d.id} className="code-chip" title={`Phiên bản ${d.version ?? 1}`}>{d.contractCode}</Lk>{versions.length > 1 && <button className="ml-1.5 font-mono text-xs text-[rgb(var(--muted))] hover:underline" onClick={() => setOpen(open === d.id ? null : d.id)} aria-expanded={open === d.id} title="Phiên bản cũ">v{d.version ?? 1}</button>}</td>
+                      <td className={cn(tdCls, 'min-w-[180px]')}><CustLk id={d.customerId} name={d.partyName} className="font-medium" /></td>
                       <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{f?.party?.taxCode || '—'}</td>
-                      <td className={tdCls}>{d.quoteCode ? <Code>{d.quoteCode}</Code> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
+                      <td className={tdCls}>{d.quoteCode ? <RefLk code={d.quoteCode} className="code-chip" /> : <span className="text-[rgb(var(--faint))]">—</span>}</td>
                       <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(d.createdAt)}</td>
                       <td className={cn(tdCls, 'text-right tabular-nums')}>{compact(d.total)}</td>
                       <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--fg2))]')}>{f?.advancePct ? `${f.advancePct}%` : '—'}</td>
@@ -1384,10 +1386,10 @@ export function SalesDocsPanel() {
                     </tr>
                     {open === d.id && versions.slice(1).map((v) => (
                       <tr key={v.id} data-sub className="bg-[rgb(var(--sunken))] text-[13px] text-[rgb(var(--muted))]">
-                        <td className={tdFirst}><Code>{v.contractCode}</Code></td>
+                        <td className={tdFirst}><Lk kind="contract" id={v.id} className="code-chip">{v.contractCode}</Lk></td>
                         <td className={cn(tdCls, 'font-mono text-xs')}>v{v.version ?? 1}</td>
                         <td className={tdCls} />
-                        <td className={tdCls}>{v.quoteCode ? <Code>{v.quoteCode}</Code> : '—'}</td>
+                        <td className={tdCls}>{v.quoteCode ? <RefLk code={v.quoteCode} className="code-chip" /> : '—'}</td>
                         <td className={cn(tdCls, 'font-mono text-xs')}>{fmtDate(v.createdAt)}</td>
                         <td className={cn(tdCls, 'text-right tabular-nums')}>{compact(v.total)}</td>
                         <td className={tdCls} />

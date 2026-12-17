@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
 import { FilterChips, FilterPopover } from '../../components/kit/filter-popover';
 import { StatusBar, type StatusOpt } from '../../components/kit/status-filter';
+import { SupLk } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, SideSheet, Table, Tabs, useSort, useSticky } from '../../components/ui';
 import { onOrderQty } from '../../lib/domain/supply';
 import { btnGhost, btnPrimary, btnSm, cfMissing, cfSet, chatFileMax, downloadBlob, fmtDate, fmtN, fmtSize, fold, inputBase, inputCls, MAIN_WH, MOVE_LABEL, reservedInStock, rowCls, shrinkImage, SKU_FILTER0, SKU_IMPORT_COLS, SKU_RE, stickyStore, STOCK_LEVEL, stockLevel, tdCls, tdFirst, tdLast, todayISO, UNITS, useApp, whQty } from '../../lib/core';
@@ -323,7 +324,7 @@ export function WhTransferModal({ s, onClose, onTransfer, onCard }: { s: SkuItem
 }
 
 /** Chi tiết sản phẩm (khung phải): thông tin, giá & lãi gộp, tồn theo kho, tài liệu, phát sinh gần đây */
-export function SkuDetail({ sku, onClose, onEdit, onStock, onCard, bomEdit }: { sku: string; onClose: () => void; onEdit: () => void; onStock: () => void; onCard: () => void; /** v67: mở thẳng phần sửa định mức */ bomEdit?: boolean }) {
+export function SkuDetail({ sku, onClose, onEdit, onStock, onCard, bomEdit }: { sku: string; onClose: () => void; /** v73: 3 nút dưới chỉ hiện khi mở trong phân hệ Sản phẩm (có sẵn form sửa / bảng tồn / thẻ kho) */ onEdit?: () => void; onStock?: () => void; onCard?: () => void; /** v67: mở thẳng phần sửa định mức */ bomEdit?: boolean }) {
   const { skus, setSkus, warehouses, canDo, moves, userName, notify, pos } = useApp();
   const { actual, available, reserved } = useWarehouseData();
   const s = skus.find((x) => x.sku === sku);
@@ -341,7 +342,7 @@ export function SkuDetail({ sku, onClose, onEdit, onStock, onCard, bomEdit }: { 
   const row = (k: string, v: ReactNode) => <div className="flex justify-between gap-3 border-b border-[rgb(var(--ink)/0.06)] py-1.5 text-sm"><dt className="text-[rgb(var(--muted))]">{k}</dt><dd className="text-right">{v}</dd></div>;
   return (
     <Drawer title={s.name} eyebrow={s.sku} badge={<Chip tone={L.tone}>{L.label}</Chip>} onClose={onClose}
-      actions={<>{canEdit && <button className={cn(btnPrimary, btnSm)} onClick={onEdit}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa</button>}<button className={cn(btnGhost, btnSm)} onClick={onStock}><Boxes className="h-3.5 w-3.5" aria-hidden />Tồn theo kho</button><button className={cn(btnGhost, btnSm)} onClick={onCard}><ScrollText className="h-3.5 w-3.5" aria-hidden />Thẻ kho</button></>}>
+      actions={onEdit || onStock || onCard ? <>{canEdit && onEdit && <button className={cn(btnPrimary, btnSm)} onClick={onEdit}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa</button>}{onStock && <button className={cn(btnGhost, btnSm)} onClick={onStock}><Boxes className="h-3.5 w-3.5" aria-hidden />Tồn theo kho</button>}{onCard && <button className={cn(btnGhost, btnSm)} onClick={onCard}><ScrollText className="h-3.5 w-3.5" aria-hidden />Thẻ kho</button>}</> : undefined}>
       <div className="flex gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {s.image ? <img src={s.image} alt={s.name} className="h-24 w-24 shrink-0 rounded-md border border-[rgb(var(--line))] object-cover" /> : <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-md border border-dashed border-[rgb(var(--line))] text-[rgb(var(--muted))]"><Package className="h-8 w-8" aria-hidden /></span>}
@@ -349,7 +350,7 @@ export function SkuDetail({ sku, onClose, onEdit, onStock, onCard, bomEdit }: { 
           {row('Thương hiệu', `${s.brand}${s.origin ? ` · ${s.origin}` : ''}`)}
           {row('Phân loại', s.category || '—')}
           {row('Đơn vị tính', s.unit)}
-          {row('Nhà cung cấp', s.supplier || '—')}
+          {row('Nhà cung cấp', s.supplier ? <SupLk name={s.supplier} /> : '—')}
           {row('VAT', s.vatPct !== undefined ? `${s.vatPct}%` : '—')}
         </dl>
       </div>
@@ -567,7 +568,7 @@ export function SkuCatalog() {
             <tr key={s.sku} className={cn(rowCls, 'cursor-pointer', s.archived && 'opacity-60')} onClick={() => openDetail(s.sku)}>
               <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{(paged.page - 1) * 20 + i + 1}</td>
               <td className={tdCls}><Code>{s.sku}</Code></td>
-              <td className={tdCls}><button className="block max-w-[280px] truncate text-left font-medium hover:underline 2xl:max-w-[420px]" title={s.name} onClick={(e) => { e.stopPropagation(); openDetail(s.sku); }}>{s.name}</button></td>
+              <td className={tdCls}><button className="lk block min-w-[180px] max-w-[320px] text-left font-medium 2xl:max-w-[420px]" onClick={(e) => { e.stopPropagation(); openDetail(s.sku); }}>{s.name}</button></td>
               <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{s.brand || '—'}</td>
               <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{s.unit}</td>
               <td className={cn(tdCls, 'text-right font-medium tabular-nums')}>{fmtN(s.basePrice)}</td>

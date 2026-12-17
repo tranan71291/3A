@@ -32,6 +32,7 @@ export function Collapse({ title, summary, defaultOpen = true, action, children 
 export function ConfirmDialog({ title, message, blocked, confirmLabel = 'Xóa', onConfirm, onClose }: ConfirmState & { onClose: () => void }) {
   return (
     <Modal
+      noBack
       title={title}
       onClose={onClose}
       footer={

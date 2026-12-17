@@ -12,6 +12,9 @@ import { codeFrom, ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
 import { ChipFilter, FilterBar, stMatch } from '../../components/filters';
 import { ImportModal } from '../../components/import-csv';
+import { Lk } from '../../components/entity-link';
+import { fmtDate, saleOwed } from '../../lib/core';
+import { SALE_STATUS, salePaid, saleTotals } from '../../lib/domain/sales';
 import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, ProgressBar, Table, Tabs, useSort, useSticky } from '../../components/ui';
 import { claimState, roiRating } from '../../lib/business';
 import { boqIsEstimate, boqTotal, btnGhost, btnPrimary, btnSm, cfMissing, cfSet, compact, CUSTOMER_SOURCE, CUSTOMER_STATUS, custContacts, digits, EMAIL_RE, EMPTY_CUSTOMER, inputBase, inputCls, LEAD_STATUS, lListCols, mdfOfCustomer, MST_MSG, MST_RE, nextCode, progName, PROGRAM_STATUS, quotesOfCustomer, REGION_LABEL, REVENUE_BAND, rowCls, SEGMENT_LABEL, segName, tdCls, tdFirst, tdLast, tierFor, tierInfo, TIERS, todayISO, uid, useApp, vnd } from '../../lib/core';
@@ -402,7 +405,7 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
                 <tr key={c.id} className={cn(rowCls, 'cursor-pointer', sel.has(c.id) && 'bg-[rgb(var(--accent)/0.05)]')} onClick={() => openCustomer(c.id)}>
                   <td className={cn(tdFirst, 'w-10')} onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={sel.has(c.id)} onChange={() => sel.toggle(c.id)} aria-label={`Chọn ${c.name}`} /></td>
                   <td className={tdCls}><Code>{c.code}</Code></td>
-                  <td className={tdCls}><button className="block max-w-[260px] truncate text-left font-medium hover:underline" title={c.name} onClick={(e) => { e.stopPropagation(); openCustomer(c.id); }}>{c.name}</button></td>
+                  <td className={tdCls}><span className="lk font-medium">{c.name}</span></td>
                   <td className={cn(tdCls, 'tabular-nums text-[rgb(var(--fg2))]')}>{c.contactPhone || <span className="text-[rgb(var(--faint))]">—</span>}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{dept(c.dept)?.short}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[150px] truncate">{userName(c.amId)}</span></td>
@@ -456,8 +459,10 @@ export function TradingCustomersList({ cfg }: { cfg?: LBlockCfg } = {}) {
 }
 
 export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { customers, claims, programs, myLeads: leads, tierRules, segRules, policy, userName, dept, canDo, openClaim, openCustomerForm, getflyOrders, quotes, openComposer, mdfOn } = useApp();
-  const [tab, setTab] = useState<'overview' | 'quotes' | 'getfly'>('overview');
+  const { customers, claims, programs, myLeads: leads, tierRules, segRules, policy, userName, dept, canDo, openClaim, openCustomerForm, getflyOrders, quotes, openComposer, mdfOn, mySales, canSee } = useApp();
+  const [tab, setTab] = useState<'overview' | 'quotes' | 'sales' | 'getfly'>('overview');
+  // v73: đơn bán của khách ngay trong hồ sơ (trước chỉ có đơn Getfly); chỉ hiện khi vai trò được cấp phân hệ Bán hàng
+  const cSales = canSee('sales') ? mySales.filter((o) => o.customerId === id).sort((a, b) => b.date.localeCompare(a.date)) : [];
   const c = customers.find((x) => x.id === id);
   if (!c) return null;
   const gfCount = getflyOrders.filter((o) => o.customerId === c.id).length;
@@ -485,8 +490,23 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
         </>
       }
     >
-      <Tabs tabs={[{ id: 'overview', label: 'Tổng quan' }, { id: 'quotes', label: `Báo giá (${cQuotes.length})` }, { id: 'getfly', label: `Getfly (${gfCount})` }]} value={tab} onChange={setTab} />
-      {tab === 'getfly' ? <GetflyOrdersPanel customer={c} /> : tab === 'quotes' ? <QuoteHistory customer={c} /> : <>
+      <Tabs tabs={[{ id: 'overview', label: 'Tổng quan' }, { id: 'quotes', label: `Báo giá (${cQuotes.length})` }, ...(canSee('sales') ? [{ id: 'sales' as const, label: `Đơn bán (${cSales.length})` }] : []), { id: 'getfly', label: `Getfly (${gfCount})` }]} value={tab} onChange={setTab} />
+      {tab === 'getfly' ? <GetflyOrdersPanel customer={c} /> : tab === 'quotes' ? <QuoteHistory customer={c} /> : tab === 'sales' ? (
+        cSales.length ? (
+          <Table id="cust-sales" select={false} colPick={false} minW={520} head={['Mã đơn', 'Ngày', <span key="t" className="block text-right">Tổng đơn</span>, <span key="l" className="block text-right">Còn lại</span>, 'Trạng thái']}
+            foot={[`Cộng ${cSales.length} đơn`, '', <span key="t" className="block text-right">{cSales.reduce((s, o) => s + (o.status === 'CANCELLED' ? 0 : saleTotals(o).grand), 0).toLocaleString('vi-VN')}</span>, <span key="l" className="block text-right">{cSales.reduce((s, o) => s + Math.max(0, saleOwed(o) - salePaid(o)), 0).toLocaleString('vi-VN')}</span>, '']}>
+            {cSales.map((o) => (
+              <tr key={o.id} className={rowCls} data-cust-sale={o.code}>
+                <td className={cn(tdFirst, 'whitespace-nowrap')}><Lk kind="sale" id={o.id} className="code-chip">{o.code}</Lk></td>
+                <td className={cn(tdCls, 'whitespace-nowrap tabular-nums')}>{fmtDate(o.date)}</td>
+                <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{saleTotals(o).grand.toLocaleString('vi-VN')}</td>
+                <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{Math.max(0, saleOwed(o) - salePaid(o)).toLocaleString('vi-VN')}</td>
+                <td className={cn(tdLast, 'whitespace-nowrap')}><Chip tone={SALE_STATUS[o.status]?.tone ?? 'muted'}>{SALE_STATUS[o.status]?.label ?? o.status}</Chip></td>
+              </tr>
+            ))}
+          </Table>
+        ) : <EmptyState text="Khách hàng chưa có đơn bán" art="box" />
+      ) : <>
       {/* MDF ROI — chỉ số đòn bẩy chính. v72: chỉ hiện khi doanh nghiệp có hãng tài trợ và vai trò được cấp phân hệ quỹ */}
       {mdfOn && <section className="rounded-md border border-[rgb(var(--line))] bg-[rgb(var(--raised))] p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -539,7 +559,7 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
             ['Email', c.contactEmail || 'Chưa có'],
             ['Địa chỉ', c.address || 'Chưa có'],
           ].map(([k, v]) => (
-            <div key={k}><dt className="text-xs text-[rgb(var(--muted))]">{k}</dt><dd className="mt-0.5 break-words text-[rgb(var(--fg))]">{v}</dd></div>
+            <div key={k}><dt className="text-xs text-[rgb(var(--muted))]">{k}</dt><dd className="mt-0.5 break-words text-[rgb(var(--fg))]">{v && v !== 'undefined' ? v : <span className="text-[rgb(var(--muted))]">Chưa có</span>}</dd></div>
           ))}
         </dl>
       </section>
@@ -566,7 +586,7 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
             })}
             {cProgs.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                <div className="min-w-0"><p className="truncate text-sm text-[rgb(var(--fg))]">{p.title}</p><p className="text-xs text-[rgb(var(--muted))]">{progName(p.type)}, {p.preApprovalId ?? `${p.code} (chờ Hãng cấp mã)`}, {compact(p.held)}</p></div>
+                <div className="min-w-0"><p className="truncate text-sm text-[rgb(var(--fg))]"><Lk kind="program" id={p.id}>{p.title}</Lk></p><p className="text-xs text-[rgb(var(--muted))]">{progName(p.type)}, {p.preApprovalId ?? `${p.code} (chờ Hãng cấp mã)`}, {compact(p.held)}</p></div>
                 <Chip tone={PROGRAM_STATUS[p.status].tone}>{PROGRAM_STATUS[p.status].label}</Chip>
               </li>
             ))}
@@ -594,7 +614,7 @@ export function CustomerDrawer({ id, onClose }: { id: string; onClose: () => voi
           <ul className="space-y-2">
             {cLeads.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-3 rounded bg-[rgb(var(--raised))] px-3 py-2.5">
-                <div className="min-w-0"><p className="truncate text-sm text-[rgb(var(--fg))]">{l.boqNote || l.company}</p><p className="text-xs text-[rgb(var(--muted))]">{l.code}, {boqIsEstimate(l) ? 'ước tính' : 'BOQ'} {compact(boqTotal(l))}</p></div>
+                <div className="min-w-0"><p className="truncate text-sm text-[rgb(var(--fg))]"><Lk kind="lead" id={l.id}>{l.boqNote || l.company}</Lk></p><p className="text-xs text-[rgb(var(--muted))]">{l.code},{boqIsEstimate(l) ? 'ước tính' : 'BOQ'} {compact(boqTotal(l))}</p></div>
                 <Chip tone={LEAD_STATUS[l.status].tone}>{LEAD_STATUS[l.status].label}</Chip>
               </li>
             ))}

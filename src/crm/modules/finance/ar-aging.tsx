@@ -3,7 +3,8 @@
 import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronRight, Download, FileText } from 'lucide-react';
 import { ChipFilter } from '../../components/filters';
-import { Chip, Code, EmptyState, Panel, Table } from '../../components/ui';
+import { CustLk, Lk, RefLk } from '../../components/entity-link';
+import { Chip, EmptyState, Panel, Table } from '../../components/ui';
 import { addDaysISO, AGING, bizMode, btnGhost, btnSm, compact, esc, fmtDate, iso, jobCustName, jobPhone, overdueDays, pct, rowCls, saleDue, saleIssued, salePaid, tdCls, tdFirst, tdLast, todayISO, useApp, vnd } from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
 import { saleReturned, saleTotals } from '../../lib/getfly';
@@ -90,7 +91,7 @@ export function arReconHtml(company: CompanyInfo, customer: Customer | undefined
 }
 
 export function ArAgingPanel() {
-  const { customers, company, openJob, audit, mfgConfig } = useApp();
+  const { customers, company, audit, mfgConfig } = useApp();
   const sch = AGING[mfgConfig.agingScheme ?? 'AGE_30_60'];
   const bks = sch.buckets.map((b) => b.id);
   const bkm = Object.fromEntries(sch.buckets.map((b) => [b.id, b])) as Record<string, ArBucketDef>;
@@ -137,7 +138,7 @@ export function ArAgingPanel() {
           {byCust.map((r) => (
             <Fragment key={r.id}>
               <tr className={cn(rowCls, 'cursor-pointer')} onClick={() => setOpen(open === r.id ? null : r.id)}>
-                <td className={tdFirst}><span className="flex items-center gap-1.5 font-medium">{open === r.id ? <ChevronDown className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden />}<span className="block max-w-[240px] truncate">{r.name}</span></span></td>
+                <td className={tdFirst}><span className="flex items-center gap-1.5 font-medium">{open === r.id ? <ChevronDown className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-[rgb(var(--muted))]" aria-hidden />}<CustLk id={r.id} name={r.name} /></span></td>
                 <td className={cn(tdCls, 'tabular-nums text-[rgb(var(--fg2))]')}>{r.phone || '—'}</td>
                 <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--fg2))]')}>{r.xs.length}</td>
                 <td className={cn(tdCls, 'text-right font-medium tabular-nums')}>{r.total.toLocaleString('vi-VN')}</td>
@@ -147,7 +148,7 @@ export function ArAgingPanel() {
               </tr>
               {open === r.id && r.xs.map((x) => (
                 <tr key={x.key} className="border-b border-[rgb(var(--line)/0.4)] bg-[rgb(var(--raised)/0.4)] text-xs">
-                  <td className={cn(tdFirst, 'pl-10')}><button className="flex items-center gap-2 text-left hover:underline" onClick={() => x.jobId && openJob(x.jobId)} title={x.docLabel}><Code>{x.docCode}</Code><span className="max-w-[180px] truncate text-[rgb(var(--muted))]">{x.docLabel}</span></button></td>
+                  <td className={cn(tdFirst, 'pl-10')}><span className="flex items-center gap-2" title={x.docLabel}>{x.jobId ? <Lk kind="job" id={x.jobId} className="code-chip">{x.docCode}</Lk> : <RefLk code={x.docCode} className="code-chip" />}<span className="max-w-[180px] truncate text-[rgb(var(--muted))]">{x.docLabel}</span></span></td>
                   <td className={cn(tdCls, 'font-mono text-[rgb(var(--muted))]')} colSpan={2}>{fmtDate(x.docDate)} · hạn {fmtDate(x.dueDate)}</td>
                   <td className={cn(tdCls, 'text-right tabular-nums')} title={`trên ${x.amount.toLocaleString('vi-VN')}`}>{x.outstanding.toLocaleString('vi-VN')}</td>
                   <td className={tdCls} colSpan={bks.length} />

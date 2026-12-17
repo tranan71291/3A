@@ -29,11 +29,11 @@ import { wfBods, wfHasPerm } from '../lib/domain/workflow';
 import { AiChatBot } from '../modules/ai/copilot-plus';
 import { InstallModule } from '../modules/alux/install';
 import { InventoryModule } from '../modules/alux/materials';
-import { JobDrawer, JobsModule, MfgLeadsPage } from '../modules/alux/orders';
+import { JobsModule, MfgLeadsPage } from '../modules/alux/orders';
 import { MfgCustomersPage } from '../modules/alux/overview';
 import { ProductionModule } from '../modules/alux/production';
 import { ContactsPage } from '../modules/contacts/contacts';
-import { CustomerDrawer, CustomerFormModal, CustomersPage } from '../modules/customers/customer-360';
+import { CustomerFormModal, CustomersPage } from '../modules/customers/customer-360';
 import { CashbookModule } from '../modules/finance/cashbook';
 import { HomePage } from '../modules/home/home';
 import { AssistantCommandBar } from '../modules/home/social-hub';
@@ -42,7 +42,9 @@ import { LeadFormModal } from '../modules/leads/lead-form';
 import { ContentReviewHost } from '../modules/marketing/content-workspace';
 import { AiContentWorker, AutomationEngine, MarketingHubPage } from '../modules/marketing/marketing-hub';
 import { MktBudgetPage } from '../modules/marketing/mkt-budget';
-import { ClaimDrawer, ClaimsModule } from '../modules/mdf/claims';
+import { EntityPanel } from '../modules/entity/entity-host';
+import { entityOpenable, sameEntity, type EntityRef } from '../lib/entity';
+import { ClaimsModule } from '../modules/mdf/claims';
 import { ProgramFormModal } from '../modules/mdf/programs';
 import { CommHub } from '../modules/messages/comm-hub';
 import { MessengerPage, OverviewPage } from '../modules/messages/messenger';
@@ -186,7 +188,6 @@ export default function DashboardApp() {
   const [cloudBoot, setCloudBoot] = useState(CLOUD_ON);
   const [cloudBusy, setCloudBusy] = useState(false);
   const orgRef = useRef<string>(ORGS[0].id);
-  const [openJobId, setOpenJobId] = useState<string | null>(null);
   const [composer, setComposer] = useState<{ leadId?: string; customerId?: string; docId?: string; quoteId?: string; mode?: 'QUOTE' | 'CONTRACT'; view?: boolean; edit?: boolean; reviseOf?: string; aiDraftId?: string } | null>(null);
   const [winFor, setWinFor] = useState<string | null>(null);
   // v71 sửa lỗi: kỳ mặc định là NĂM HIỆN TẠI (trước đây ghi cứng năm 2026 → sang 2027 mở app vẫn lọc 2026, chứng từ mới bị ẩn)
@@ -215,8 +216,10 @@ export default function DashboardApp() {
   const [posts, setPosts] = useState<Post[]>([]);
   /** v55.1: tùy chọn cá nhân "Lưu cho tôi" — mỗi người 1 bản ghi (id = mã nhân sự), lưu cùng dữ liệu doanh nghiệp */
   const [userPrefs, setUserPrefs] = useState<UserPrefs[]>([]);
-  const [openClaimId, setOpenClaimId] = useState<string | null>(null);
-  const [openCustomerId, setOpenCustomerId] = useState<string | null>(null);
+  // v73: MỘT ngăn xếp bản ghi đang mở (thay 3 biến openCustomerId / openClaimId / openJobId). Liên kết ở bất kỳ đâu đẩy bản ghi
+  // vào đây; chỉ bảng trên cùng hiện (bảng mới thay bảng cũ), đóng bảng trên là về bảng trước
+  const [ents, setEnts] = useState<EntityRef[]>([]);
+  const pushEnt = (ref: EntityRef) => setEnts((s) => { const i = s.findIndex((x) => sameEntity(x, ref)); return i >= 0 ? s.slice(0, i + 1) : [...s, ref]; });
   const [programForm, setProgramForm] = useState<{ customerId?: string; programId?: string } | null>(null);
   const [customerForm, setCustomerForm] = useState<({ id?: string } & CustomerFormOpts) | null>(null);
   const [toast, setToast] = useState<ToastT | null>(null);
@@ -304,7 +307,7 @@ export default function DashboardApp() {
     setOrgId(org);
     setLoadedOrg(org);
     setPage('home');
-    setOpenJobId(null); setOpenClaimId(null); setOpenCustomerId(null);
+    setEnts([]);
     return Array.isArray(data.users) ? (data.users as User[]) : ((defaults.users as User[]) ?? INITIAL_USERS);
   };
   /** Chọn doanh nghiệp ở màn đăng nhập */
@@ -513,6 +516,13 @@ export default function DashboardApp() {
   const setBudget: Dispatch<SetStateAction<Budget>> = (u) =>
     setBudgets((list) => list.map((b) => (b.fiscalYear === storedBudget.fiscalYear && ofSponsor(b) ? (typeof u === 'function' ? (u as (p: Budget) => Budget)(b) : u) : b)));
   const setFiscalYear = (y: number) => setRange(periodRange('YEAR', y));
+  /** v73: mở bản ghi từ một liên kết. Không đủ quyền / không có bản ghi trong phạm vi thì không làm gì (liên kết vốn đã là chữ thường) */
+  const openEntity = (ref: EntityRef) => {
+    if (!entityOpenable(ref, ctx)) return;
+    if (ref.kind === 'quote') return setComposer({ quoteId: ref.id, view: true, mode: 'QUOTE' });
+    if (ref.kind === 'contract') return setComposer({ docId: ref.id, view: true });
+    pushEnt(ref);
+  };
   /** v72: thông tin quỹ Hãng chỉ hiện khi doanh nghiệp có hãng tài trợ, phân hệ quỹ đang bật và vai trò được cấp phân hệ */
   const mdfOn = !!me && sponsors.length > 0 && moduleEnabled(company, 'claims') && seeModule('claims');
 
@@ -2449,8 +2459,7 @@ export default function DashboardApp() {
     setSessionId(null);
     setRealUserId(null);
     setMustChange(false);
-    setOpenClaimId(null);
-    setOpenCustomerId(null);
+    setEnts([]);
     try { localStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(SESSION_KEY); } catch { /* bỏ qua */ }
   };
   const realUser = allUsers.find((u) => u.id === (realUserId ?? sessionId));
@@ -2682,10 +2691,11 @@ export default function DashboardApp() {
     openHub: (t) => setHub(t),
     notify,
     intent, setIntent,
-    go: (m, query = '') => { setPresetQuery(query); setPage(m); setOpenSale(null); setOpenPo(null); setOpenCustomerId(null); setOpenClaimId(null); setDrawerOpen(false); window.scrollTo({ top: 0 }); },
+    go: (m, query = '') => { setPresetQuery(query); setPage(m); setOpenSale(null); setOpenPo(null); setEnts([]); setDrawerOpen(false); window.scrollTo({ top: 0 }); },
     presetQuery,
-    openClaim: (id) => setOpenClaimId(id),
-    openCustomer: (id) => setOpenCustomerId(id),
+    openClaim: (id) => pushEnt({ kind: 'claim', id }),
+    openCustomer: (id) => pushEnt({ kind: 'customer', id }),
+    openEntity,
     openProgramForm: (customerId, programId) => setProgramForm({ customerId, programId }),
     openCustomerForm: (id, opts) => setCustomerForm({ id, ...opts }),
     canSee: seeModule,
@@ -2721,7 +2731,7 @@ export default function DashboardApp() {
       } catch { notify('Bản chụp bị lỗi, không khôi phục được', 'red'); }
     },
     workOrders, setWorkOrders, installJobs, setInstallJobs,
-    jobs, setJobs, receipts, setReceipts, stockItems, setStockItems, stockMoves, setStockMoves, materialIssues, setMaterialIssues, aiQuoteDrafts, setAiQuoteDrafts, cashEntries, setCashEntries, priceItems, setPriceItems, mfgConfig, setMfgConfig, openJob: setOpenJobId,
+    jobs, setJobs, receipts, setReceipts, stockItems, setStockItems, stockMoves, setStockMoves, materialIssues, setMaterialIssues, aiQuoteDrafts, setAiQuoteDrafts, cashEntries, setCashEntries, priceItems, setPriceItems, mfgConfig, setMfgConfig, openJob: (id) => (id ? pushEnt({ kind: 'job', id }) : setEnts((s) => s.filter((x) => x.kind !== 'job'))),
     canDo: (a) => myPerm?.actions?.[a] ?? (perms.actions[a] ?? INITIAL_PERMS.actions[a] ?? []).includes(role),
     userName, dept, routableDepts, routeLeads, acceptLead,
     getflyOrders, setGetflyOrders, getfly, setGetfly, getflyLogs, addGetflyLog, winLead, winDraftQuote, syncLeadToGetfly, recomputeLinked,
@@ -3085,8 +3095,7 @@ export default function DashboardApp() {
           </div>
         )}
 
-        {openCustomerId && <CustomerDrawer id={openCustomerId} onClose={() => setOpenCustomerId(null)} />}
-        {openClaimId && <ClaimDrawer key={openClaimId} id={openClaimId} onClose={() => setOpenClaimId(null)} />}
+        {ents.map((e) => <EntityPanel key={`${e.kind}:${e.id}`} e={e} onClose={() => setEnts((s) => s.filter((x) => !sameEntity(x, e)))} onFullSale={(id) => { ctx.go('sales'); setOpenSale(id); }} />)}
         {programForm && <ProgramFormModal customerId={programForm.customerId} programId={programForm.programId} onClose={() => setProgramForm(null)} />}
         {customerForm && <CustomerFormModal id={customerForm.id} prefill={customerForm.prefill} onSaved={customerForm.onSaved} quick={customerForm.quick} onClose={() => setCustomerForm(null)} />}
         {leadForm && <LeadFormModal id={leadForm.id} asProject={leadForm.asProject} onClose={() => setLeadForm(null)} />}
@@ -3103,7 +3112,6 @@ export default function DashboardApp() {
           ] : []),
         ]} />}
         {mustChange && <ChangePasswordModal forced onClose={() => setMustChange(false)} />}
-        {openJobId && <JobDrawer key={openJobId} id={openJobId} onClose={() => setOpenJobId(null)} />}
         {/* v67: lệnh chuyển đổi / tách–ghép: mở được từ Kho, Đơn bán, Hàng giữ chỗ, Đề xuất mua */}
         {openConv && <ConversionDrawer key={openConv} id={openConv} onClose={() => { setOpenConv(null); setConvPreset(null); }} />}
         {winFor && <WinModal leadId={winFor} onClose={() => setWinFor(null)} />}

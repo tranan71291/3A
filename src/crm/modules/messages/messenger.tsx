@@ -7,6 +7,7 @@ import { PAvatar } from '../../app/header';
 import { MentionComposer, MentionText, useDeepLinks } from '../../components/comments';
 import { Avatar, MobileRow } from '../../components/controls';
 import { claimDate } from '../../components/filters';
+import { CustLk, Lk } from '../../components/entity-link';
 import { Chip, EmptyState, Field, FilePicker, Modal, monthly, Panel, ProgressBar, StatCard, Table, Tabs, useSticky } from '../../components/ui';
 import { auditClaim, claimState, scoreLead } from '../../lib/business';
 import { bizMode, blockersOf, boqTotal, btnGhost, btnPrimary, btnSm, C, chatFileMax, claimYear, CLOUD_ON, compact, deptIcon, dmId, fmtSize, fold, GRAD, inputBase, inputCls, isAcceptLate, isMktCustomer, isQuoteOverdue, isTextFile, jobCustName, kpiGrid, LEAD_STATUS, leadAt, MQL_THRESHOLD, OPEN_STATUSES, pct, PRESENCE_META, presenceOf, progName, PROGRAM_COLOR, PROGRAM_LABEL, PROGRAM_STATUS, QUICK_REACTIONS, REGION_LABEL, ROLE_LABEL, rowCls, SOURCE_LABEL, tdCls, tdFirst, tdLast, threadKey, tierInfo, uid, useApp, vnd } from '../../lib/core';
@@ -636,7 +637,7 @@ export function MktOverview() {
           {mdfCustomers.map(({ c, amount, types, status }) => (
             <tr key={c.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openCustomer(c.id)}>
               <td className={tdFirst}>
-                <p className="font-medium text-[rgb(var(--fg))]">{c.name}</p>
+                <p><span className="lk font-medium">{c.name}</span></p>
                 <p className="text-xs text-[rgb(var(--muted))]">{c.code}</p>
               </td>
               <td className={tdCls}>{dept(c.dept)?.short}</td>
@@ -698,7 +699,7 @@ export function CustomerProjectOverview() {
               const growth = c.lastYearRevenue ? (c.ytdRevenue - c.lastYearRevenue) / c.lastYearRevenue : null;
               return (
                 <tr key={c.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openCustomer(c.id)}>
-                  <td className={tdFirst}><p className="font-medium text-[rgb(var(--fg))]">{c.name}</p><p className="text-xs text-[rgb(var(--muted))]">MST {c.taxCode}</p></td>
+                  <td className={tdFirst}><p><span className="lk font-medium">{c.name}</span></p><p className="text-xs text-[rgb(var(--muted))]">MST {c.taxCode}</p></td>
                   <td className={tdCls}><Chip tone={tierInfo(c.tier).tone}>{tierInfo(c.tier).label}</Chip></td>
                   <td className={tdCls}><p>{dept(c.dept)?.short}</p><p className="text-xs text-[rgb(var(--muted))]">{userName(c.amId)}</p></td>
                   <td className={tdCls}>
@@ -860,9 +861,9 @@ export function ClaimTable({ claims }: { claims: Claim[] }) {
             className={cn(rowCls, 'cursor-pointer outline-none focus-visible:bg-[rgb(var(--raised))]')}
           >
             <td className={cn(tdFirst, 'font-medium text-[rgb(var(--fg))]')}>{c.code}</td>
-            <td className={tdCls}><span className="block max-w-[260px] truncate text-[rgb(var(--fg))]" title={c.programTitle}>{c.programTitle}</span></td>
+            <td className={tdCls}><span className="block max-w-[260px] truncate text-[rgb(var(--fg))]" title={c.programTitle}><Lk kind="program" id={c.programId}>{c.programTitle}</Lk></span></td>
             <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{progName(c.programType)}</td>
-            <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[200px] truncate" title={cust?.name}>{cust?.name ?? '—'}</span></td>
+            <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{cust ? <CustLk id={cust.id} name={cust.name} /> : '—'}</td>
             <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--fg))]')}>{vnd(c.claimed)}</td>
             <td className={tdCls}>
               <div className="flex items-center gap-2">

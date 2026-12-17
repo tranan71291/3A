@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
 import { ChipFilter, FilterBar, stMatch, useInRange } from '../../components/filters';
 import { QuoteTimer } from '../../components/sla';
+import { CustLk, Lk, Rel, RelatedLinks } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, Tabs, useSort, useSticky, ViewSwitch } from '../../components/ui';
 import { latestContracts } from '../../lib/business';
 import { boqIsEstimate, boqTotal, btnBase, btnDanger, btnGhost, btnPrimary, btnSm, compact, fmtDate, inputBase, inputCls, iso, isoMs, isQuoteOverdue, lastQuoteOf, LEAD_STATUS, leadAt, leadDate, LOST_REASON, median, PP_STATUS, PRICE_TIER, QUOTE_STATUS, quotesOfCustomer, REGION_LABEL, rowCls, segName, SOURCE_LABEL, stageLabel, STAGES, tdCls, tdFirst, tdLast, useApp, vnd } from '../../lib/core';
@@ -92,13 +93,16 @@ export function projectStatus(l: Lead, now: number | null, quotes: Quote[]): { l
   return LEAD_STATUS[l.status];
 }
 
-export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id: string; onClose: () => void; onBoq: (l: Lead) => void; onLost: (l: Lead) => void; onPP: (l: Lead) => void; onEdit: (l: Lead) => void }) {
-  const { leads, setLeads, quotes, genDocs, userName, dept, now, canDo, openWin, openCustomer, notify, reopenLead, openComposer, skus, pos } = useApp();
+export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id: string; onClose: () => void; /** v73: 4 thao tác dưới cần hộp thoại của phân hệ Dự án; bảng mở từ liên kết ở phân hệ khác thì ẩn */ onBoq?: (l: Lead) => void; onLost?: (l: Lead) => void; onPP?: (l: Lead) => void; onEdit?: (l: Lead) => void }) {
+  const { leads, setLeads, quotes, genDocs, userName, dept, now, canDo, openWin, notify, reopenLead, openComposer, skus, pos, mySales } = useApp();
   const [tab, setTab] = useState<'quote' | 'contract' | 'progress'>('quote');
   const l = leads.find((x) => x.id === id);
   if (!l) return null;
   const st = projectStatus(l, now, quotes);
   const qs = quotes.filter((q) => q.leadId === l.id).sort((a, b) => b.version - a.version);
+  // v73: chứng từ nối với dự án, hiện ở dải Liên quan đầu bảng
+  const relSales = mySales.filter((o) => o.leadId === l.id && o.status !== 'CANCELLED');
+  const relPos = pos.filter((p) => p.projectId === l.id && !p.cancelled);
   const canEdit = canDo('project.update');
   const patch = (p: Partial<Lead>) => setLeads((all) => all.map((x) => (x.id === l.id ? { ...x, ...p } : x)));
   const pp = l.priceProtection;
@@ -120,15 +124,21 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
           {l.status === 'QUOTED' && (
             <>
               <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--success)/0.15)] text-[rgb(var(--success-fg))] hover:bg-[rgb(var(--success)/0.25)]')} hidden={!canEdit} onClick={() => openWin(l.id)}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Chốt đơn</button>
-              <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))] hover:bg-[rgb(var(--danger)/0.25)]')} hidden={!canEdit} onClick={() => onLost(l)}>Trượt</button>
+              <button className={cn(btnBase, btnSm, 'bg-[rgb(var(--danger)/0.15)] text-[rgb(var(--danger-fg))] hover:bg-[rgb(var(--danger)/0.25)]')} hidden={!canEdit || !onLost} onClick={() => onLost?.(l)}>Trượt</button>
             </>
           )}
           {l.status === 'WON' && <button className={cn(btnPrimary, btnSm)} hidden={!canEdit} onClick={() => openComposer(latestC ? { docId: latestC.id, view: true } : { leadId: l.id, quoteId: l.wonQuoteId, mode: 'CONTRACT' })}><FileText className="h-3.5 w-3.5" aria-hidden />{latestC ? 'Mở hợp đồng' : 'Tạo hợp đồng'}</button>}
           {l.status === 'LOST' && <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => reopenLead(l.id)}>Mở lại</button>}
-          <button className={cn(btnGhost, btnSm)} hidden={!canEdit} onClick={() => onEdit(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa</button>
+          <button className={cn(btnGhost, btnSm)} hidden={!canEdit || !onEdit} onClick={() => onEdit?.(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />Sửa</button>
         </>
       }
     >
+      <RelatedLinks>
+        <Rel label="Khách hàng"><CustLk id={l.customerId} name={l.company} /></Rel>
+        {qs[0] && <Rel label="Báo giá"><Lk kind="quote" id={qs[0].id} className="code-chip">{qs[0].code}</Lk></Rel>}
+        {relSales.map((o) => <Rel key={o.id} label="Đơn bán"><Lk kind="sale" id={o.id} className="code-chip">{o.code}</Lk></Rel>)}
+        {relPos.map((p) => <Rel key={p.id} label="Đơn mua"><Lk kind="po" id={p.id} className="code-chip">{p.code}</Lk></Rel>)}
+      </RelatedLinks>
       <ProjectFlow lead={l} />
       <div className="grid grid-cols-3 gap-2 text-sm">
         <div className="rounded bg-[rgb(var(--raised))] p-2.5"><p className="text-[11px] text-[rgb(var(--muted))]">Giá trị dự án</p><p className="font-semibold tabular-nums">{compact(pv.value)}</p><p className="truncate text-[11px] text-[rgb(var(--muted))]">{pv.source}</p></div>
@@ -145,7 +155,7 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Bóc tách BOQ {l.boqItems?.length ? `(${compact(boqTotal(l))})` : ''}</h3>
-              <button className={cn(btnGhost, btnSm)} hidden={!canEdit} disabled={l.status === 'WON' || l.status === 'LOST'} onClick={() => onBoq(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />{l.boqItems?.length ? 'Sửa BOQ' : 'Bóc tách BOQ'}</button>
+              <button className={cn(btnGhost, btnSm)} hidden={!canEdit || !onBoq} disabled={l.status === 'WON' || l.status === 'LOST'} onClick={() => onBoq?.(l)}><Pencil className="h-3.5 w-3.5" aria-hidden />{l.boqItems?.length ? 'Sửa BOQ' : 'Bóc tách BOQ'}</button>
             </div>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {l.boqFile ? (
@@ -190,7 +200,7 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Bảo vệ giá Hãng</h3>
-              {!pp && ['ACCEPTED', 'QUOTED'].includes(l.status) && <button className={cn(btnGhost, btnSm)} hidden={!canDo('price.request')} onClick={() => onPP(l)}><BadgePercent className="h-3.5 w-3.5" aria-hidden />Đề xuất</button>}
+              {!pp && ['ACCEPTED', 'QUOTED'].includes(l.status) && <button className={cn(btnGhost, btnSm)} hidden={!canDo('price.request') || !onPP} onClick={() => onPP?.(l)}><BadgePercent className="h-3.5 w-3.5" aria-hidden />Đề xuất</button>}
             </div>
             {pp ? (
               <div className="rounded bg-[rgb(var(--raised))] p-3 text-sm">
@@ -215,9 +225,7 @@ export function ProjectDrawer({ id, onClose, onBoq, onLost, onPP, onEdit }: { id
               <div className="mt-3 flex items-center gap-2 text-xs">
                 {l.getflySync?.status === 'SYNCED' ? <Chip tone="teal"><Link2 className="h-3 w-3" aria-hidden />Getfly {l.getflySync.orderCode}</Chip> : <Chip tone="teal"><RefreshCw className="h-3 w-3" aria-hidden />Đã kích hoạt đồng bộ Getfly CRM</Chip>}
                 <span className="text-[rgb(var(--muted))]">{l.getflySync?.status === 'SYNCED' ? 'Đơn đã có trên Getfly' : 'Gửi tự động khi tích hợp được bật'}</span>
-              </div>
-              {l.customerId && <button className={cn(btnGhost, btnSm, 'mt-3')} onClick={() => openCustomer(l.customerId!)}>Xem khách hàng</button>}
-            </section>
+              </div>            </section>
           ) : l.status === 'LOST' ? (
             <p className="rounded bg-[rgb(var(--danger)/0.1)] p-3 text-sm text-[rgb(var(--danger-fg))]">Trượt{l.lostReason ? `: ${LOST_REASON[l.lostReason]}` : ''}{l.lostNote ? `. ${l.lostNote}` : ''}</p>
           ) : (
@@ -493,7 +501,7 @@ export function ProjectsPage() {
                 <tr key={l.id} className={cn(rowCls, 'cursor-pointer', sel.has(l.id) && 'bg-[rgb(var(--accent)/0.05)]')} onClick={() => setViewId(l.id)}>
                   <td className={cn(tdFirst, 'w-10', late && 'shadow-[inset_3px_0_0_rgb(var(--danger))]')} onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} aria-label={`Chọn ${l.company}`} /></td>
                   <td className={tdCls}><Code>{l.code}</Code></td>
-                  <td className={tdCls}><button className="block max-w-[240px] truncate text-left font-medium hover:underline" title={l.company} onClick={(e) => { e.stopPropagation(); setViewId(l.id); }}>{l.company}</button></td>
+                  <td className={tdCls}><CustLk id={l.customerId} name={l.company} className="font-medium" /></td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[200px] truncate" title={l.boqNote}>{l.boqNote || (l.province ?? REGION_LABEL[l.region])}</span></td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{dept(l.dept)?.short}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[150px] truncate">{userName(l.assignee)}</span></td>

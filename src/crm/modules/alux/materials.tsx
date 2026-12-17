@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ClipboardCheck, Download, Pencil, Plus, Trash2 } fr
 import { Pagination, usePaged } from '../../components/controls';
 import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
+import { RefLk, RefText } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, Modal, MoneyInput, Panel, Table, Tabs, useSticky } from '../../components/ui';
 import { btnGhost, btnPrimary, btnSm, compact, digits, fmtDate, inputCls, iso, jobCustName, nextCode, rangeBounds, rowCls, STOCK_MOVE, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
 import { downloadCsv } from '../../lib/csv';
@@ -296,7 +297,7 @@ export function InventoryModule() {
                   <td className={tdCls}><Code>{v.code}</Code></td>
                   <td className={tdCls}><Chip tone={STOCK_MOVE[v.first.type].tone}>{STOCK_MOVE[v.first.type].label}</Chip></td>
                   <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(v.first.date)}</td>
-                  <td className={tdCls}><span className="block max-w-[320px] truncate font-medium" title={target(v.first)}>{target(v.first) || '—'}</span></td>
+                  <td className={tdCls}><span className="block max-w-[320px] font-medium">{target(v.first) ? <RefText text={target(v.first)} /> : '—'}</span></td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{v.ms.length}</td>
                   <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{compact(Math.abs(v.value))}</td>
                   <td className={cn(tdLast, 'text-[rgb(var(--fg2))]')}>{userName(v.first.by)}</td>
@@ -376,7 +377,7 @@ export function InventoryModule() {
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{n(m.qty)}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{m.unit}</td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{Math.round(m.value).toLocaleString('vi-VN')}</td>
-                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{m.jobCode ?? '—'}</td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{m.jobCode ? <RefLk code={m.jobCode} /> : '—'}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[160px] truncate">{userName(m.by)}</span></td>
                   <td className={tdLast}><Chip tone={ISSUE_STATUS[m.status].tone}>{ISSUE_STATUS[m.status].label}</Chip></td>
                 </tr>

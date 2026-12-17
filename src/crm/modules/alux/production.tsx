@@ -7,6 +7,7 @@ import { Pagination, RowMenu, usePaged } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
 import { useInRange } from '../../components/filters';
 import { Sla } from '../../components/sla';
+import { CustLk, Lk, Rel, RelatedLinks } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, Panel, Table, useSticky } from '../../components/ui';
 import { btnBase, btnGhost, btnPrimary, btnSm, DESIGN_STATUS, DESIGN_STEPS, fmtDate, fmtDT, inputCls, jobCustName, rowCls, tdCls, tdFirst, tdLast, useApp, WO_STAGE, WO_STAGES, woLate } from '../../lib/core';
 import type { DesignStatus, WorkOrder, WoStage } from '../../lib/types';
@@ -31,14 +32,14 @@ export function useWoActions() {
   };
 }
 
-export function WoActionButton({ w, onSchedule }: { w: WorkOrder; onSchedule: (w: WorkOrder) => void }) {
+export function WoActionButton({ w, onSchedule }: { w: WorkOrder; /** v73: bảng mở từ liên kết ở phân hệ khác không có hộp lên lịch nên ẩn nút */ onSchedule?: (w: WorkOrder) => void }) {
   const { canDo, installJobs } = useApp();
   const move = useWoActions();
   const ins = installJobs.find((i) => i.workOrderId === w.id);
   if (w.stage === 'WAITING') return <button className={cn(btnGhost, btnSm, 'whitespace-nowrap')} hidden={!canDo('production.manage')} onClick={(e) => { e.stopPropagation(); move(w, 'IN_PROGRESS'); }}><Factory className="h-3.5 w-3.5" aria-hidden />Bắt đầu sản xuất</button>;
   if (w.stage === 'IN_PROGRESS') return <button className={cn(btnBase, btnSm, 'whitespace-nowrap border border-[rgb(var(--ink)/0.12)] bg-[rgb(var(--surface))] font-medium text-[rgb(var(--fg))] hover:bg-[rgb(var(--ink)/0.04)]')} hidden={!canDo('production.manage')} onClick={(e) => { e.stopPropagation(); move(w, 'DONE'); }}><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Xác nhận hoàn thành</button>;
   if (ins) return <span className="whitespace-nowrap text-xs text-[rgb(var(--success-fg))]">{ins.status === 'ACCEPTED' ? 'Đã lắp đặt' : `Hẹn lắp ${ins.from ? fmtDT(ins.from) : ''}`}</span>;
-  return <button className={cn(btnPrimary, btnSm, 'whitespace-nowrap')} hidden={!canDo('install.manage') && !canDo('production.manage')} onClick={(e) => { e.stopPropagation(); onSchedule(w); }}><CalendarDays className="h-3.5 w-3.5" aria-hidden />Lên lịch lắp đặt</button>;
+  return <button className={cn(btnPrimary, btnSm, 'whitespace-nowrap')} hidden={!onSchedule || (!canDo('install.manage') && !canDo('production.manage'))} onClick={(e) => { e.stopPropagation(); onSchedule?.(w); }}><CalendarDays className="h-3.5 w-3.5" aria-hidden />Lên lịch lắp đặt</button>;
 }
 
 /** Thiết kế & bản vẽ triển khai: Đang vẽ → Chờ duyệt → Đã duyệt (ghi lịch sử, có Hoàn tác) */
@@ -76,9 +77,10 @@ export function DesignStep({ w, can, patch }: { w: WorkOrder; can: boolean; patc
   );
 }
 
-export function WorkOrderDrawer({ id, onClose, onSchedule }: { id: string; onClose: () => void; onSchedule: (w: WorkOrder) => void }) {
-  const { workOrders, setWorkOrders, jobs, customers, userName, canDo, stockMoves, stockItems, users } = useApp();
+export function WorkOrderDrawer({ id, onClose, onSchedule }: { id: string; onClose: () => void; onSchedule?: (w: WorkOrder) => void }) {
+  const { workOrders, setWorkOrders, jobs, customers, userName, canDo, stockMoves, stockItems, users, installJobs } = useApp();
   const [out, setOut] = useState(false);
+  const relIns = installJobs.filter((x) => x.workOrderId === id);
   const w = workOrders.find((x) => x.id === id);
   if (!w) return null;
   const j = jobs.find((x) => x.id === w.jobId);
@@ -88,6 +90,11 @@ export function WorkOrderDrawer({ id, onClose, onSchedule }: { id: string; onClo
   return (
     <Drawer title={j ? jobCustName(j, customers) : w.title} eyebrow={`${w.code}${j ? ` · ${j.code}` : ''}`} badge={<Chip tone={WO_STAGE[w.stage].tone}>{WO_STAGE[w.stage].label}</Chip>} onClose={onClose}
       actions={<><WoActionButton w={w} onSchedule={onSchedule} />{canDo('stock.manage') && <button className={cn(btnGhost, btnSm)} onClick={() => setOut(true)}><Warehouse className="h-3.5 w-3.5" aria-hidden />Xuất vật tư</button>}</>}>
+      <RelatedLinks>
+        <Rel label="Khách hàng"><CustLk id={j?.customerId ?? w.customerId}>{j ? jobCustName(j, customers) : customers.find((c) => c.id === w.customerId)?.name ?? '—'}</CustLk></Rel>
+        {j && <Rel label="Đơn công trình"><Lk kind="job" id={j.id} className="code-chip">{j.code}</Lk></Rel>}
+        {relIns.map((x) => <Rel key={x.id} label="Lịch lắp"><Lk kind="install" id={x.id} className="code-chip">{x.code}</Lk></Rel>)}
+      </RelatedLinks>
       <ol className="grid grid-cols-3 gap-2" aria-label="Trạng thái sản xuất">
         {WO_STAGES.map((s, i) => {
           const cur = WO_STAGES.indexOf(w.stage);
@@ -187,7 +194,7 @@ export function ProductionModule() {
                 <tr key={w.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => setOpen(w.id)}>
                   <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{(paged.page - 1) * 20 + i + 1}</td>
                   <td className={cn(tdCls, woLate(w) && 'shadow-[inset_3px_0_0_rgb(var(--danger))]')}><Code>{w.code}</Code></td>
-                  <td className={tdCls}><span className="block max-w-[220px] truncate font-medium">{j ? jobCustName(j, customers) : customers.find((c) => c.id === w.customerId)?.name ?? '—'}</span></td>
+                  <td className={tdCls}><CustLk id={j?.customerId ?? w.customerId} className="font-medium">{j ? jobCustName(j, customers) : customers.find((c) => c.id === w.customerId)?.name ?? '—'}</CustLk></td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{userName(w.leaderId)}</td>
                   <td className={tdCls}><span className="block max-w-[240px] truncate" title={j?.title ?? w.title}>{j?.title ?? w.title}</span></td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{w.items.length}</td>

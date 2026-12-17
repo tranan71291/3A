@@ -1605,6 +1605,8 @@ export type AppCtx = {
   presetQuery: string;
   openClaim: (id: string) => void;
   openCustomer: (id: string) => void;
+  /** v73: mở đúng bản ghi mà một liên kết ghi (lib/entity.ts, components/entity-link.tsx) */
+  openEntity: (ref: import('./entity').EntityRef) => void;
   openProgramForm: (customerId?: string, programId?: string) => void;
   /** v60: opts.prefill điền sẵn (VD từ tra cứu mã số thuế), opts.onSaved nhận khách vừa thêm / sửa */
   openCustomerForm: (id?: string, opts?: CustomerFormOpts) => void;

@@ -7,6 +7,7 @@ import { useIntent } from '../../components/command-palette';
 import { CommentButton } from '../../components/comments';
 import { Fab, Pagination, usePaged } from '../../components/controls';
 import { FilterBar, QuickChips } from '../../components/filters';
+import { Lk, SupLk } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, Modal, Panel, Table, Tabs, useSticky } from '../../components/ui';
 import { poProgress } from '../../lib/business';
 import { btnGhost, btnPrimary, btnSm, compact, digits, fmtDate, inputBase, inputCls, inRangeOf, iso, PO_PURPOSE, receivedReservedFor, rowCls, SHIP_MODE, SHIPMENT_STATUS, tdCls, tdFirst, tdLast, todayISO, uid, useApp, vnd } from '../../lib/core';
@@ -74,8 +75,17 @@ export function BackorderBadge({ ordered, received }: { ordered: number; receive
  * Nút chính "+ Tạo đề xuất" (form chỉ phần người đề xuất). Bấm dòng mở bảng trượt: Phòng Mua "Nhận xử lý" rồi nhập NCC, giá, điều khoản ngay trong bảng.
  * Phòng Mua cần đặt hàng chủ động (không qua Sales): tạo đề xuất nội bộ (Mục đích: Nhập tồn kho), gửi, rồi "Nhận xử lý".
  */
+/** v73: ô "Đơn bán / dự án" của đề xuất / PO: mã đơn bán mở đơn bán, tên dự án mở dự án */
+function PoTarget({ p }: { p: VendorPO }) {
+  const { salesOrders, leads } = useApp();
+  const so = salesOrders.find((o) => o.id === p.salesOrderId);
+  if (so) return <Lk kind="sale" id={so.id} className="code-chip">{so.code}</Lk>;
+  const l = leads.find((x) => x.id === p.projectId);
+  return l ? <Lk kind="lead" id={l.id}>{l.company}</Lk> : <>—</>;
+}
+
 export function PRPage() {
-  const { pos, canDo, userName, range, setOpenPo, salesOrders, leads, me } = useApp();
+  const { pos, canDo, userName, range, setOpenPo, me } = useApp();
   const canCreate = canDo('po.request') || canDo('po.manage');
   const today = todayISO();
   const [q, setQ] = useSticky('PRPage.q', '');
@@ -97,7 +107,6 @@ export function PRPage() {
   const at = (p: VendorPO) => Math.max(p.requestedAt ?? 0, p.decidedAt ?? 0, Date.parse(`${p.orderDate}T00:00:00`) || 0);
   const list = base.filter((p) => prQuickMatch(p, quick, me?.id)).sort((a, b) => Number(closed(a)) - Number(closed(b)) || at(b) - at(a));
   const paged = usePaged(list, 10);
-  const linkOf = (p: VendorPO) => { const so = salesOrders.find((o) => o.id === p.salesOrderId); const l = leads.find((x) => x.id === p.projectId); return so ? so.code : l ? l.company : '—'; };
   const late = (p: VendorPO) => !!p.neededBy && p.neededBy < today && !closed(p);
 
   return (
@@ -135,9 +144,9 @@ export function PRPage() {
                   <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(reqDay(p))}</td>
                   <td className={cn(tdCls, 'font-mono text-xs tabular-nums', late(p) ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--fg2))]')} title={late(p) ? 'Đã qua ngày cần hàng' : undefined}>{p.neededBy ? fmtDate(p.neededBy) : '—'}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{PO_PURPOSE[p.purpose]}</td>
-                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[160px] truncate">{linkOf(p)}</span></td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><PoTarget p={p} /></td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{p.lines.length}</td>
-                  <td className={tdCls}><span className="block max-w-[180px] truncate" title={p.vendor}>{p.vendor || <span className="text-[rgb(var(--muted))]">Chưa chọn</span>}</span></td>
+                  <td className={tdCls}>{p.vendor ? <SupLk name={p.vendor} /> : <span className="text-[rgb(var(--muted))]">Chưa chọn</span>}</td>
                   <td className={tdCls}><span className="block max-w-[150px] truncate">{p.buyerId ? userName(p.buyerId) : <span className="text-[rgb(var(--muted))]">—</span>}</span></td>
                   <td className={tdCls}><PoStatusChip po={p} /></td>
                   <td className={tdLast} onClick={(e) => e.stopPropagation()}><div className="flex items-center justify-end gap-1.5"><CommentButton entity="po" entityId={p.id} title={`${p.code}${p.vendor ? ` · ${p.vendor}` : ''}`} module="supply" /></div></td>
@@ -162,7 +171,7 @@ export function PRPage() {
  * Bấm dòng mở bảng trượt: dời ngày về, thêm đợt hàng, nhập kho từng phần. Đơn đang về luôn hiện; đơn đã đóng lọc theo khoảng thời gian.
  */
 export function POPage() {
-  const { pos, userName, range, setOpenPo, salesOrders, leads } = useApp();
+  const { pos, userName, range, setOpenPo } = useApp();
   const today = todayISO();
   const [q, setQ] = useSticky('POPage.q', '');
   const [quick, setQuick] = useSticky<PoListQuick>('POPage.quick2', 'ALL');
@@ -188,7 +197,6 @@ export function POPage() {
     return db - da || at(b) - at(a);
   });
   const paged = usePaged(list, 10);
-  const linkOf = (p: VendorPO) => { const so = salesOrders.find((o) => o.id === p.salesOrderId); const l = leads.find((x) => x.id === p.projectId); return so ? so.code : l ? l.company : '—'; };
 
   const progressCell = (p: VendorPO) => {
     const g = poProgress(p);
@@ -253,11 +261,11 @@ export function POPage() {
               return (
                 <tr key={p.id} className={cn(rowCls, 'cursor-pointer', (s === 'CANCELLED' || s === 'REJECTED') && 'opacity-60')} onClick={() => setOpenPo(p.id)}>
                   <td className={tdFirst}><Code>{p.code}</Code></td>
-                  <td className={tdCls}><span className="block max-w-[200px] truncate font-medium" title={p.vendor}>{p.vendor || <span className="font-normal text-[rgb(var(--muted))]">Chưa chọn</span>}</span></td>
+                  <td className={tdCls}>{p.vendor ? <SupLk name={p.vendor} className="font-medium" /> : <span className="text-[rgb(var(--muted))]">Chưa chọn</span>}</td>
                   <td className={tdCls}><span className="block max-w-[140px] truncate">{userName(p.requestedBy ?? p.createdBy) || '—'}</span></td>
                   <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')} title={ordered ? 'Ngày đặt hàng' : 'Ngày đề xuất'}>{fmtDate(p.orderDate)}</td>
                   <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{PO_PURPOSE[p.purpose]}</td>
-                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[160px] truncate">{linkOf(p)}</span></td>
+                  <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><PoTarget p={p} /></td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{poProgress(p).value ? compact(poProgress(p).value) : '—'}</td>
                   <td className={tdCls}>{ordered ? progressCell(p) : <span className="text-[rgb(var(--muted))]">—</span>}</td>
                   <td className={cn(tdCls, 'font-mono text-xs tabular-nums', a?.level === 'OVERDUE' ? 'text-[rgb(var(--danger-fg))]' : 'text-[rgb(var(--fg2))]')}>{eta && (ordered || p.etaOriginal) ? fmtDate(eta) : '—'}</td>

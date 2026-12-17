@@ -48,8 +48,15 @@ export const THEME_CSS = `
 /* v72: nút / khối không có quyền dùng thuộc tính hidden: ẩn hẳn, thắng mọi lớp display của Tailwind */
 [hidden]{display:none!important}
 /* v72: liên kết trong bảng (mã, SKU, tên sản phẩm, tên đơn, khách hàng) và tiêu đề tab: xanh --link, rê chuột đổi sang cam nổi bật --link-hover */
-tbody tr.cursor-pointer .code-chip,button.code-chip,a.code-chip,.lk{color:rgb(var(--link));cursor:pointer}
-tbody tr.cursor-pointer .code-chip:hover,button.code-chip:hover,a.code-chip:hover,.lk:hover{color:rgb(var(--link-hover))}
+/* v73: xanh = chắc chắn bấm được và mở ĐÚNG thứ đang ghi. Liên kết bản ghi dùng .lk (components/entity-link.tsx);
+   ô mã của chính dòng (cột đầu) do Table tự tô trong dòng bấm được */
+.lk,button.code-chip,a.code-chip{color:rgb(var(--link));cursor:pointer}
+/* dáng mặc định của .lk nằm trong @layer base để class tiện ích (cỡ chữ, đậm nhạt, block, truncate…) đặt tại chỗ vẫn thắng; màu thì không cho đè */
+@layer base{.lk{display:inline;text-align:left;font:inherit;font-weight:500;white-space:inherit;background:none;border:0;padding:0}}
+.lk.code-chip{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;font-weight:500;line-height:18px;padding:0 6px;border-radius:4px;background:rgb(var(--link)/0.08);color:rgb(var(--link));white-space:nowrap}
+.lk:hover,.lk.code-chip:hover,button.code-chip:hover,a.code-chip:hover{color:rgb(var(--link-hover));text-decoration:underline}
+.lk.code-chip:hover{background:rgb(var(--link-hover)/0.12)}
+.lk:focus-visible{outline:2px solid rgb(var(--link-hover));outline-offset:2px;border-radius:2px}
 :root{
   --link:122 173 240; --link-hover:242 140 40;
   --bg:11 13 20; --sunken:7 8 13; --surface:17 20 28; --raised:26 30 40; --line:40 45 58;

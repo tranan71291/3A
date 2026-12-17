@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { Fab, Pagination, usePaged } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
 import { FilterBar, QuickChips } from '../../components/filters';
+import { CustLk, Lk, SkuLk } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, MoneyInput, Panel, Table, useSticky } from '../../components/ui';
 import { btnGhost, btnPrimary, btnSm, fmtDate, fmtDT, fmtN, inputCls, iso, rowCls, tdCls, tdFirst, tdLast, todayISO, useApp, vnd } from '../../lib/core';
 import { CONV_GROUP, CONV_STATUS, convCoverage, convEta, convPos, convSaleStatus, findUsedWh, planConversion, SURPLUS_CLASS, suggestSources, USED_WH_NAME, type SurplusInput } from '../../lib/domain/conversion';
@@ -84,11 +85,11 @@ export function ConversionList() {
                 <tr key={o.id} className={cn(rowCls, 'cursor-pointer', o.status === 'CANCELLED' && 'opacity-60')} onClick={() => setOpenConv(o.id)}>
                   <td className={tdFirst}><Code>{o.code}</Code></td>
                   <td className={cn(tdCls, 'font-mono text-xs text-[rgb(var(--fg2))]')}>{fmtDate(iso(new Date(o.createdAt)))}</td>
-                  <td className={tdCls}><span className="block max-w-[190px] truncate" title={nameOf(o.sourceSku)}>{o.sourceSku}</span></td>
-                  <td className={tdCls}><span className="block max-w-[190px] truncate font-medium" title={nameOf(o.targetSku)}>{o.targetSku}</span></td>
+                  <td className={tdCls} title={nameOf(o.sourceSku)}><SkuLk sku={o.sourceSku} /></td>
+                  <td className={cn(tdCls, 'font-medium')} title={nameOf(o.targetSku)}><SkuLk sku={o.targetSku} /></td>
                   <td className={cn(tdCls, 'text-right tabular-nums')}>{fmtN(o.qty)}</td>
                   <td className={tdCls}>{o.status === 'WAITING_MATERIAL' ? (wb ? <Chip tone="orange">Chờ mua {wb}</Chip> : <Chip tone="blue">Đủ, chờ bắt đầu</Chip>) : <span className="text-[rgb(var(--muted))]">—</span>}</td>
-                  <td className={tdCls}>{so ? <Code>{so.code}</Code> : <span className="text-[rgb(var(--muted))]">—</span>}</td>
+                  <td className={tdCls}>{so ? <Lk kind="sale" id={so.id} className="code-chip">{so.code}</Lk> : <span className="text-[rgb(var(--muted))]">—</span>}</td>
                   <td className={tdCls}><span className="block max-w-[140px] truncate">{userName(o.requestedBy) || '—'}</span></td>
                   <td className={tdLast}><ConvStatusChip o={o} /></td>
                 </tr>
@@ -157,7 +158,7 @@ type Form = { sourceSku: string; targetSku: string; qty: number; laborCost: numb
 
 /** Bảng trượt chi tiết / tạo lệnh. id = 'new': tạo mới (điền sẵn từ convPreset) */
 export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { conversionOrders, skus, warehouses, reservations, stockVouchers, salesOrders, pos, me, canDo, userName, saveConversion, convAction, convPreset, setOpenConv, go, setOpenSale, setOpenPo, canSee, testFree, testRemove } = useApp();
+  const { conversionOrders, skus, warehouses, reservations, stockVouchers, salesOrders, pos, me, canDo, userName, saveConversion, convAction, convPreset, setOpenConv, testFree, testRemove } = useApp();
   const o = id === 'new' ? undefined : conversionOrders.find((x) => x.id === id);
   const preset = id === 'new' ? convPreset ?? {} : {};
   const [edit, setEdit] = useState(id === 'new');
@@ -205,8 +206,6 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
   const act = (a: Parameters<typeof convAction>[1]) => { if (convAction(o!.id, a)) { setMode(null); setText(''); } };
   const startComplete = () => { setSurplus(Object.fromEntries(surplusLines.map((l) => [l.sku, { sku: l.sku, actual: -l.delta, cls: 'NEW' as ConvSurplusClass }]))); setMode('complete'); };
   const doComplete = () => act({ type: 'COMPLETE', surplus: surplusLines.map((l) => surplus[l.sku] ?? { sku: l.sku, actual: 0, cls: 'SCRAP' as ConvSurplusClass }) });
-  const openSale = (s: SalesOrder) => { onClose(); go('sales'); setOpenSale(s.id); };
-  const openPo = (pid: string) => { onClose(); go('supply'); setOpenPo(pid); };
 
   const row = (k: string, v: ReactNode) => <div className="flex justify-between gap-3 border-b border-[rgb(var(--ink)/0.06)] py-1.5 text-sm"><dt className="shrink-0 text-[rgb(var(--muted))]">{k}</dt><dd className="min-w-0 text-right">{v}</dd></div>;
   const box = (tone: Tone, children: ReactNode) => (
@@ -293,7 +292,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
       {/* ---- Form nháp (tạo / sửa) ---- */}
       {edit ? (
         <section className="mb-4 space-y-3">
-          {so && <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">Đơn bán <Code>{so.code}</Code> · {so.customer}</p>}
+          {so && <p className="rounded-lg bg-[rgb(var(--ink)/0.05)] px-3 py-2 text-[13px]">Đơn bán <Lk kind="sale" id={so.id} className="code-chip">{so.code}</Lk> · <CustLk id={so.customerId} name={so.customer} /></p>}
           <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
             <Field label="SP đích *"><SkuPicker value={f.targetSku} onChange={(v) => set('targetSku', v)} exclude={f.sourceSku ? [f.sourceSku] : []} /></Field>
             <Field label="Số lượng *"><input className={cn(inputCls, 'tabular-nums')} type="number" min={1} step={1} value={f.qty || ''} onChange={(e) => set('qty', Number(e.target.value))} placeholder="VD: 2" /></Field>
@@ -322,7 +321,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
           {row('Số lượng', <span className="tabular-nums">{fmtN(o.qty)} {skuOf(o.targetSku)?.unit ?? ''}</span>)}
           {row('Kho thực hiện', warehouses.find((w) => w.id === o.whId)?.name ?? 'Kho tổng')}
           {row('Nhân công (cả lệnh)', <span className="tabular-nums">{vnd(o.laborCost)}</span>)}
-          {row('Đơn bán', so ? <button className="text-[rgb(var(--secondary-fg))] hover:underline disabled:no-underline" hidden={!canSee('sales')} onClick={() => openSale(so)}>{so.code}: {so.customer}</button> : '—')}
+          {row('Đơn bán', so ? <span><Lk kind="sale" id={so.id} className="code-chip">{so.code}</Lk> · <CustLk id={so.customerId} name={so.customer} /></span> : '—')}
           {row('Ngày tạo', fmtDT(new Date(o.createdAt).toISOString()))}
           {row('Xác nhận', o.confirmedAt ? `${fmtDT(new Date(o.confirmedAt).toISOString())}${o.confirmedBy ? `, ${userName(o.confirmedBy)}` : ''}` : '—')}
           {row('Bắt đầu', o.startedAt ? `${fmtDT(new Date(o.startedAt).toISOString())}${o.startedBy ? `, ${userName(o.startedBy)}` : ''}` : '—')}
@@ -437,13 +436,11 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
               const e = poEta(p);
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                  <Code>{p.code}</Code>
+                  <Lk kind="po" id={p.id} className="code-chip">{p.code}</Lk>
                   <span className="min-w-0 max-w-[160px] truncate">{p.lines.map((l) => `${l.sku} ×${fmtN(l.qty)}`).join(', ')}</span>
                   <Chip tone={PO_STATUS[s].tone}>{PO_STATUS[s].label}</Chip>
                   {e && PO_INBOUND.includes(s) && <span className="font-mono text-xs tabular-nums text-[rgb(var(--fg2))]">Về {fmtDate(e)}</span>}
-                  {a && <Chip tone={a.tone}>{a.text}</Chip>}
-                  {canSee('supply') && <button className={cn(btnGhost, btnSm, 'ml-auto')} onClick={() => openPo(p.id)}>Xem</button>}
-                </li>
+                  {a && <Chip tone={a.tone}>{a.text}</Chip>}                </li>
               );
             })}
           </ul>
@@ -456,7 +453,7 @@ export function ConversionDrawer({ id, onClose }: { id: string; onClose: () => v
 
 /** Thẻ trạng thái lệnh chuyển đổi trên đơn bán: "Đang chuyển đổi — Chờ mua 2 vật tư", "Đã chuyển đổi xong" */
 export function ConvOrderStatus({ o }: { o: SalesOrder }) {
-  const { conversionOrders, reservations, pos, setOpenConv } = useApp();
+  const { conversionOrders, reservations, pos } = useApp();
   const mine = conversionOrders.filter((c) => c.salesOrderId === o.id).sort((a, b) => b.createdAt - a.createdAt);
   if (!mine.length) return null;
   return (
@@ -467,10 +464,9 @@ export function ConvOrderStatus({ o }: { o: SalesOrder }) {
           const s = convSaleStatus(c, reservations, pos);
           return (
             <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-              <Code>{c.code}</Code>
-              <span className="min-w-0 truncate font-mono text-xs text-[rgb(var(--fg2))]">{c.sourceSku} → {c.targetSku} ×{fmtN(c.qty)}</span>
+              <Lk kind="conversion" id={c.id} className="code-chip">{c.code}</Lk>
+              <span className="min-w-0 font-mono text-xs text-[rgb(var(--fg2))]"><SkuLk sku={c.sourceSku} /> → <SkuLk sku={c.targetSku} /> ×{fmtN(c.qty)}</span>
               <Chip tone={s.tone}>{s.text}</Chip>
-              <button className={cn(btnGhost, btnSm, 'ml-auto')} onClick={() => setOpenConv(c.id)}>Xem</button>
             </li>
           );
         })}

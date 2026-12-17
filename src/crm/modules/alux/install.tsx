@@ -7,6 +7,7 @@ import { Pagination, RowMenu, usePaged } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
 import { useInRange } from '../../components/filters';
 import { Sla } from '../../components/sla';
+import { CustLk, Lk, Rel, RelatedLinks } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, useSticky } from '../../components/ui';
 import { addMonthsISO, btnBase, btnGhost, btnPrimary, btnSm, compact, esc, fmtDate, fmtDT, inputCls, INSTALL_VIEW, installView, jobCustName, jobPhone, nextCode, pad2, rowCls, tdCls, tdFirst, tdLast, todayISO, toLocal, uid, useApp, vnd } from '../../lib/core';
 import type { CompanyInfo, InstallAcceptance, InstallJob, InstallRow, InstallView, Job, Receipt, WorkOrder } from '../../lib/types';
@@ -46,7 +47,7 @@ export function InstallScheduleModal({ wo, ij, onClose }: { wo?: WorkOrder; ij?:
   };
   return (
     <Modal title={ij ? `Đổi lịch ${ij.code}` : 'Lên lịch lắp đặt'} onClose={onClose} wide footer={<><button className={btnGhost} onClick={onClose}>Hủy</button><button className={btnPrimary} onClick={save}>{ij ? 'Lưu lịch' : 'Hẹn lắp đặt'}</button></>}>
-      {job && <p className="mb-4 rounded bg-[rgb(var(--raised))] px-3 py-2 text-sm"><b>{jobCustName(job, customers)}</b>, {jobPhone(job, customers)}<span className="block text-xs text-[rgb(var(--muted))]">{job.title}</span></p>}
+      {job && <p className="mb-4 rounded bg-[rgb(var(--raised))] px-3 py-2 text-sm"><CustLk id={job.customerId} className="font-semibold">{jobCustName(job, customers)}</CustLk>, {jobPhone(job, customers)}<span className="block text-xs text-[rgb(var(--muted))]">{job.title}</span></p>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Bắt đầu lắp *"><input className={inputCls} type="datetime-local" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
         <Field label="Dự kiến xong *"><input className={inputCls} type="datetime-local" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
@@ -285,7 +286,7 @@ ${a.debtAfter ? `<p>Bên A cam kết thanh toán số còn lại ${moneyToWordsV
 }
 
 export function InstallDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { installJobs, setInstallJobs, users, userName, me, canDo, notify, company, jobs, receipts, customers, openJob } = useApp();
+  const { installJobs, setInstallJobs, users, userName, me, canDo, notify, company, jobs, receipts, customers, workOrders } = useApp();
   const i = installJobs.find((x) => x.id === id);
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<'accept' | 'reschedule' | 'collect' | null>(null);
@@ -319,8 +320,13 @@ export function InstallDrawer({ id, onClose }: { id: string; onClose: () => void
         {i.status !== 'ACCEPTED' && can && <button className={cn(btnGhost, btnSm)} onClick={() => setModal('reschedule')}><CalendarDays className="h-3.5 w-3.5" aria-hidden />Đổi lịch</button>}
         {a && <button className={cn(btnPrimary, btnSm)} onClick={print}><Download className="h-3.5 w-3.5" aria-hidden />Biên bản PDF</button>}
         {a && money && money.remaining > 0 && (can || canDo('job.manage')) && <button className={cn(btnGhost, btnSm)} onClick={() => setModal('collect')}><Banknote className="h-3.5 w-3.5" aria-hidden />Thu tiền còn lại</button>}
-        {job && <button className={cn(btnGhost, btnSm)} onClick={() => { onClose(); openJob(job.id); }}>Mở đơn</button>}
       </>}>
+      {/* v73: thay nút "Mở đơn" (đóng bảng rồi mới mở) bằng dải liên kết: mở đơn / lệnh / khách ngay trên bảng này, có Quay lại */}
+      <RelatedLinks>
+        <Rel label="Khách hàng"><CustLk id={job?.customerId ?? i.customerId}>{custName}</CustLk></Rel>
+        {job && <Rel label="Đơn công trình"><Lk kind="job" id={job.id} className="code-chip">{job.code}</Lk></Rel>}
+        {i.workOrderId && <Rel label="Lệnh SX"><Lk kind="workorder" id={i.workOrderId} className="code-chip">{workOrders.find((x) => x.id === i.workOrderId)?.code ?? 'Lệnh sản xuất'}</Lk></Rel>}
+      </RelatedLinks>
       <InfoGrid rows={[
         ['Khách hàng', custName],
         ['Số điện thoại', job ? jobPhone(job, customers) : ''],
@@ -422,7 +428,7 @@ export function InstallModule() {
               <tr key={r.key} className={cn(rowCls, 'cursor-pointer')} onClick={() => (r.ij ? setOpen(r.ij.id) : r.wo && canDo('install.manage') && setSchedule(r.wo))}>
                 <td className={cn(tdFirst, 'w-12 tabular-nums text-[rgb(var(--muted))]')}>{(paged.page - 1) * 20 + i + 1}</td>
                 <td className={tdCls}><Code>{r.ij?.code ?? r.wo?.code ?? '—'}</Code></td>
-                <td className={tdCls}><span className="block max-w-[220px] truncate font-medium">{r.job ? jobCustName(r.job, customers) : customers.find((c) => c.id === r.ij?.customerId)?.name ?? '—'}</span></td>
+                <td className={tdCls}><CustLk id={r.job?.customerId ?? r.ij?.customerId} className="font-medium">{r.job ? jobCustName(r.job, customers) : customers.find((c) => c.id === r.ij?.customerId)?.name ?? '—'}</CustLk></td>
                 <td className={cn(tdCls, 'tabular-nums')}>{r.job ? jobPhone(r.job, customers) : '—'}</td>
                 <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[240px] truncate" title={r.ij?.address ?? r.job?.siteAddress}>{r.ij?.address ?? r.job?.siteAddress}</span></td>
                 <td className={tdCls}>{r.time ? (r.ij?.status === 'SCHEDULED' && r.time < nowL ? <Sla tone="over">{fmtDT(r.time)} · quá hẹn</Sla> : <span className="font-mono text-xs text-[rgb(var(--fg2))]">{fmtDT(r.time)}</span>) : <span className="text-[rgb(var(--faint))]">Chưa hẹn</span>}</td>

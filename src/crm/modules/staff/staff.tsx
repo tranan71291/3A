@@ -6,6 +6,7 @@ import { useIntent } from '../../components/command-palette';
 import { Fab } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
 import { ChipFilter, FilterBar, stMatch, useInRange } from '../../components/filters';
+import { CustLk, Lk, Rel, RelatedLinks } from '../../components/entity-link';
 import { Chip, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, Table, Tabs, useSticky } from '../../components/ui';
 import { actDays, ACTIVITY_STATUS, ACTIVITY_TYPE, btnBase, btnGhost, btnPrimary, btnSm, compact, DECISION_LABEL, digits, EXPENSE_STATUS, fmtDate, fmtDT, inputCls, LEAVE_KIND, needsApproval, pad2, rowCls, tdCls, tdFirst, tdLast, todayISO, toLocal, TRANSPORTS, uid, useApp, vnd, WEEKDAY } from '../../lib/core';
 import type { Activity, ActivityStatus, ActivityType, ApprovalDecision, LeaveKind } from '../../lib/types';
@@ -196,7 +197,7 @@ export function ActivityFormModal({ activity, preset, onClose }: { activity?: Ac
 
 /** Ngăn chi tiết: check-in hiện trường, kết quả & việc tiếp theo, chứng từ chi phí, duyệt */
 export function ActivityDrawer({ id, onClose, onEdit }: { id: string; onClose: () => void; onEdit: (a: Activity) => void }) {
-  const { activities, setActivities, users, customers, leads, programs, me, canDo, notify, openCustomer, go, postCash, cashEntries } = useApp();
+  const { activities, setActivities, users, customers, leads, programs, me, canDo, notify, postCash, cashEntries } = useApp();
   const canApprove = useActivityApprover();
   const a = activities.find((x) => x.id === id);
   const [result, setResult] = useState(a?.result ?? '');
@@ -258,11 +259,11 @@ export function ActivityDrawer({ id, onClose, onEdit }: { id: string; onClose: (
         ].map(([k, v]) => <div key={k}><dt className="text-xs text-[rgb(var(--muted))]">{k}</dt><dd className="mt-0.5">{v}</dd></div>)}
       </dl>
       {(cust || lead || prog) && (
-        <div className="flex flex-wrap gap-1.5 text-xs">
-          {cust && <button className="rounded-md bg-[rgb(var(--success)/0.1)] px-2 py-1 text-[rgb(var(--success-fg))] hover:underline" onClick={() => openCustomer(cust.id)}>Khách hàng: {cust.name}</button>}
-          {lead && <button className="rounded-md bg-[rgb(var(--secondary)/0.1)] px-2 py-1 text-[rgb(var(--secondary-fg))] hover:underline" onClick={() => go('projects', lead.code)}>Dự án: {lead.code}</button>}
-          {prog && <button className="rounded-md bg-[rgb(var(--accent)/0.1)] px-2 py-1 text-[rgb(var(--accent-fg))] hover:underline" onClick={() => go('claims')}>Chương trình: {prog.title}</button>}
-        </div>
+        <RelatedLinks>
+          {cust && <Rel label="Khách hàng"><CustLk id={cust.id} name={cust.name} /></Rel>}
+          {lead && <Rel label="Dự án"><Lk kind="lead" id={lead.id} className="code-chip">{lead.code}</Lk></Rel>}
+          {prog && <Rel label="Chương trình"><Lk kind="program" id={prog.id}>{prog.title}</Lk></Rel>}
+        </RelatedLinks>
       )}
       {a.note && <p className="rounded bg-[rgb(var(--raised))] p-3 text-sm"><span className="text-xs text-[rgb(var(--muted))]">{isLeave ? 'Lý do cá nhân' : 'Mục tiêu'}: </span>{a.note}</p>}
       {a.requestNote && a.status === 'NEED_INFO' && <p className="rounded bg-[rgb(var(--accent)/0.1)] p-3 text-sm text-[rgb(var(--accent-fg))]">Yêu cầu bổ sung: {a.requestNote}</p>}
@@ -487,7 +488,7 @@ export function StaffModule() {
                         <td className={tdCls}>{users.find((u) => u.id === a.userId)?.name}</td>
                         <td className={tdCls}><span className="flex max-w-[170px] items-center gap-1.5 text-[13px] text-[rgb(var(--fg2))]"><i className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: ACTIVITY_TYPE[a.type].color }} /><span className="truncate">{a.type === 'LEAVE' ? LEAVE_KIND[a.leaveKind ?? 'LEAVE'] : ACTIVITY_TYPE[a.type].label}</span></span></td>
                         <td className={tdCls}><span className="block max-w-[280px] truncate font-medium" title={a.title}>{a.title}</span></td>
-                        <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}><span className="block max-w-[220px] truncate">{cust?.name ?? lead?.company ?? a.location ?? '—'}</span></td>
+                        <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{cust ? <CustLk id={cust.id} name={cust.name} /> : lead ? <Lk kind="lead" id={lead.id}>{lead.company}</Lk> : <span className="block max-w-[220px] truncate">{a.location ?? '—'}</span>}</td>
                         <td className={cn(tdCls, 'text-right tabular-nums')}>{a.cost ? compact(a.cost) : '—'}</td>
                         <td className={cn(tdCls, 'text-[13px] text-[rgb(var(--muted))]')}><span className="block max-w-[150px] truncate" title={a.expenseStatus ? EXPENSE_STATUS[a.expenseStatus].label : undefined}>{a.expenseStatus ? EXPENSE_STATUS[a.expenseStatus].label : '—'}</span></td>
                         <td className={tdCls}>{a.checkin ? <Chip tone={a.checkin.lateMinutes > 0 ? 'orange' : 'teal'}>{a.checkin.lateMinutes > 0 ? `Trễ ${a.checkin.lateMinutes} phút` : 'Đúng giờ'}</Chip> : <span className="text-xs text-[rgb(var(--muted))]">—</span>}</td>

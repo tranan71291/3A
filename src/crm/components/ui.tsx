@@ -1,6 +1,6 @@
 'use client';
 
-import { Children, Fragment, cloneElement, isValidElement, type Dispatch, type DragEvent, type ReactElement, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
+import { Children, Fragment, cloneElement, createContext, isValidElement, useContext, type Dispatch, type DragEvent, type ReactElement, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Copy, Download, Printer, Sparkles, Wallet, X } from 'lucide-react';
 import { btnGhost, btnSm, C, digits, esc, GRAD, inputCls, overlaySeq, overlayStack, overlaySubs, overlayTop, portal, stickySave, stickyStore, strHash, todayISO, useApp, VIEW_META } from '../lib/core';
 import { downloadCsv } from '../lib/csv';
@@ -182,9 +182,24 @@ export function MoneyInput({ value, onChange, disabled, label }: { value: number
   );
 }
 
-export function useOverlay(): { top: boolean; id: number } {
+/** v73: tên từng lớp phủ đang mở, để lớp trên hiện "‹ Quay lại <tên lớp dưới>" */
+const overlayTitles = new Map<number, string>();
+
+/**
+ * v73: tên do NƠI MỞ đặt cho bảng (VD "Đơn mua PO-2026-0001") thay cho tiêu đề của chính bảng — tiêu đề bảng đơn mua là tên nhà cung cấp,
+ * ghi "Quay lại <tên NCC>" thì người dùng không biết sẽ về đâu. Chỉ lớp phủ ĐẦU TIÊN bên dưới nơi đặt tên nhận tên này;
+ * hộp thoại con mở từ trong bảng vẫn dùng tiêu đề riêng.
+ */
+export const OverlayName = createContext<{ name: string; by?: number } | null>(null);
+
+export function useOverlay(title?: string): { top: boolean; id: number; back?: string } {
   const [id] = useState(() => ++overlaySeq.n);
   const [, force] = useState(0);
+  const tok = useContext(OverlayName);
+  if (tok && (tok.by === undefined || tok.by === id)) tok.by = id;
+  const named = tok && tok.by === id && tok.name ? tok.name : title;
+  if (named) overlayTitles.set(id, named);
+  useEffect(() => () => { overlayTitles.delete(id); }, [id]);
   useEffect(() => {
     overlayStack.push(id);
     const f = () => force((x) => x + 1);
@@ -197,7 +212,14 @@ export function useOverlay(): { top: boolean; id: number } {
       overlaySubs.forEach((g) => g());
     };
   }, [id]);
-  return { top: overlayTop() === id || !overlayStack.includes(id), id };
+  const at = overlayStack.indexOf(id);
+  return { top: overlayTop() === id || at < 0, id, back: at > 0 ? overlayTitles.get(overlayStack[at - 1]) : undefined };
+}
+
+/** v73: bảng mở từ một liên kết trong bảng khác: bảng mới thay bảng cũ (lớp dưới ẩn), nút này đóng lớp trên để về đúng chỗ vừa xem */
+export function OverlayBack({ back, onClose }: { back?: string; onClose: () => void }) {
+  if (!back) return null;
+  return <button type="button" className="lk mb-1 block max-w-full truncate text-left text-[13px]" data-overlay-back onClick={onClose}>‹ Quay lại {back}</button>;
 }
 
 /** Esc chỉ đóng lớp phủ trên cùng */
@@ -244,7 +266,7 @@ export function Skeleton({ rows = 6 }: { rows?: number }) {
 
 /** Khung trượt từ cạnh phải (bộ lọc, bình luận...); trên điện thoại là bottom sheet */
 export function SideSheet({ title, sub, onClose, children, footer, width = 'sm:w-[400px]' }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: string }) {
-  const ov = useOverlay();
+  const ov = useOverlay(title);
   useEscClose(ov.id, onClose);
   return portal(
     <div className={cn('fixed inset-0 z-[62]', !ov.top && 'invisible')} aria-hidden={!ov.top || undefined} role="dialog" aria-modal="true" aria-label={title}>
@@ -252,7 +274,7 @@ export function SideSheet({ title, sub, onClose, children, footer, width = 'sm:w
       <aside className={cn('absolute inset-x-0 bottom-0 flex max-h-[88vh] w-full flex-col rounded-t-xl border-t border-[rgb(var(--line))] bg-[rgb(var(--surface))] shadow-[var(--shadow-lg)] motion-safe:animate-[sheetUp_.22s_ease-out] sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:rounded-none sm:border-l sm:border-t-0 sm:motion-safe:animate-[slideIn_.2s_ease-out]', width)}>
         <span className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-[rgb(var(--ink)/0.2)] sm:hidden" aria-hidden />
         <header className="flex items-start justify-between gap-3 border-b border-[rgb(var(--ink)/0.06)] px-5 py-4">
-          <div className="min-w-0"><h2 className="font-display text-base font-semibold">{title}</h2>{sub && <div className="mt-0.5 text-xs text-[rgb(var(--muted))]">{sub}</div>}</div>
+          <div className="min-w-0"><OverlayBack back={ov.back} onClose={onClose} /><h2 className="font-display text-base font-semibold">{title}</h2>{sub && <div className="mt-0.5 text-xs text-[rgb(var(--muted))]">{sub}</div>}</div>
           <button className={cn(btnGhost, 'p-1.5')} onClick={onClose} aria-label="Đóng"><X className="h-4 w-4" /></button>
         </header>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
@@ -262,15 +284,15 @@ export function SideSheet({ title, sub, onClose, children, footer, width = 'sm:w
   );
 }
 
-export function Modal({ title, onClose, children, footer, wide, xl, flush, head }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; xl?: boolean; flush?: boolean; head?: ReactNode }) {
-  const ov = useOverlay();
+export function Modal({ title, onClose, children, footer, wide, xl, flush, head, noBack }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; xl?: boolean; flush?: boolean; head?: ReactNode; /** v73: hộp xác nhận ngắn đã có nút Hủy, không cần dòng "Quay lại" */ noBack?: boolean }) {
+  const ov = useOverlay(title);
   useEscClose(ov.id, onClose);
   return portal(
     <div className={cn('fixed inset-0 z-[65] flex items-end justify-center sm:items-center sm:p-4', !ov.top && 'invisible')} aria-hidden={!ov.top || undefined} role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/60 motion-safe:animate-[fadeIn_.15s_ease-out]" onClick={onClose} />
       <div className={cn('relative flex max-h-[92vh] w-full flex-col rounded-t-lg border border-[rgb(var(--line))] bg-[rgb(var(--surface))] shadow-2xl sm:rounded motion-safe:animate-[popIn_.18s_ease-out]', xl ? 'sm:max-w-[1120px]' : wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
         <header className="flex items-center justify-between gap-3 border-b border-[rgb(var(--line))] px-5 py-4">
-          <div className="flex min-w-0 flex-wrap items-center gap-2"><h2 className="text-base font-semibold text-[rgb(var(--fg))]">{title}</h2>{head}</div>
+          <div className="min-w-0">{!noBack && <OverlayBack back={ov.back} onClose={onClose} />}<div className="flex min-w-0 flex-wrap items-center gap-2"><h2 className="text-base font-semibold text-[rgb(var(--fg))]">{title}</h2>{head}</div></div>
           <button className={cn(btnGhost, 'p-1.5')} onClick={onClose} aria-label="Đóng"><X className="h-4 w-4" /></button>
         </header>
         <div className={cn('flex-1 overflow-y-auto', !flush && 'px-5 py-4')}>{children}</div>
@@ -367,8 +389,8 @@ export function nodeText(n: ReactNode): string {
  * Bảng đã có ô chọn riêng (cột đầu là ô tích) giữ nguyên cách chọn cũ. optional: cột thêm, mặc định ẩn.
  */
 /** v72: cột tên khách hàng (không bao giờ cắt chữ) và cột hiện dạng liên kết, nhận theo tiêu đề cột */
-const NAME_COL = /^(tên )?(khách hàng|khách|đại lý|đối tác|nhà cung cấp)( \/.*)?$/i;
-const LINK_COL = /^(mã(?! số thuế)|sku|số (phiếu|chứng từ|ct|hóa đơn|hđ|báo giá|hợp đồng|po|đơn)|(tên )?(sản phẩm|hàng hóa|vật tư|đơn hàng|đơn|khách hàng|khách|chương trình|dự án|lead)$|tên (hàng|đơn|chương trình))/i;
+const NAME_COL = /^(tên )?(khách hàng|khách|đại lý|đối tác|nhà cung cấp|công ty|bên mua|người mua)( \/.*)?$/i;
+const OWN_CODE = /^(mã(?! số thuế)|sku$|số (phiếu|chứng từ|ct|báo giá|hợp đồng|po|đơn)$|lệnh sx$|đơn hàng$)/i;
 export function Table({ head, children, minW = 760, right, sort, stack = true, stt = 0, select, bulk, id, title, optional, foot, colPick = true }: { head: ReactNode[]; children: ReactNode; minW?: number; right?: number[]; sort?: TableSort; stack?: boolean; stt?: number | false; select?: boolean; bulk?: TableBulk[]; id?: string; title?: string; optional?: number[]; /** v59: dòng tổng cuối bảng, mỗi ô đúng cột của nó (ẩn trên điện thoại) */ foot?: ReactNode[]; /** v61: false = bảng ma trận / bảng tra cứu cố định, không có nút chọn cột */ colPick?: boolean }) {
   const showStt = stt !== false && stack && head[0] !== 'STT';
   const lastH = head[head.length - 1];
@@ -441,9 +463,11 @@ export function Table({ head, children, minW = 760, right, sort, stack = true, s
   // ---- v59: bảng tự vừa khung (v49: không cuộn ngang ở màn ≥ 1200px). Khi tràn, các cột chữ dài (không phải cột số / thao tác)
   // co lại chia phần còn trống, chữ cắt "…", rê chuột xem đủ. Cột số, ngày, mã giữ nguyên độ rộng. Màn hẹp hơn giữ cuộn ngang như cũ.
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState<{ cols: number[]; px: number[]; w: number; adj?: number } | null>(null);
+  const [fit, setFit] = useState<{ cols: number[]; px: number[]; w: number; adj?: number; /** v73: mức co tối thiểu từng cột (cột có liên kết chữ: 160px) */ floor?: number[]; /** v73: bước cuối, ép thêm các cột chữ thường (1 dòng, cắt "…") */ sq?: { cols: number[]; px: number[] } } | null>(null);
+  // v73: khi bảng tràn, cột tên (khách hàng, nhà cung cấp…) nhường chỗ trước: vẫn hiện đủ tên nhưng xuống dòng sớm hơn (200px -> 150px)
+  const [tightNames, setTightNames] = useState(false);
   const visKey = vis.join(',');
-  useEffect(() => { setFit(null); }, [visKey, head.length]);
+  useEffect(() => { setFit(null); setTightNames(false); }, [visKey, head.length]);
   useEffect(() => {
     const w = wrapRef.current, t = ref.current;
     if (!w || !t || !stack) return;
@@ -453,15 +477,31 @@ export function Table({ head, children, minW = 760, right, sort, stack = true, s
       if (w.clientWidth > fit.w + 160) { setFit(null); return; }
       // còn tràn vài px (làm tròn, mức tối thiểu): rút phần dư từ các cột còn rộng hơn 96px, tối đa 3 lần
       const over = w.scrollWidth - w.clientWidth;
-      if (over > 1 && (fit.adj ?? 0) < 3 && fit.px.some((x) => x > 96)) {
-        const room = fit.px.reduce((s, x) => s + Math.max(0, x - 96), 0);
-        setFit({ ...fit, px: fit.px.map((x) => Math.max(96, x - Math.ceil(((x - 96) / Math.max(1, room)) * (over + 4)))), adj: (fit.adj ?? 0) + 1 });
+      // v73: cột có liên kết chữ (tên chương trình, tên sản phẩm…) không co dưới 160px — hẹp hơn thì liên kết gãy 3–4 dòng
+      const fl = (k: number) => fit.floor?.[k] ?? 96;
+      if (over > 1 && (fit.adj ?? 0) < 3 && fit.px.some((x, k) => x > fl(k))) {
+        const room = fit.px.reduce((s, x, k) => s + Math.max(0, x - fl(k)), 0);
+        setFit({ ...fit, px: fit.px.map((x, k) => Math.max(fl(k), x - Math.ceil(((x - fl(k)) / Math.max(1, room)) * (over + 4)))), adj: (fit.adj ?? 0) + 1 });
         return;
       }
-      fit.cols.forEach((i) => rows.forEach((r) => { const c = r.cells[i + off]; if (c && !c.title && c.scrollWidth > c.clientWidth + 1) c.title = (c.innerText ?? '').trim(); }));
+      // v73 bước cuối: các cột dài đã ở mức tối thiểu mà bảng vẫn tràn -> ép thêm MỌI cột chữ thường (kể cả cột ngắn) xuống tới 64px,
+      // vẫn 1 dòng, cắt "…" có title. Không đụng: số, ngày, mã, liên kết, nhãn trạng thái, ô nhập / nút, thao tác; cột tên còn 120px.
+      // (Đã thử cho chữ xuống dòng: cột hẹp gãy 3–4 dòng, dòng cao gấp đôi, xấu hơn cắt "…".)
+      if (over > 1 && !fit.sq) {
+        const numeric = right ?? auto;
+        const cols = head.map((_, i) => i).filter((i) => !vis.includes(i) && !(actCol && i === head.length - 1) && !numeric.includes(i) && !NAME_COL.test(labels[i])
+          && !rows.some((r) => r.cells[i + off]?.querySelector('[data-chip],[data-status],[data-sla],input,select,.code-chip,.lk,button')));
+        const cur = cols.map((i) => Math.max(0, ...rows.map((r) => r.cells[i + off]?.getBoundingClientRect().width ?? 0)));
+        const room = cur.reduce((s, x) => s + Math.max(0, x - 64), 0);
+        const need = over + 4 - labels.filter((l, i) => NAME_COL.test(l) && !vis.includes(i)).length * 30; // cột tên nhả thêm 30px mỗi cột (150 -> 120)
+        setFit({ ...fit, sq: { cols, px: cur.map((x) => Math.max(64, Math.floor(x - (room > 0 ? (Math.max(0, x - 64) / room) * Math.max(0, need) : 0)))) } });
+        return;
+      }
+      [...fit.cols, ...(fit.sq?.cols ?? [])].forEach((i) => rows.forEach((r) => { const c = r.cells[i + off]; if (c && !c.title && c.scrollWidth > c.clientWidth + 1) c.title = (c.innerText ?? '').trim(); }));
       return;
     }
     if (w.scrollWidth <= w.clientWidth + 2) return;
+    if (!tightNames && labels.some((l, i) => NAME_COL.test(l) && !vis.includes(i))) { setTightNames(true); return; }
     if (!rows.length) { setFit({ cols: [], px: [], w: w.clientWidth }); return; } // bảng trống: chỉ bỏ độ rộng tối thiểu
     // đo độ rộng thật khi bỏ độ rộng tối thiểu (minW): nếu vừa khung thì chỉ cần bỏ minW, không cắt chữ
     const prevMin = t.style.minWidth;
@@ -480,26 +520,50 @@ export function Table({ head, children, minW = 760, right, sort, stack = true, s
     const nat = cand.map(natW);
     let cap = Math.max(...nat, 120);
     for (let k = 0; k < 40 && cap > 120; k += 1) { if (nat.reduce((s, x) => s + Math.min(x, cap), 0) <= avail) break; cap -= Math.max(4, Math.ceil((nat.reduce((s, x) => s + Math.min(x, cap), 0) - avail) / Math.max(1, nat.filter((x) => x >= cap).length))); }
-    const px = nat.map((x) => Math.max(120, Math.min(x, Math.floor(cap))));
+    // v73 mức co tối thiểu từng cột: mã là liên kết (và mã của chính dòng ở cột đầu) không bao giờ bị cắt — cột không hẹp hơn mã dài nhất;
+    // cột có liên kết chữ không dưới 160px. Chữ thường (chứng từ giấy, diễn giải) vẫn cắt "…" như cũ.
+    const floor = cand.map((i) => {
+      let f = 96;
+      rows.forEach((r) => {
+        const c = r.cells[i + off];
+        if (!c) return;
+        c.querySelectorAll<HTMLElement>(i === ownIdx ? '.code-chip' : '.lk.code-chip').forEach((el) => { f = Math.max(f, Math.ceil(el.getBoundingClientRect().width) + 26); });
+        if (c.querySelector('.lk:not(.code-chip)')) f = Math.max(f, 160);
+      });
+      return f;
+    });
+    const px = nat.map((x, k) => Math.max(Math.max(120, Math.min(floor[k], x)), Math.min(x, Math.floor(cap))));
     t.style.minWidth = prevMin;
-    setFit({ cols: cand, px, w: w.clientWidth });
+    setFit({ cols: cand, px, w: w.clientWidth, floor });
   });
   const fitCss = fit ? fit.cols.map((i, k) => {
     const b = `table[data-tid="${tid}"] > tbody > tr:not(:has(> td[colspan])) > :nth-child(${i + 1 + off})`;
     const h = `table[data-tid="${tid}"] > thead > tr > :nth-child(${i + 1 + (showStt ? 1 : 0) + off})`;
     // v61: chữ nằm trong khối con (nút, đoạn, hàng flex ảnh + tên) cũng rút gọn bằng "…" thay vì bị cắt cụt
-    return `${b},${h}{box-sizing:border-box;max-width:${fit.px[k]}px;overflow:hidden;text-overflow:ellipsis}${b} > *{max-width:100%;min-width:0}${b} > :not(.flex){overflow:hidden;text-overflow:ellipsis}${b} > * > .block{overflow:hidden;text-overflow:ellipsis}${b} > .flex > :last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}${b} .truncate{max-width:100% !important}`;
+    return `${b},${h}{box-sizing:border-box;max-width:${fit.px[k]}px;overflow:hidden;text-overflow:ellipsis}${b} > *{max-width:100%;min-width:0}${b} > :not(.flex){overflow:hidden;text-overflow:ellipsis}${b} > * > .block{overflow:hidden;text-overflow:ellipsis}${b} > .flex > :last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}${b} .truncate{max-width:100% !important}`
+      // v73: ô có liên kết chữ thì xuống dòng thay vì cắt "…" (liên kết phải đọc đủ mới biết bấm ra đâu)
+      + `${b}:has(.lk:not(.code-chip)),${b}:has(.lk:not(.code-chip)) *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}`;
   }).join('') : '';
-  // ---- v72: theo tiêu đề cột. Cột tên khách hàng luôn hiện đủ tên (xuống dòng, không cắt "…");
-  // cột mã / SKU / tên sản phẩm / tên đơn / khách hàng ở dòng bấm được hiện dạng liên kết (xanh, rê chuột sang cam)
+  // ---- v72: cột tên khách hàng luôn hiện đủ tên (xuống dòng, không cắt "…").
+  // ---- v73: KHÔNG tô liên kết theo tên cột nữa (xanh mà bấm ra bản ghi khác là sai). Chỉ còn một trường hợp tự động:
+  //      cột ĐẦU TIÊN là mã của chính dòng (Mã phiếu, Mã đơn, SKU…) trong dòng bấm được -> bấm mở đúng bản ghi của dòng.
+  //      Mọi trường khác (chứng từ gốc, khách hàng, nhà cung cấp, sản phẩm…) phải dùng <Lk> / <RefLk> / <CustLk> để mở đúng đích.
+  const ownIdx = labels.findIndex((l) => !!l && l !== 'STT');
   const colCss = labels.map((l, i) => {
     if (vis.includes(i) || (actCol && i === head.length - 1)) return '';
     const b = `table[data-tid="${tid}"] > tbody > tr:not(:has(> td[colspan])) > :nth-child(${i + 1 + off})`;
     const lk = `table[data-tid="${tid}"] > tbody > tr.cursor-pointer:not(:has(> td[colspan])) > :nth-child(${i + 1 + off})`;
-    return (NAME_COL.test(l) ? `${b}{min-width:200px}${b},${b} *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important}` : '')
-      + (LINK_COL.test(l) ? `${lk},${lk} > :first-child:not([data-chip]):not(input){color:rgb(var(--link))!important}${lk}:hover,${lk}:hover > :first-child:not([data-chip]):not(input){color:rgb(var(--link-hover))!important}` : '');
+    return (NAME_COL.test(l) ? `${b}{min-width:${fit?.sq ? 120 : tightNames ? 150 : 200}px}${b},${b} *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important}` : '')
+      + (i === ownIdx && OWN_CODE.test(l) ? `${lk},${lk} .code-chip{color:rgb(var(--link))}${lk}:hover,${lk}:hover .code-chip{color:rgb(var(--link-hover));text-decoration:underline}` : '');
   }).join('');
-  const css = hideCss + fitCss + colCss;
+  // v73: bước cuối của tự vừa khung — ép thêm các cột chữ thường (vẫn 1 dòng, cắt "…"); đặt sau fitCss nên mức này thắng mức co ở bước trước
+  const sqCss = fit?.sq ? fit.sq.cols.map((i, k) => {
+    if (vis.includes(i)) return '';
+    const b = `table[data-tid="${tid}"] > tbody > tr:not(:has(> td[colspan])) > :nth-child(${i + 1 + off})`;
+    const h = `table[data-tid="${tid}"] > thead > tr > :nth-child(${i + 1 + (showStt ? 1 : 0) + off})`;
+    return `${b},${h}{box-sizing:border-box;max-width:${fit.sq!.px[k]}px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}${b} > *{max-width:100%!important;min-width:0;overflow:hidden;text-overflow:ellipsis}`;
+  }).join('') : '';
+  const css = hideCss + fitCss + colCss + sqCss;
   // ---- thao tác hàng loạt: đọc chữ của các dòng đã chọn ngay trên bảng
   const grab = (): string[][] => {
     const t = ref.current;

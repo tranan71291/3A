@@ -6,7 +6,8 @@ import { RowMenu } from '../../components/controls';
 import { ConfirmDialog } from '../../components/crud';
 import { Drawer } from '../../components/drawer';
 import { ChipFilter, claimDate, FilterBar, QuickChips, stMatch, useInRange } from '../../components/filters';
-import { Chip, Code, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, ProgressBar, Table, Tabs, useSticky } from '../../components/ui';
+import { CustLk, Lk, Rel, RelatedLinks } from '../../components/entity-link';
+import { Chip, EmptyState, Field, FilePicker, Modal, MoneyInput, Panel, ProgressBar, Table, Tabs, useSticky } from '../../components/ui';
 import { auditClaim, claimState } from '../../lib/business';
 import { blockersOf, btnBase, btnGhost, btnPrimary, btnSm, C, claimYear, compact, esc, fmtDate, FUND_LABEL, inputCls, MST_RE, nextCode, POP_LABEL, POP_TYPES, progName, PROGRAM_BUDGET, PROGRAM_COLOR, PROGRAM_FUND, PROGRAM_STATUS, PROGRAM_TYPES, progYear, rowCls, tdCls, tdFirst, tdLast, todayISO, uid, useApp, usedByType, vnd } from '../../lib/core';
 import { sha256 } from '../../lib/csv';
@@ -138,12 +139,13 @@ export function ProgramsTab() {
             const ok = !!hubOf('PROGRAM', p.id);
             return (
               <tr key={p.id} className={rowCls}>
-                <td className={tdFirst}><Code>{p.code}</Code></td>
-                <td className={tdCls}><span className="block max-w-[240px] truncate font-medium" title={p.title}>{p.title}</span></td>
+                {/* v73: mã đề xuất / tên chương trình mở chi tiết chương trình; khách hàng mở hồ sơ khách */}
+                <td className={tdFirst}><Lk kind="program" id={p.id} className="code-chip">{p.code}</Lk></td>
+                <td className={tdCls}><span className="block max-w-[240px] truncate font-medium" title={p.title}><Lk kind="program" id={p.id}>{p.title}</Lk></span></td>
                 <td className={cn(tdCls, 'font-mono text-xs', p.preApprovalId ? 'text-[rgb(var(--success-fg))]' : 'text-[rgb(var(--faint))]')}>{p.preApprovalId || '—'}</td>
                 <td className={tdCls}><span className="flex items-center gap-2 whitespace-nowrap"><i className="h-2 w-2 shrink-0 rounded-full" style={{ background: PROGRAM_COLOR[p.type] }} />{progName(p.type)}</span></td>
                 <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{FUND_LABEL[PROGRAM_FUND[p.type] ?? 'MDF']}</td>
-                <td className={tdCls}><span className="block max-w-[200px] truncate" title={cust?.name}>{cust?.name ?? 'Hoạt động chung'}</span></td>
+                <td className={tdCls}>{cust ? <CustLk id={cust.id} name={cust.name} /> : 'Hoạt động chung'}</td>
                 <td className={cn(tdCls, 'text-[rgb(var(--fg2))]')}>{dept(p.dept)?.short ?? '—'}</td>
                 <td className={cn(tdCls, 'text-right tabular-nums')}>{compact(p.requested)}</td>
                 <td className={cn(tdCls, 'text-right tabular-nums text-[rgb(var(--fg2))]')}>{p.sharePct}%</td>
@@ -432,6 +434,10 @@ export function ClaimDrawer({ id, onClose }: { id: string; onClose: () => void }
         </>
       }
     >
+      <RelatedLinks>
+        <Rel label="Chương trình"><Lk kind="program" id={claim.programId}>{claim.programTitle}</Lk></Rel>
+        {cust && <Rel label="Khách hàng"><CustLk id={cust.id} name={cust.name} /></Rel>}
+      </RelatedLinks>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
         {[
           ['Pre-Approval', claim.preApprovalId],
@@ -594,7 +600,7 @@ export function ClaimDrawer({ id, onClose }: { id: string; onClose: () => void }
 
 // ---- Tab kế toán: đối soát VAT, Hãng duyệt, Credit Note, cấn trừ ----
 export function AccountingTab() {
-  const { claims, setClaims, programs, setPrograms, setBudget, budget, customers, canDo, notify, openClaim, dispatch } = useApp();
+  const { claims, setClaims, programs, setPrograms, setBudget, budget, customers, canDo, notify, dispatch } = useApp();
   const [modal, setModal] = useState<{ kind: 'approve' | 'cn' | 'mismatch'; claim: Claim } | null>(null);
   const [amount, setAmount] = useState(0);
   const [cnNumber, setCnNumber] = useState('');
@@ -655,7 +661,7 @@ export function AccountingTab() {
       </div>
 
       <Panel>
-        <Table id="mdf-recon" title="Đối soát hoàn quỹ" select={false} minW={1280} optional={[1, 10]}
+        <Table id="mdf-recon" title="Đối soát hoàn quỹ" select={false} minW={1080} optional={[1, 4, 10, 11]}
           head={['Mã hồ sơ', 'Chương trình', 'Khách hàng', R('Số claim'), 'Số hóa đơn', R('Giá trị HĐ'), R('Chênh lệch'), 'Đối soát VAT', R('Hãng duyệt'), 'Số Credit Note', 'Ngày CN', R('Giá trị CN'), 'Cấn trừ']}
           foot={shown.length ? [`Cộng ${shown.length} hồ sơ`, '', '', R(tot((c) => c.claimed)), '', R(tot((c) => c.invoice?.amount ?? 0)), '', '', R(tot((c) => c.vendorApproved ?? 0)), '', '', R(tot((c) => c.creditNote?.amount ?? 0)), ''] : undefined}>
           {shown.map((c) => {
@@ -663,9 +669,9 @@ export function AccountingTab() {
             const cust = customers.find((k) => k.id === c.customerId);
             return (
               <tr key={c.id} className={rowCls}>
-                <td className={tdFirst}><button className="hover:underline" onClick={() => openClaim(c.id)}><Code>{c.code}</Code></button></td>
-                <td className={tdCls}><span className="block max-w-[220px] truncate" title={c.programTitle}>{c.programTitle}</span></td>
-                <td className={tdCls}><span className="block max-w-[180px] truncate" title={cust?.name}>{cust?.name ?? 'Hoạt động chung'}</span></td>
+                <td className={tdFirst}><Lk kind="claim" id={c.id} className="code-chip">{c.code}</Lk></td>
+                <td className={tdCls}><span className="block max-w-[220px] truncate" title={c.programTitle}><Lk kind="program" id={c.programId}>{c.programTitle}</Lk></span></td>
+                <td className={tdCls}>{cust ? <CustLk id={cust.id} name={cust.name} /> : 'Hoạt động chung'}</td>
                 <td className={cn(tdCls, 'text-right tabular-nums')}>{c.claimed.toLocaleString('vi-VN')}</td>
                 <td className={cn(tdCls, 'whitespace-nowrap font-mono text-xs')} title={c.invoice ? `MST ${c.invoice.supplierTax}` : undefined}>{c.invoice ? `${c.invoice.serial}-${c.invoice.number}` : <span className="font-sans text-[13px] text-[rgb(var(--danger-fg))]">Thiếu hóa đơn</span>}</td>
                 <td className={cn(tdCls, 'text-right tabular-nums')}>{c.invoice ? c.invoice.amount.toLocaleString('vi-VN') : '—'}</td>

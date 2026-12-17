@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
+import { Lk } from '../../components/entity-link';
 import { Chip, EmptyState, Field, Panel, Table } from '../../components/ui';
 import { claimFinance, sponsorOfProgram } from '../../lib/business';
 import { PO_ORDERED, poStatusOf } from '../../lib/domain/supply';
@@ -84,7 +85,9 @@ export function MdfSettlementReport() {
   return (
     <Panel title="Đối soát quỹ MDF & thặng dư">
       {/* v71: mỗi trường 1 cột; dòng cộng chuyển xuống chân bảng (trước đây nằm trong thân bảng nên bị đánh STT và ô chọn) */}
-      <Table id="mdf-settle" title="Đối soát quỹ MDF" select={false} minW={1180}
+      <Table id="mdf-settle" title="Đối soát quỹ MDF" select={false} minW={1080}
+        /* v73: HĐ VAT và Giá trị CN ẩn sẵn (bật ở nút chọn cột) để bảng vừa khung 1440px; chỉ số chính của báo cáo: Mức Hãng duyệt, Thực chi, Thặng dư, Biên */
+        optional={[5 + (multi ? 1 : 0), 7 + (multi ? 1 : 0) + (seeMargin ? 2 : 0)]}
         head={['Mã claim', 'Chương trình', ...(multi ? ['Hãng'] : []), 'Kiểu quyết toán', R('Mức Hãng duyệt'), R('Thực chi NCC'), R('HĐ VAT'), ...(seeMargin ? [R('Thặng dư'), R('Biên')] : []), 'Số Credit Note', R('Giá trị CN'), 'Cấn trừ PO', ...(seeMargin ? ['Sổ quỹ'] : [])]}
         foot={rows.length ? [`Cộng ${rows.length} claim`, '', ...(multi ? [''] : []), '', R(sum((c) => c.vendorApproved ?? claimFinance(c).vendorApprovedBudget).toLocaleString('vi-VN')), R(sum((c) => claimFinance(c).actualExecutionCost).toLocaleString('vi-VN')), R(sum((c) => c.invoice?.amount ?? 0).toLocaleString('vi-VN')), ...(seeMargin ? [R(sum(surplusOf).toLocaleString('vi-VN')), ''] : []), '', R(sum((c) => c.creditNote?.amount ?? 0).toLocaleString('vi-VN')), '', ...(seeMargin ? [''] : [])] : undefined}>
         {rows.map((c) => {
@@ -96,8 +99,8 @@ export function MdfSettlementReport() {
           return (
             <tr key={c.id} className={cn(rowCls, 'cursor-pointer')} onClick={() => openClaim(c.id)}>
               <td className={tdFirst}><span className="code-chip">{c.code}</span></td>
-              <td className={tdCls}><span className="block max-w-[220px] truncate" title={c.programTitle}>{c.programTitle}</span></td>
-              {multi && <td className={cn(tdCls, 'whitespace-nowrap')}>{sponsorOfProgram(c.programId, programs, sponsors)?.name ?? '—'}</td>}
+              <td className={tdCls}><span className="block max-w-[220px] truncate" title={c.programTitle}><Lk kind="program" id={c.programId}>{c.programTitle}</Lk></span></td>
+              {multi &&<td className={cn(tdCls, 'whitespace-nowrap')}>{sponsorOfProgram(c.programId, programs, sponsors)?.name ?? '—'}</td>}
               <td className={cn(tdCls, 'whitespace-nowrap text-[rgb(var(--fg2))]')}>{f.settlement === 'LUMP_SUM' ? 'Khoán trọn gói' : 'Theo thực chi'}</td>
               <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{approved ? approved.toLocaleString('vi-VN') : '—'}</td>
               <td className={cn(tdCls, 'whitespace-nowrap text-right tabular-nums')}>{f.hasActual ? f.actualExecutionCost.toLocaleString('vi-VN') : '—'}</td>

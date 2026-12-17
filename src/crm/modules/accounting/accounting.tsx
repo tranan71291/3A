@@ -9,7 +9,9 @@ import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BookOpen, Check as CheckIcon, Download, Eye, Filter, Lock, Paperclip, Pencil, Upload, X } from 'lucide-react';
 import { Drawer } from '../../components/drawer';
 import { StatusBar, StatusChecklist, stMatch, type StatusOpt } from '../../components/kit/status-filter';
+import { CustLk, Lk, RefLk } from '../../components/entity-link';
 import { Chip, Code, EmptyState, Field, Table, Tabs, useSort, useSticky } from '../../components/ui';
+import { entityOpenable, type EntityRef } from '../../lib/entity';
 import { cloudMessage } from '../../lib/cloud';
 import { ACCT_STD, acctName, ATTACH_PREFIX, btnGhost, btnPrimary, btnSm, cloud, CLOUD_ON, CloudError, downloadBlob, fmtDate, fmtN, inputCls, isoDay, openAttachment, readAsDataUrl, todayISO, uid, useApp } from '../../lib/core';
 import { convertOpening, invoiceView, jOpenDate, ledger, RECON_FLAG, reconcile, REVENUE_AT, revenueAtOf, trialBalance, type ReconFlag } from '../../lib/accounting';
@@ -174,8 +176,8 @@ function InvoiceReqTab({ reqs }: { reqs: InvoiceReq[] }) {
             <tr key={r.id} className="cursor-pointer border-b border-[rgb(var(--ink)/0.06)] hover:bg-[rgb(var(--ink)/0.03)]" onClick={() => setOpen(r.id)} data-inv-row={r.id}>
               <td className={cn(td, 'pl-5')}><Code>{r.code}</Code></td>
               <td className={cn(td, 'tabular-nums text-[rgb(var(--fg2))]')}>{fmtDate(isoDay(r.requestedAt))}</td>
-              <td className={td}><Code>{r.saleCode}</Code></td>
-              <td className={td}><span className="block max-w-[220px] truncate" title={r.buyer?.name}>{r.buyer?.name ?? '—'}</span></td>
+              <td className={td}><Lk kind="sale" id={r.saleId} className="code-chip">{r.saleCode}</Lk></td>
+              <td className={cn(td, 'min-w-[180px] !whitespace-normal')}>{r.buyer?.name ? <CustLk id={r.customerId} name={r.buyer.name} /> : '—'}</td>
               <td className={cn(td, 'font-mono text-[12.5px]')}>{r.buyer?.noTax ? 'Không có' : r.buyer?.taxCode ?? '—'}</td>
               <td className={cn(td, num)}>{fmtN(r.amount)}</td>
               <td className={cn(td, num)}>{fmtN(r.vat)}</td>
@@ -195,7 +197,7 @@ function InvoiceReqTab({ reqs }: { reqs: InvoiceReq[] }) {
 
 /** Bảng trượt xử lý một yêu cầu: thông tin người mua, hàng hóa; nhập số / ký hiệu / ngày, tải PDF / XML; Xuất hóa đơn / Trả lại; hủy hóa đơn đã xuất */
 function InvoiceDrawer({ r, onClose }: { r: InvoiceReq; onClose: () => void }) {
-  const { users, me, role, canDo, issueInvoice, cancelInvoice, setInvoiceRequests, org, notify, go, setOpenSale } = useApp();
+  const { users, me, role, canDo, issueInvoice, cancelInvoice, setInvoiceRequests, org, notify, openEntity } = useApp();
   const nm = (id?: string) => users.find((u) => u.id === id)?.name ?? '';
   const can = canDo('acct.post') || canDo('cash.manage') || canDo('receipt.confirm');
   const self = !!me && r.requestedBy === me.id;
@@ -240,7 +242,7 @@ function InvoiceDrawer({ r, onClose }: { r: InvoiceReq; onClose: () => void }) {
   const pending = r.status === 'PENDING';
   return (
     <Drawer size="lg" title={`Yêu cầu xuất hóa đơn · ${r.saleCode}`} eyebrow={r.code} badge={<Chip tone={INV_ST[r.status].tone}>{INV_ST[r.status].label}</Chip>} onClose={onClose}
-      actions={<button className={cn(btnGhost, btnSm)} onClick={() => { setOpenSale(r.saleId); go('sales'); }}><Eye className="h-3.5 w-3.5" aria-hidden />Mở đơn hàng</button>}
+      actions={<button className={cn(btnGhost, btnSm)} onClick={() => openEntity({ kind: 'sale', id: r.saleId })}><Eye className="h-3.5 w-3.5" aria-hidden />Mở đơn hàng</button>}
       footer={pending ? (
         mode === 'reject' ? <div className="flex flex-wrap items-center gap-2"><input className={cn(inputCls, 'min-w-[240px] flex-1')} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Lý do trả lại (bắt buộc)" aria-label="Lý do trả lại" autoFocus /><button className={btnGhost} onClick={() => setMode('')}>Thôi</button><button className={cn(btnPrimary, 'bg-[rgb(var(--danger))]')} hidden={!can} disabled={blockedSelf} onClick={reject}>Trả lại</button></div>
           : <div className="flex flex-wrap items-center justify-end gap-2">{blockedSelf ? <span className="mr-auto text-[12.5px] text-[rgb(var(--danger-fg))]" data-self-block>Yêu cầu của bạn: kế toán khác hoặc Giám đốc xử lý (không tự xuất)</span> : self ? <span className="mr-auto text-[12.5px] text-[rgb(var(--warn))]">Giám đốc tự xuất cho yêu cầu của mình: có ghi nhật ký</span> : !can ? <span className="mr-auto text-[12.5px] text-[rgb(var(--muted))]">Chỉ Kế toán xử lý</span> : null}
@@ -352,8 +354,14 @@ function OutputTab({ reqs, from, to }: { reqs: InvoiceReq[]; from: string; to: s
 //  3. Sổ nhật ký & Sổ cái (đọc từ bút toán đã ghi)
 // ---------------------------------------------------------------------
 function useOpenSrc() {
-  const { go, setOpenSale } = useApp();
-  return (e: JEntry) => { if (e.src === 'CE' || (e.src === 'REV' && e.reverses?.startsWith('CE:'))) go('cashbook'); else if (e.saleId) { setOpenSale(e.saleId); go('sales'); } };
+  const app = useApp();
+  // v73: mở ĐÚNG chứng từ gốc của bút toán (phiếu quỹ / đơn bán) trong bảng trượt; không tìm thấy phiếu thì về Sổ quỹ như cũ
+  return (e: JEntry) => {
+    const cash: EntityRef | null = e.src === 'CE' ? { kind: 'cash', id: e.srcId } : null;
+    if (cash && entityOpenable(cash, app)) app.openEntity(cash);
+    else if (e.src === 'CE' || (e.src === 'REV' && e.reverses?.startsWith('CE:'))) app.go('cashbook');
+    else if (e.saleId) app.openEntity({ kind: 'sale', id: e.saleId });
+  };
 }
 
 function GlTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string }) {
@@ -384,7 +392,7 @@ function GlTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
             <tr className="bg-[rgb(var(--ink)/0.03)]"><td className={cn(td, 'pl-0')} colSpan={6}>Số dư đầu kỳ ({fmtDate(from)})</td><td className={cn(td, num)} data-ledger-open>{side(L.open)}</td></tr>
             {L.rows.map((x, i) => (
               <tr key={`${x.e.id}-${i}`} className="cursor-pointer border-b border-[rgb(var(--ink)/0.06)] hover:bg-[rgb(var(--ink)/0.03)]" onClick={() => open(x.e)}>
-                <td className={cn(td, 'pl-0 tabular-nums')}>{fmtDate(x.e.date)}</td><td className={td}><Code>{x.e.ref}</Code></td><td className={td}><span className="block max-w-[320px] truncate" title={x.l.desc ?? x.e.desc}>{x.l.desc ?? x.e.desc}</span></td>
+                <td className={cn(td, 'pl-0 tabular-nums')}>{fmtDate(x.e.date)}</td><td className={td}><RefLk code={x.e.ref} className="code-chip" /></td><td className={td}><span className="block max-w-[320px] truncate" title={x.l.desc ?? x.e.desc}>{x.l.desc ?? x.e.desc}</span></td>
                 <td className={td}><Code>{x.other}</Code></td><td className={cn(td, num)}>{x.side === 'dr' ? fmtN(x.amount) : ''}</td><td className={cn(td, num)}>{x.side === 'cr' ? fmtN(x.amount) : ''}</td><td className={cn(td, num)}>{side(x.bal)}</td>
               </tr>
             ))}
@@ -416,7 +424,7 @@ function GlTab({ cfg, from, to }: { cfg: AcctConfig; from: string; to: string })
           <tbody>{es.flatMap((e) => e.lines.map((l, i) => (
             <tr key={`${e.id}-${i}`} className={cn('cursor-pointer hover:bg-[rgb(var(--ink)/0.03)]', i === e.lines.length - 1 ? 'border-b border-[rgb(var(--ink)/0.08)]' : '', e.reversedBy && 'text-[rgb(var(--muted))]')} onClick={() => open(e)} data-jentry={e.id}>
               <td className={cn(td, 'pl-0 tabular-nums')}>{i === 0 ? fmtDate(e.date) : ''}</td>
-              <td className={td}>{i === 0 ? <Code>{e.ref}</Code> : ''}</td>
+              <td className={td}>{i === 0 ? <RefLk code={e.ref} className="code-chip" /> : ''}</td>
               <td className={td}><span className="block max-w-[340px] truncate" title={l.desc ?? e.desc}>{l.desc ?? e.desc}</span></td>
               <td className={td}><Code>{l.dr}</Code></td><td className={td}><Code>{l.cr}</Code></td>
               <td className={cn(td, num)}>{fmtN(l.amount)}</td>
@@ -514,7 +522,7 @@ function OpeningDrawer({ cfg, onClose, onSave }: { cfg: AcctConfig; onClose: () 
 //  5. Đối chiếu đơn hàng: Đã giao ↔ Đã xuất hóa đơn ↔ Đã thu tiền
 // ---------------------------------------------------------------------
 function ReconTab({ reqs, from, to }: { reqs: InvoiceReq[]; from: string; to: string }) {
-  const { salesOrders, stockVouchers, skus, setOpenSale, go } = useApp();
+  const { salesOrders, stockVouchers, skus, openEntity } = useApp();
   const [flag, setFlag] = useSticky<ReconFlag | 'ALL' | 'ANY'>('Accounting.flag', 'ALL');
   const [q, setQ] = useState('');
   const all = useMemo(() => reconcile(salesOrders.filter((o) => o.date >= from && o.date <= to), stockVouchers, skus, reqs), [salesOrders, stockVouchers, skus, reqs, from, to]);
@@ -539,10 +547,10 @@ function ReconTab({ reqs, from, to }: { reqs: InvoiceReq[]; from: string; to: st
           head={['Đơn hàng', 'Ngày đơn', 'Khách hàng', H('Tổng đơn'), H('Đã giao'), H('Đã xuất hóa đơn'), H('Đã thu'), H('Giao − Hóa đơn'), H('Hóa đơn − Thu'), 'Cảnh báo']}
           foot={[`Cộng ${rows.length} đơn`, '', '', H(fmtN(sum((r) => r.total))), H(fmtN(sum((r) => r.delivered))), H(fmtN(sum((r) => r.invoiced))), H(fmtN(sum((r) => r.paid))), H(fmtN(sum((r) => r.delivered - r.invoiced))), H(fmtN(sum((r) => r.invoiced - r.paid))), '']}>
           {rows.map((r) => (
-            <tr key={r.o.id} className="cursor-pointer border-b border-[rgb(var(--ink)/0.06)] hover:bg-[rgb(var(--ink)/0.03)]" onClick={() => { setOpenSale(r.o.id); go('sales'); }} data-recon-row={r.o.code}>
-              <td className={cn(td, 'pl-5')}><Code>{r.o.code}</Code></td>
+            <tr key={r.o.id} className="cursor-pointer border-b border-[rgb(var(--ink)/0.06)] hover:bg-[rgb(var(--ink)/0.03)]" onClick={() => openEntity({ kind: 'sale', id: r.o.id })} data-recon-row={r.o.code}>
+              <td className={cn(td, 'pl-5')}><span className="lk code-chip">{r.o.code}</span></td>
               <td className={cn(td, 'tabular-nums')}>{fmtDate(r.o.date)}</td>
-              <td className={td}><span className="block max-w-[220px] truncate" title={r.o.customer}>{r.o.customer}</span></td>
+              <td className={cn(td, 'min-w-[180px] !whitespace-normal')}><CustLk id={r.o.customerId} name={r.o.customer} /></td>
               <td className={cn(td, num)}>{fmtN(r.total)}</td>
               <td className={cn(td, num)}>{fmtN(r.delivered)}</td>
               <td className={cn(td, num)}>{fmtN(r.invoiced)}</td>
